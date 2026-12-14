@@ -61,6 +61,7 @@ import {
   isNonTaskChaoxingActivity,
   matchChaoxingCourseToTimetable,
   mergeChaoxingExams,
+  mergeDashboardCache,
   normalizeChaoxingDownloadHistory,
   parseChaoxingMaterialsHtml,
   parseCourseListJson,
@@ -919,6 +920,58 @@ async function runTests() {
   })
   assert.equal(cxAuth.loggedIn, false)
   assert.equal(cxAuth.authRequired, true)
+
+  // Synthetic Android dashboard fixtures. Exercise the actual injected list reader.
+  const workUrl = 'https://mooc1-api.chaoxing.com/work/stu-work'
+  const child = (textContent, className = '') => ({ textContent, className })
+  const workRow = {
+    getAttribute: key => key === 'data' ? '/work/task?workId=123&courseId=456' : null,
+    hasAttribute: key => key === 'data',
+    querySelector: css => {
+      if (css === 'p') return child('本周练习')
+      if (css.includes('status')) return child('未提交')
+      if (css === 'span:nth-of-type(2)') return child('测试课程')
+      return null
+    }
+  }
+  const listFixture = {
+    querySelector: () => workRow,
+    querySelectorAll: () => [workRow, { hasAttribute: () => false, querySelector: () => null, textContent: '' }]
+  }
+  const doc = {
+    querySelector: () => null,
+    querySelectorAll: css => css === 'ul.nav' ? [listFixture] : [],
+    textContent: '本周练习 未提交'
+  }
+  const partial = await fetchChaoxingDashboard({
+    load: async url => {
+      if (url !== workUrl) throw new Error('offline exam fixture')
+      return url
+    },
+    run: async js => vm.runInNewContext(js, { document: doc, location: { href: workUrl }, URL, URLSearchParams })
+  }, false)
+  assert.equal(partial.failedSection, 'exams')
+  assert.equal(partial.works[0].uncommitted, true)
+  assert.equal(partial.works[0].workId, '123')
+  const previous = { loggedIn: true, works: [{ title: '旧作业' }], exams: [{ title: '原考试' }], fetchedAt: '2026-12-01T10:00:00Z' }
+  const mixed = mergeDashboardCache(partial, previous)
+  assert.equal(mixed.works[0].title, '本周练习')
+  assert.equal(mixed.exams[0].title, '原考试')
+  assert.equal(mergeDashboardCache(partial, mixed).cachedSectionAt, previous.fetchedAt)
+  assert.deepEqual(mergeDashboardCache({ ...partial, works: [] }, previous).works, [])
+  assert.equal(mergeDashboardCache(partial, null).cachedSectionAt, undefined)
+  assert.deepEqual(mergeDashboardCache({ ...partial, failedSection: 'works', exams: [] }, mixed).exams, [])
+  const started = []
+  const blocked = await fetchChaoxingDashboard({}, false, {
+    http: { get: async url => {
+      started.push(url)
+      await Promise.resolve()
+      assert.equal(started.length, 3)
+      return { status: 429, url, data: '' }
+    } },
+    withWebView: () => assert.fail('rate limited requests must not retry in the WebView')
+  }).catch(error => error)
+  assert.ok(blocked instanceof ChaoxingRiskError)
 
   // 19. Preserve primary exams and merge distinct rows from the table.
   const primary = { ...todos[0], course: '' }
@@ -2368,6 +2421,309 @@ async function runTests() {
 
   console.log('63. Testing adapter refresh budgets, request coalescing, and account reset races...')
   await testRefreshAdapters()
+
+  console.log('64. Testing query speed optimizations: persisted aircon session & Chaoxing pEnc cache...')
+  {
+    const { createCloudPaymentSession } = await import('../../desktop/src/lib/aircon-session.mjs')
+    let persisted = { cookies: 'SESSION=persisted-abc', activatedAt: Date.now() - 30_000 }
+    let bootstrapCalls = 0
+    const seenUrls = []
+    const session = createCloudPaymentSession(
+      async (url, headers) => {
+        seenUrls.push({ url, cookie: headers.Cookie || '' })
+        return { status: 200, data: JSON.stringify({ returncode: '100', quantity: '42.5', quantityunit: '度' }) }
+      },
+      async () => {
+        bootstrapCalls += 1
+        return { cookies: 'SESSION=fresh-xyz', mode: 'auth-http-fast' }
+      },
+      undefined,
+      {
+        read: () => persisted,
+        write: (val) => { persisted = val }
+      }
+    )
+    const res = await session('https://h5cloud.17wanxiao.com:18443/CloudPayment/user/getRoomState.do?roomverify=1')
+    assert.equal(res.status, 200)
+    assert.equal(bootstrapCalls, 0, 'persisted valid aircon session must skip bootstrap')
+    assert.equal(seenUrls.length, 1)
+    assert.match(seenUrls[0].cookie, /SESSION=persisted-abc/)
+    session.reset()
+    assert.equal(persisted, null, 'reset must clear persisted aircon session')
+
+    const { fetchChaoxingProgressFast, clearChaoxingPencCache } = await import('../src/android/lib/chaoxing.ts')
+    const memStore = new Map()
+    const prevStorage = globalThis.localStorage
+    globalThis.localStorage = {
+      getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+      setItem: (k, v) => { memStore.set(k, String(v)) },
+      removeItem: (k) => { memStore.delete(k) },
+      clear: () => memStore.clear()
+    }
+    try {
+      clearChaoxingPencCache()
+      let indexHits = 0
+      let jobHits = 0
+      const mockCourses = [
+        { courseId: '101', clazzId: '201', cpi: '301', courseName: '高数', teacherName: '张老师', url: 'https://mooc1.chaoxing.com/c1' }
+      ]
+      const mockHttp = {
+        getCookies: async () => 'UID=1',
+        get: async (url) => {
+          if (url.includes('/study-data/index')) {
+            indexHits += 1
+            return { status: 200, url, data: '<input id="pEnc" value="cached-enc-1" />' }
+          }
+          if (url.includes('/stat2/study-data/job')) {
+            jobHits += 1
+            return { status: 200, url, data: JSON.stringify({ status: true, data: { job: 5, publishJobNum: 10 } }) }
+          }
+          throw new Error('unexpected url: ' + url)
+        }
+      }
+      const first = await fetchChaoxingProgressFast(mockHttp, [], { loadCourses: async () => mockCourses, delayMs: 0 })
+      assert.equal(first.progress[0].completedTasks, 5)
+      assert.equal(indexHits, 1)
+      assert.equal(jobHits, 1)
+
+      const second = await fetchChaoxingProgressFast(mockHttp, [], { loadCourses: async () => mockCourses, delayMs: 0 })
+      assert.equal(second.progress[0].completedTasks, 5)
+      assert.equal(indexHits, 1, 'second progress fetch should reuse cached pEnc without hitting /study-data/index')
+      assert.equal(jobHits, 2)
+    } finally {
+      globalThis.localStorage = prevStorage
+    }
+  }
+
+  console.log('65. Testing Android native push scheduler and low-power dedup alerts...')
+  {
+    const {
+      buildLiveCourseSessions,
+      buildNativePushSchedules,
+      checkAndNotifyLowPower,
+      DEFAULT_NATIVE_PUSH_PREFS,
+      getNativePushStatus,
+      NATIVE_PUSH_PREFS_KEY,
+      openNativeBatterySettings,
+      readNativePushPrefs,
+      writeNativePushPrefs
+    } = await import('../src/android/lib/native-push.ts')
+    assert.equal((await getNativePushStatus()).ignoringBatteryOptimizations, false)
+    assert.equal(await openNativeBatterySettings(), false)
+    // 固定基准时间：2026-12-14（周一）07:00
+    const baseNow = new Date(2026, 11, 14, 7, 0, 0, 0).getTime()
+    const sampleTable = {
+      fetchedAt: new Date(baseNow).toISOString(),
+      term: '2026-2027学年1学期',
+      courses: [
+        {
+          no: '1',
+          code: 'CS101',
+          name: '高等数学',
+          teacher: '李老师',
+          credits: '4',
+          hours: '64',
+          weeks: '1-16',
+          attendees: '60',
+          category: '必修',
+          examType: '考试',
+          slots: [{ weeks: '1-16', weekday: 1, periods: [1, 2], room: '开元公教1-201' }]
+        }
+      ]
+    }
+    const sampleExams = [
+      { batch: '期末', code: 'CS101', name: '高等数学', type: '笔试', date: '2026-12-16', time: '09:00-11:00', room: '公教2-311', seat: '12', status: '', note: '' }
+    ]
+    const sampleCx = {
+      loggedIn: true,
+      fetchedAt: new Date(baseNow).toISOString(),
+      works: [
+        { courseId: 'c1', workId: 'w1', clazzId: 'cl1', course: '大学物理', title: '第5章作业', status: '未交', uncommitted: true, expired: false, leftTime: '剩余 1天15小时', url: '' }
+      ],
+      exams: []
+    }
+    const enabledPrefs = { ...DEFAULT_NATIVE_PUSH_PREFS, enabled: true, liveCourse: true, courseLeadMinutes: 15, digestTime: '07:30' }
+    assert.equal(buildNativePushSchedules({ table: sampleTable, currentWeek: 15, exams: sampleExams, chaoxingDash: sampleCx }, DEFAULT_NATIVE_PUSH_PREFS, baseNow).length, 0)
+
+    const items = buildNativePushSchedules(
+      { table: sampleTable, currentWeek: 15, exams: sampleExams, chaoxingDash: sampleCx },
+      enabledPrefs,
+      baseNow
+    )
+    const liveSessions = buildLiveCourseSessions({ table: sampleTable, currentWeek: 15 }, enabledPrefs, baseNow)
+    assert.equal(liveSessions.length, 1, 'live course sessions should cover upcoming class with startAt/endAt')
+    assert.equal(liveSessions[0].name, '高等数学')
+    assert.equal(liveSessions[0].startAt - liveSessions[0].remindAt, 15 * 60_000)
+    const mondayAt = (hour, minute) => new Date(2026, 11, 14, hour, minute).getTime()
+    assert.deepEqual(liveSessions[0].segments, [
+      { startAt: mondayAt(8, 0), endAt: mondayAt(8, 45) },
+      { startAt: mondayAt(8, 55), endAt: mondayAt(9, 40) }
+    ], 'consecutive periods within one slot retain the intervening break')
+
+    const splitTable = {
+      ...sampleTable,
+      courses: [{
+        ...sampleTable.courses[0],
+        slots: [
+          ...sampleTable.courses[0].slots,
+          { weeks: '1-16', weekday: 1, periods: [3, 4, 5], room: '开元公教1-201' },
+          { weeks: '1-16', weekday: 2, periods: [1], room: '开元公教1-201' }
+        ]
+      }]
+    }
+    const splitInput = { table: splitTable, currentWeek: 15 }
+    const splitSessions = buildLiveCourseSessions(splitInput, enabledPrefs, baseNow)
+    assert.deepEqual(splitSessions.map((s) => s.segments.length), [4, 1, 1],
+      'adjacent same-course slots merge across short gaps and split across lunch and different days')
+    assert.equal(splitSessions[0].endAt, mondayAt(11, 40))
+    assert.deepEqual(buildLiveCourseSessions(splitInput, enabledPrefs, mondayAt(8, 50))[0], splitSessions[0],
+      'syncing during a break preserves the full session and mute key')
+    assert.deepEqual(buildLiveCourseSessions(splitInput, { ...enabledPrefs, course: false, liveCourse: false, bedtime: true }, baseNow), splitSessions,
+      'bedtime can read the timetable with live and standard course reminders disabled')
+    assert.deepEqual(buildLiveCourseSessions(splitInput, {
+      ...enabledPrefs, course: false, liveCourse: false, autoMuteMedia: true, quietDelayRestoreMinutes: 5
+    }, mondayAt(11, 43))[0], splitSessions[0], 'quiet-only sync retains sessions in the restore delay')
+    assert.deepEqual(buildLiveCourseSessions(splitInput, {
+      ...enabledPrefs, autoDnd: true, quietDelayRestoreMinutes: 5
+    }, mondayAt(11, 45))[0], splitSessions[1], 'quiet data expires at the restore boundary')
+    assert.ok(!items.some((it) => it.channel === 'haust_course'), 'liveCourse=true must suppress duplicate standard course alarms')
+    assert.ok(items.some((it) => it.channel === 'haust_digest' && it.body.includes('高等数学')))
+    assert.ok(items.some((it) => it.channel === 'haust_exam' && it.route === 'exam' && it.title.includes('高等数学')))
+    assert.ok(items.some((it) => it.channel === 'haust_exam' && it.route === 'dashboard' && it.title.includes('第5章作业')))
+
+    const standardOnlyItems = buildNativePushSchedules(
+      { table: sampleTable, currentWeek: 15, exams: sampleExams, chaoxingDash: sampleCx },
+      { ...enabledPrefs, liveCourse: false },
+      baseNow
+    )
+    assert.ok(standardOnlyItems.some((it) => it.channel === 'haust_course' && it.title.includes('高等数学') && it.route === 'schedule'))
+
+    const memStore = new Map()
+    const prevStorage = globalThis.localStorage
+    globalThis.localStorage = {
+      getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+      setItem: (k, v) => { memStore.set(k, String(v)) },
+      removeItem: (k) => { memStore.delete(k) },
+      clear: () => memStore.clear()
+    }
+    try {
+      const newPrefs = {
+        autoMuteMedia: false,
+        soundMode: 'silent',
+        quietLeadMinutes: 0,
+        quietDelayRestoreMinutes: 0,
+        showLiveActions: true,
+        duringClassLive: true,
+        breakLive: true,
+        bedtime: false,
+        bedtimeTime: '22:00'
+      }
+      assert.deepEqual(readNativePushPrefs(), DEFAULT_NATIVE_PUSH_PREFS)
+      memStore.set(NATIVE_PUSH_PREFS_KEY, JSON.stringify({ enabled: true, autoDnd: true }))
+      const migrated = readNativePushPrefs()
+      assert.deepEqual(Object.fromEntries(Object.keys(newPrefs).map((key) => [key, migrated[key]])), newPrefs)
+      assert.equal(migrated.autoDnd, true)
+      const customPrefs = {
+        ...enabledPrefs,
+        autoDnd: true,
+        autoMuteMedia: true,
+        soundMode: 'vibrate',
+        quietLeadMinutes: 5,
+        quietDelayRestoreMinutes: 10,
+        showLiveActions: false,
+        duringClassLive: false,
+        breakLive: false,
+        bedtime: true,
+        bedtimeTime: '21:45'
+      }
+      writeNativePushPrefs(customPrefs)
+      assert.deepEqual(readNativePushPrefs(), customPrefs)
+      writeNativePushPrefs({ ...enabledPrefs, quietLeadMinutes: 7, quietDelayRestoreMinutes: -5, soundMode: 'loud', bedtimeTime: '25:00' })
+      assert.deepEqual(readNativePushPrefs(), enabledPrefs)
+
+      const sent = []
+      const lowDorm = {
+        status: 'ok',
+        reading: {
+          room: { areaId: '1', areaName: '开元', buildId: '2', buildName: '菁园1号楼', roomId: '305', roomName: '305' },
+          remainingKwh: 6.4,
+          usedKwh: 100,
+          quantityUnit: '度',
+          fetchedAt: new Date(baseNow).toISOString()
+        }
+      }
+      const c1 = await checkAndNotifyLowPower({ dormElectricity: lowDorm, airconElectricity: null }, enabledPrefs, baseNow, async (p) => { sent.push(p) })
+      assert.equal(c1, 1)
+      assert.equal(sent[0].channel, 'haust_power')
+      const c2 = await checkAndNotifyLowPower({ dormElectricity: lowDorm, airconElectricity: null }, enabledPrefs, baseNow + 3600_000, async (p) => { sent.push(p) })
+      assert.equal(c2, 0, 'low-power alert should deduplicate within 24h')
+      const recoveredDorm = { ...lowDorm, reading: { ...lowDorm.reading, remainingKwh: 35 } }
+      await checkAndNotifyLowPower({ dormElectricity: recoveredDorm, airconElectricity: null }, enabledPrefs, baseNow + 7200_000, async (p) => { sent.push(p) })
+      const c3 = await checkAndNotifyLowPower({ dormElectricity: lowDorm, airconElectricity: null }, enabledPrefs, baseNow + 10800_000, async (p) => { sent.push(p) })
+      assert.equal(c3, 1, 'low-power alert should re-arm after balance recovers above threshold')
+    } finally {
+      globalThis.localStorage = prevStorage
+    }
+  }
+
+  // 西苑校区离线地图、自动识别与跨校区教室匹配单测
+  {
+    const {
+      XIYUAN_CAMPUS,
+      XIYUAN_BUILDINGS,
+      XIYUAN_POIS,
+      detectCampusFromText,
+      detectDefaultCampus,
+      matchRoomToCampusBuilding,
+      buildAmapAppUrl,
+      buildBaiduAppUrl
+    } = await import('../src/campus-map.ts')
+    assert.equal(XIYUAN_CAMPUS.campusId, 'xiyuan')
+    assert.equal(XIYUAN_CAMPUS.campus.features.length, 2, 'Xiyuan campus should include both north and south yards')
+    assert.ok(XIYUAN_BUILDINGS.length >= 70, 'Xiyuan should have full OSM building footprints')
+    assert.ok(XIYUAN_POIS.some((p) => p.category === 'gate') && XIYUAN_POIS.some((p) => p.category === 'express'))
+
+    assert.equal(detectCampusFromText('西苑北院10号楼-201'), 'xiyuan')
+    assert.equal(detectCampusFromText('南院3号学生公寓'), 'xiyuan')
+    assert.equal(detectCampusFromText('开元公教2-311'), 'kaiyuan')
+    assert.equal(detectCampusFromText('乾园8号楼'), 'kaiyuan')
+    assert.equal(detectDefaultCampus({ rooms: ['西苑北院10-201', '西苑南院2-103'] }), 'xiyuan')
+    assert.equal(detectDefaultCampus({ rooms: ['开元公教1-101'], dormRoom: '嘉园10号楼' }), 'kaiyuan')
+    assert.equal(detectDefaultCampus({ rooms: [] }), 'kaiyuan')
+
+    const m1 = matchRoomToCampusBuilding('西苑北院10号楼102')
+    assert.equal(m1?.campusId, 'xiyuan')
+    assert.equal(m1?.building.name, '10号楼')
+    const m2 = matchRoomToCampusBuilding('西苑图书馆')
+    assert.equal(m2?.campusId, 'xiyuan')
+    assert.equal(m2?.building.name, '图书馆')
+    const m3 = matchRoomToCampusBuilding('开元公教5-515', 'xiyuan')
+    assert.equal(m3?.campusId, 'kaiyuan')
+    assert.equal(m3?.building.name, '公教5教学楼')
+    const m4 = matchRoomToCampusBuilding('开元嘉园17号楼')
+    assert.equal(m4?.campusId, 'kaiyuan')
+    assert.equal(m4?.building.name, '嘉园17号楼')
+    const m5 = matchRoomToCampusBuilding('龙门实验室')
+    assert.equal(m5?.campusId, 'kaiyuan')
+    assert.equal(m5?.building.name, '龙门实验室')
+
+    assert.ok(decodeURIComponent(buildAmapAppUrl('北院10号楼', [112.367, 34.666], 'xiyuan')).includes('西苑校区'))
+    assert.ok(decodeURIComponent(buildBaiduAppUrl('西苑图书馆', [112.369, 34.662], 'xiyuan')).includes('西苑校区'))
+
+    const { KAIYUAN_CAMPUS } = await import('../src/campus-map.ts')
+    const { getCampusMapDetails } = await import('../src/map-details.ts')
+    const kyDetails = getCampusMapDetails('kaiyuan', KAIYUAN_CAMPUS)
+    const xyDetails = getCampusMapDetails('xiyuan', XIYUAN_CAMPUS)
+    assert.ok(kyDetails.sportsLines.features.some((f) => f.properties.kind === 'track-lane'))
+    assert.ok(kyDetails.sportsLines.features.some((f) => f.properties.kind === 'pitch-line'))
+    assert.ok(kyDetails.sportsLines.features.some((f) => f.properties.kind === 'court-line'))
+    assert.ok(kyDetails.elevated.features.some((f) => f.properties.kind === 'bridge-deck'))
+    assert.ok(xyDetails.sportsLines.features.some((f) => f.properties.kind === 'track-lane'))
+    assert.ok(xyDetails.sportsLines.features.some((f) => f.properties.kind === 'court-line'))
+    assert.ok(xyDetails.elevated.features.some((f) => f.properties.kind === 'overpass-deck'))
+    assert.ok(xyDetails.elevated.features.some((f) => f.properties.kind === 'overpass-stair'))
+    assert.ok(kyDetails.roadLabels.length >= 6 && xyDetails.roadLabels.length >= 6)
+  }
 
   console.log('ALL OFFLINE UNIT TESTS PASSED')
 }

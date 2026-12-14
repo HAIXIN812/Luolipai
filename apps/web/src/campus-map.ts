@@ -1,7 +1,9 @@
 import kaiyuanData from './data/kaiyuan-campus.json' with { type: 'json' }
+import xiyuanData from './data/xiyuan-campus.json' with { type: 'json' }
 import type { FeatureCollection, LineString, MultiLineString, MultiPolygon, Polygon } from 'geojson'
 
 export type CampusId = 'kaiyuan' | 'xiyuan' | 'jinghua'
+export type MapCampusId = 'kaiyuan' | 'xiyuan'
 export type BuildingCategory =
   | 'teaching'
   | 'lab'
@@ -29,7 +31,7 @@ export type CampusBuilding = {
 }
 
 type CampusAreas<Properties = Record<string, unknown>> = FeatureCollection<Polygon | MultiPolygon, Properties>
-type CampusData = {
+export type CampusData = {
   campusId: CampusId
   name: string
   center: [number, number]
@@ -41,6 +43,16 @@ type CampusData = {
   roads: FeatureCollection<LineString | MultiLineString>
   buildings: CampusAreas<CampusBuilding>
   roofs: CampusAreas<{ id: string; category: BuildingCategory; base: number; height: number }>
+}
+
+export const CAMPUS_SHORT_LABEL: Record<MapCampusId, string> = {
+  kaiyuan: '开元',
+  xiyuan: '西苑'
+}
+
+export const CAMPUS_FULL_NAME: Record<MapCampusId, string> = {
+  kaiyuan: '河南科技大学开元校区',
+  xiyuan: '河南科技大学西苑校区'
 }
 
 export const BUILDING_CATEGORY_LABEL: Record<BuildingCategory, string> = {
@@ -218,6 +230,101 @@ export const KAIYUAN_POIS: CampusBuilding[] = [
     badge: '一卡通',
     desc: '位于嘉园餐厅一楼，支持一卡通自助领款、补卡与挂失等服务。',
     isPoi: true
+  },
+  {
+    id: 'poi-deyuan-compound',
+    name: '科大·德园',
+    category: 'dorm',
+    height: 14,
+    center: [112.42095, 34.60855],
+    badge: '教工区',
+    desc: '位于开元校区东北角（西区/东区/南区），含河科大附属幼儿园、社区卫生服务站与德园充电桩。',
+    isPoi: true
+  },
+  {
+    id: 'poi-jiayuan-17',
+    name: '嘉园17号楼',
+    category: 'dorm',
+    height: 18,
+    center: [112.40985, 34.60332],
+    badge: '新公寓',
+    desc: '嘉园新建学生公寓楼（位于贾谊路南侧、自强路与程颐路之间）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-jingyuan-15',
+    name: '菁园15号楼',
+    category: 'dorm',
+    height: 18,
+    center: [112.41578, 34.59738],
+    badge: '新宿舍',
+    desc: '菁园新建学生宿舍（中建八局菁园 15/16 号学生宿舍项目）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-jingyuan-16',
+    name: '菁园16号楼',
+    category: 'dorm',
+    height: 18,
+    center: [112.41598, 34.59688],
+    badge: '新宿舍',
+    desc: '菁园新建学生宿舍（中建八局菁园 15/16 号学生宿舍项目）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-pe-college',
+    name: '体育学院',
+    category: 'teaching',
+    height: 16,
+    center: [112.41635, 34.59895],
+    desc: '位于开元南操场西侧、新体育馆旁。',
+    isPoi: true
+  },
+  {
+    id: 'poi-longmen-lab',
+    name: '龙门实验室',
+    category: 'lab',
+    height: 18,
+    center: [112.41055, 34.59795],
+    badge: '科研平台',
+    desc: '河南省重点科创平台，位于开元校区南部牡丹大道侧。',
+    isPoi: true
+  },
+  {
+    id: 'poi-life-science',
+    name: '生命科学馆',
+    category: 'lab',
+    height: 16,
+    center: [112.41148, 34.59835],
+    desc: '位于开元校区农医教学区南侧、菁园北侧。',
+    isPoi: true
+  },
+  {
+    id: 'poi-badminton-hall',
+    name: '风雨操场 / 羽毛球馆',
+    category: 'sports',
+    height: 14,
+    center: [112.40718, 34.60302],
+    desc: '开元校区西侧体育运动区室内场馆，紧邻嘉园田径场。',
+    isPoi: true
+  },
+  {
+    id: 'poi-intl-edu',
+    name: '国际教育学院',
+    category: 'teaching',
+    height: 16,
+    center: [112.41578, 34.60885],
+    desc: '位于开元校区图书馆东侧、博学路旁。',
+    isPoi: true
+  },
+  {
+    id: 'poi-fitness-center',
+    name: '体质健康检测中心',
+    category: 'sports',
+    height: 14,
+    center: [112.41395, 34.60815],
+    desc: '位于开元校区图书馆/会议中心南侧、博学路旁，负责学生体测相关服务。',
+    isPoi: true
   }
 ]
 
@@ -286,7 +393,242 @@ export const KAIYUAN_CHARGER_CENTERS: Record<string, [number, number]> = {
 
 export const KAIYUAN_CAMPUS = kaiyuanData as unknown as CampusData
 export const KAIYUAN_BUILDINGS = KAIYUAN_CAMPUS.buildings.features.map(({ properties }) => properties)
-const chineseNumbers = '一二三四五六'
+
+/** 西苑校区生活服务 POI（按高德地图 25m-50m 实测 + 西苑南/北院官方平面图核对） */
+export const XIYUAN_POIS: CampusBuilding[] = [
+  {
+    id: 'poi-xiyuan-gate-north-south',
+    name: '西苑北院南门',
+    category: 'gate',
+    height: 8,
+    center: [112.36668, 34.66454],
+    desc: '西苑路 48 号北院主校门（紧邻西苑天桥），与南院隔西苑路相对。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-gate-north-north',
+    name: '西苑北院北门',
+    category: 'gate',
+    height: 8,
+    center: [112.36685, 34.66732],
+    desc: '位于郑青路侧、10 号楼北侧，北院北侧出入口。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-gate-south-north',
+    name: '西苑南院北门',
+    category: 'gate',
+    height: 8,
+    center: [112.36695, 34.66420],
+    desc: '西苑南院沿西苑路正门（平面图标注为南门、高德标注为北门），正对国旗广场与 3 号楼。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-gate-south-south',
+    name: '西苑南院南门',
+    category: 'gate',
+    height: 8,
+    center: [112.36582, 34.66018],
+    desc: '位于联盟路侧、体育馆南侧，紧邻南门菜鸟驿站。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-overpass',
+    name: '西苑人行天桥',
+    category: 'gate',
+    height: 8,
+    center: [112.36633, 34.66456],
+    badge: '南北院通道',
+    desc: '横跨西苑路连接南院（7 号楼旁）与北院（北院南门旁）的快捷步行天桥。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-bath-south',
+    name: '西苑澡堂',
+    category: 'bath',
+    height: 12,
+    center: [112.366549, 34.660787],
+    badge: '南院浴池',
+    desc: '位于西苑南院 4 号公寓楼北侧、1 号公寓楼西侧，支持校园一卡通或扫码洗浴。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-express-south-south',
+    name: '菜鸟驿站（南院南门）',
+    category: 'express',
+    height: 10,
+    center: [112.36605, 34.66035],
+    badge: '菜鸟驿站',
+    desc: '位于西苑南院体育馆南侧、南门门卫旁（高德地图实测标注）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-express-south-ne',
+    name: '菜鸟驿站（南院东北角）',
+    category: 'express',
+    height: 10,
+    center: [112.37025, 34.66345],
+    badge: '菜鸟驿站',
+    desc: '位于西苑南院东北角、网球场东侧，方便 2/8 号楼与东侧宿舍区取件。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-charger-north',
+    name: '北院充电桩',
+    category: 'charger',
+    height: 10,
+    center: [112.36745, 34.66638],
+    badge: '北院',
+    desc: '位于西苑北院 10 号楼南侧停车处东侧、北苑餐厅北侧。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-service-south',
+    name: '南院商业服务区',
+    category: 'other',
+    height: 10,
+    center: [112.36661, 34.66128],
+    badge: '超市/开水/营业厅',
+    desc: '集中分布移动营业厅、理发店、超市与开水房，位于 3 号公寓楼西侧、南苑餐厅南侧。',
+    isPoi: true
+  }
+]
+
+export const XIYUAN_AREA_CENTERS: Record<string, [number, number]> = {
+  西苑北院: [112.3666, 34.6660],
+  北院: [112.3666, 34.6660],
+  西苑南院: [112.3676, 34.6620],
+  南院: [112.3676, 34.6620],
+  西苑: [112.3674, 34.6634]
+}
+
+export const XIYUAN_CHARGER_CENTERS: Record<string, [number, number]> = {}
+
+export const XIYUAN_CAMPUS = xiyuanData as unknown as CampusData
+export const XIYUAN_BUILDINGS = XIYUAN_CAMPUS.buildings.features.map(({ properties }) => properties)
+
+export const CAMPUS_DATA_MAP: Record<MapCampusId, CampusData> = {
+  kaiyuan: KAIYUAN_CAMPUS,
+  xiyuan: XIYUAN_CAMPUS
+}
+
+export function getCampusBuildings(campusId: MapCampusId): CampusBuilding[] {
+  return campusId === 'xiyuan' ? XIYUAN_BUILDINGS : KAIYUAN_BUILDINGS
+}
+
+export function getCampusPois(campusId: MapCampusId): CampusBuilding[] {
+  return campusId === 'xiyuan' ? XIYUAN_POIS : KAIYUAN_POIS
+}
+
+export function getCampusAreaCenters(campusId: MapCampusId): Record<string, [number, number]> {
+  return campusId === 'xiyuan' ? XIYUAN_AREA_CENTERS : KAIYUAN_AREA_CENTERS
+}
+
+export function getCampusChargerCenters(campusId: MapCampusId): Record<string, [number, number]> {
+  return campusId === 'xiyuan' ? XIYUAN_CHARGER_CENTERS : KAIYUAN_CHARGER_CENTERS
+}
+
+/** 从教室名/宿舍名/站点名判断所属校区 */
+export function detectCampusFromText(text: string): MapCampusId | null {
+  const s = String(text || '').normalize('NFKC').replace(/\s+/g, '')
+  if (!s) return null
+  if (/西苑|南院|北院/.test(s)) return 'xiyuan'
+  if (/开元|嘉园|菁园|乾园|乾元|德园|公教|博园|致远|农医|小北门|工科[1-6一二三四五六]|文科[1-6一二三四五六]/.test(s)) {
+    return 'kaiyuan'
+  }
+  return null
+}
+
+/** 按课表教室列表与绑定宿舍自动判断用户默认校区（无明确信号时默认开元） */
+export function detectDefaultCampus(opts: { rooms?: string[]; dormRoom?: string }): MapCampusId {
+  let kaiyuanScore = 0
+  let xiyuanScore = 0
+  for (const room of opts.rooms || []) {
+    const c = detectCampusFromText(room)
+    if (c === 'xiyuan') xiyuanScore += 2
+    else if (c === 'kaiyuan') kaiyuanScore += 2
+  }
+  if (opts.dormRoom) {
+    const dormCampus = detectCampusFromText(opts.dormRoom)
+    if (dormCampus === 'xiyuan') xiyuanScore += 3
+    else if (dormCampus === 'kaiyuan') kaiyuanScore += 3
+  }
+  return xiyuanScore > kaiyuanScore ? 'xiyuan' : 'kaiyuan'
+}
+
+const chineseNumbers = '一二三四五六七八九十'
+
+function matchXiyuanRoomToBuilding(text: string, buildings: CampusBuilding[] = XIYUAN_BUILDINGS): CampusBuilding | null {
+  const named = buildings.filter((b) => b.name && !b.context)
+  const findByName = (re: RegExp) => named.find((b) => re.test(b.name)) ?? null
+
+  if (/图书馆/.test(text)) return findByName(/^图书馆$/)
+  if (/档案馆/.test(text)) return findByName(/档案馆/)
+  if (/轴承陈列|陈列馆/.test(text)) return findByName(/中国轴承陈列馆/)
+  if (/高端轴承|协同创新/.test(text)) return findByName(/高端轴承/)
+  if (/齿轮/.test(text)) return findByName(/齿轮制造/)
+  if (/音乐厅|南九/.test(text)) return findByName(/南九音乐厅/)
+  if (/游泳/.test(text)) return findByName(/科大游泳馆/)
+  if (/体育|操场|田径|球场|篮球|足球|排球|羽毛球|乒乓/.test(text)) return findByName(/^体育馆$/)
+  if (/大学生活动|学生活动/.test(text)) return findByName(/大学生活动中心/)
+  if (/宾馆/.test(text)) return findByName(/科大宾馆/)
+  if (/澡堂|浴池/.test(text)) return findByName(/西苑澡堂/)
+
+  // 学院别名直达（高德实测学院所在楼栋）
+  if (/机电/.test(text)) return findByName(/^3号楼$/)
+  if (/车辆|交通/.test(text)) return findByName(/^2号楼$/)
+  if (/农装|农业装备/.test(text)) return findByName(/^1号楼$/)
+  if (/软件/.test(text)) return findByName(/^9号楼$/)
+
+  const isNorth = /北院/.test(text)
+  if (/食堂|餐厅/.test(text)) {
+    if (isNorth) return findByName(/北苑餐厅/)
+    return findByName(/南苑餐厅/) ?? findByName(/餐厅/)
+  }
+
+  // 公寓匹配：西苑1号公寓 / 南院4号公寓楼 / 北院11号宿舍 / 12号公寓楼
+  const dormNum = text.match(/(?:西苑|南院|北院)?(1[0-2]|[1-9])号?(?:学生)?(?:公寓|宿舍)/)
+  if (dormNum) {
+    return findByName(new RegExp(`^${dormNum[1]}号公寓楼$`))
+  }
+
+  // 教学楼编号：西苑北院10号楼 / 西苑3-201 / 南院4号楼 / 西苑教6-102
+  const bldMatch = text.match(/(?:西苑|北院|南院|教|教学楼|主楼|楼)[^0-9]*?(1[0-1]|[1-9])(?:\s*号|\s*[-－—]|教学楼|楼|$)/)
+  if (bldMatch) {
+    return findByName(new RegExp(`^${bldMatch[1]}号楼$`))
+  }
+
+  if (/实验/.test(text)) return isNorth ? findByName(/齿轮制造|高端轴承/) : findByName(/^2号楼$/)
+  if (/主楼|教学/.test(text)) return isNorth ? findByName(/^1号楼$/) : findByName(/^3号楼$/)
+
+  const exact = named.find((b) => b.name === text || `西苑${b.name}` === text)
+  if (exact) return exact
+  return named.find((b) => text.includes(b.name)) ?? null
+}
+
+/**
+ * 跨校区教室匹配：自动识别开元或西苑，返回命中的校区与建筑。
+ */
+export function matchRoomToCampusBuilding(
+  roomText: string,
+  preferredCampus: MapCampusId = 'kaiyuan'
+): { campusId: MapCampusId; building: CampusBuilding } | null {
+  const text = String(roomText || '').normalize('NFKC').replace(/\s+/g, '')
+  if (!text) return null
+
+  const detected = detectCampusFromText(text)
+  const order: MapCampusId[] = detected
+    ? [detected, detected === 'xiyuan' ? 'kaiyuan' : 'xiyuan']
+    : [preferredCampus, preferredCampus === 'xiyuan' ? 'kaiyuan' : 'xiyuan']
+
+  for (const campusId of order) {
+    const matched = campusId === 'xiyuan'
+      ? matchXiyuanRoomToBuilding(text, [...XIYUAN_BUILDINGS, ...XIYUAN_POIS])
+      : matchRoomToBuilding(text, [...KAIYUAN_BUILDINGS, ...KAIYUAN_POIS])
+    if (matched) return { campusId, building: matched }
+  }
+  return null
+}
 
 /**
  * 将教务课表/实验课里的教室名（如「开元公教5-515」「开元工科6号楼工6-103多媒体」「电子技术实验室(开元工科2-307)」）
@@ -320,13 +662,20 @@ export function matchRoomToBuilding(roomText: string, buildings: CampusBuilding[
     return findByName(new RegExp(`^${section}科${num}号楼$`))
   }
 
-  // 4) 农医 / 农林动科 / 医学院 / 致远楼 / 工程试验中心 / 体育馆 / 会议中心
+  // 4) 农医 / 农林动科 / 医学院 / 致远楼 / 工程试验中心 / 龙门实验室 / 生命科学馆 / 体育馆 / 会议中心
   if (/农医/.test(text)) return findByName(/农医/)
   if (/农.*林|动科/.test(text)) return findByName(/农、林|动科/)
   if (/医学/.test(text)) return findByName(/医学院/)
   if (/致远/.test(text)) return findByName(/致远/)
+  if (/龙门/.test(text)) return findByName(/龙门实验室/)
+  if (/生命科学/.test(text)) return findByName(/生命科学馆/)
+  if (/体育学院/.test(text)) return findByName(/体育学院/)
+  if (/新体育馆/.test(text)) return findByName(/新体育馆/)
+  if (/国际教育/.test(text)) return findByName(/国际教育学院/)
+  if (/体测|体质健康/.test(text)) return findByName(/体质健康检测中心/)
+  if (/羽毛球|风雨操场/.test(text)) return findByName(/风雨操场|羽毛球馆/)
   if (/工程试|工程训|实验中心|试验中心/.test(text)) return findByName(/工程试验中心/)
-  if (/体育|操场|田径|球场|羽毛球|篮球|足球|排球|乒乓|网球|游泳/.test(text)) return findByName(/体育馆/)
+  if (/体育|操场|田径|球场|篮球|足球|排球|乒乓|网球|游泳/.test(text)) return findByName(/体育馆/)
   if (/会议/.test(text)) return findByName(/会议中心/)
 
   // 5) 公寓 / 食堂精确匹配（嘉园 / 菁园 / 乾园）
@@ -371,8 +720,8 @@ export function gcj02ToWgs84(lng: number, lat: number): [number, number] {
 }
 
 /** 构造高德地图 App 直连步行导航深链（dev=1 自动将 WGS84 转为高德坐标，t=2 为步行导航） */
-export function buildAmapAppUrl(targetName: string, center?: [number, number]): string {
-  const q = encodeURIComponent(`河南科技大学开元校区 ${targetName}`)
+export function buildAmapAppUrl(targetName: string, center?: [number, number], campusId: MapCampusId = 'kaiyuan'): string {
+  const q = encodeURIComponent(`${CAMPUS_FULL_NAME[campusId]} ${targetName}`)
   if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
     return `androidamap://route/plan/?sourceApplication=kexiaomiao&dlat=${center[1]}&dlon=${center[0]}&dname=${q}&dev=1&t=2`
   }
@@ -380,8 +729,8 @@ export function buildAmapAppUrl(targetName: string, center?: [number, number]): 
 }
 
 /** 构造零 Key 高德网页兜底导航链接（未安装高德 App 或桌面端使用） */
-export function buildExternalNavUrl(targetName: string, center?: [number, number]): string {
-  const q = encodeURIComponent(`河南科技大学开元校区 ${targetName}`)
+export function buildExternalNavUrl(targetName: string, center?: [number, number], campusId: MapCampusId = 'kaiyuan'): string {
+  const q = encodeURIComponent(`${CAMPUS_FULL_NAME[campusId]} ${targetName}`)
   if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
     return `https://uri.amap.com/marker?position=${center[0]},${center[1]}&name=${q}&src=kexiaomiao&callnative=1`
   }
@@ -389,8 +738,8 @@ export function buildExternalNavUrl(targetName: string, center?: [number, number
 }
 
 /** 构造百度地图 App 直连步行导航深链（coord_type=wgs84 自动纠偏） */
-export function buildBaiduAppUrl(targetName: string, center?: [number, number]): string {
-  const name = `河南科技大学开元校区 ${targetName}`
+export function buildBaiduAppUrl(targetName: string, center?: [number, number], campusId: MapCampusId = 'kaiyuan'): string {
+  const name = `${CAMPUS_FULL_NAME[campusId]} ${targetName}`
   if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
     const dest = encodeURIComponent(`latlng:${center[1]},${center[0]}|name:${name}`)
     return `baidumap://map/direction?destination=${dest}&coord_type=wgs84&mode=walking&src=andr.haust.kexiaomiao`
@@ -399,8 +748,8 @@ export function buildBaiduAppUrl(targetName: string, center?: [number, number]):
 }
 
 /** 构造零 Key 百度地图网页兜底导航链接（未安装百度地图 App 或桌面端使用） */
-export function buildBaiduWebNavUrl(targetName: string, center?: [number, number]): string {
-  const name = `河南科技大学开元校区 ${targetName}`
+export function buildBaiduWebNavUrl(targetName: string, center?: [number, number], campusId: MapCampusId = 'kaiyuan'): string {
+  const name = `${CAMPUS_FULL_NAME[campusId]} ${targetName}`
   if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
     const dest = encodeURIComponent(`latlng:${center[1]},${center[0]}|name:${name}`)
     return `https://api.map.baidu.com/direction?destination=${dest}&coord_type=wgs84&mode=walking&output=html&src=webapp.haust.kexiaomiao`

@@ -4,6 +4,9 @@ import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
 import { data, supportsSaveImageToGallery } from '../api'
+import { PushSettingsView } from '../components/PushSettingsView'
+import { AppGlassButton, AppHeader } from '../components/AppGlassKit'
+import type { NativePushPrefs, NativePushScheduleItem } from '../android/lib/native-push'
 import {
   DEFAULT_SPONSORS_MANIFEST,
   REWARD_QR_IMAGE,
@@ -18,7 +21,7 @@ import type { Theme } from '../theme'
 import type { SessionStatus } from '../types'
 import './profile-system.css'
 
-export type ProfileSubPage = 'root' | 'about' | 'privacy' | 'support' | 'feedback'
+export type ProfileSubPage = 'root' | 'about' | 'privacy' | 'support' | 'feedback' | 'notifications'
 
 const QQ_GROUP_NAME = '科小喵校园助手交流群'
 const QQ_GROUP_NUMBER = '1091433495'
@@ -58,6 +61,12 @@ type ProfileProps = {
   onLogoutChaoxing?: () => void
   subPage?: ProfileSubPage
   onSubPageChange?: (page: ProfileSubPage) => void
+  pushPrefs?: NativePushPrefs
+  pushScheduledCount?: number
+  pushNextItem?: NativePushScheduleItem | null
+  hasCourses?: boolean
+  onChangePushPrefs?: (next: NativePushPrefs) => Promise<void> | void
+  onForceSyncPush?: () => Promise<void> | void
 }
 
 type Row = {
@@ -165,7 +174,7 @@ const privacySections = [
 ]
 
 const depthOf = (page: ProfileSubPage) =>
-  (page === 'root' ? 0 : page === 'about' || page === 'support' || page === 'feedback' ? 1 : 2)
+  (page === 'root' ? 0 : page === 'about' || page === 'support' || page === 'feedback' || page === 'notifications' ? 1 : 2)
 
 export function Profile(props: ProfileProps) {
   const [internalPage, setInternalPage] = useState<ProfileSubPage>('root')
@@ -376,12 +385,27 @@ export function Profile(props: ProfileProps) {
   const syncValue = props.refreshing ? '正在同步…' : props.lastSync ? `上次 ${props.lastSync}` : '立即同步'
   const updateValue = props.hasUpdate ? '发现新版本' : version
 
+  const pushEnabled = Boolean(props.pushPrefs?.enabled)
+  const pushValue = pushEnabled
+    ? (props.pushScheduledCount ? `已开启 · ${props.pushScheduledCount} 项` : '已开启')
+    : props.hasCourses ? '可开启' : '未开启'
+
   const groups: { title?: string; rows: Row[] }[] = [
     {
       rows: [
         { title: '教务账号', value: accountValue, icon: 'user', tone: 'blue', dot: loggedIn, onClick: props.onLogin },
         { title: '数据同步', value: syncValue, icon: 'sync', tone: 'green', syncing: props.refreshing, onClick: props.onRefresh },
         { title: '外观主题', value: themeLabels[props.theme], icon: 'sun', tone: 'amber', dialog: true, onClick: props.onOpenTheme },
+        ...(props.pushPrefs && props.onChangePushPrefs ? [{
+          title: '推送与提醒',
+          description: pushEnabled ? '上课、考试、作业、低电量与早报原生通知' : '开启后按课表与待办自动发送系统提醒',
+          value: pushValue,
+          icon: 'bell',
+          tone: 'red' as const,
+          badge: !pushEnabled && Boolean(props.hasCourses),
+          dot: pushEnabled,
+          onClick: () => navigate('notifications')
+        }] : []),
         { title: '软件更新', value: updateValue, icon: 'refresh', tone: 'violet', badge: props.hasUpdate, onClick: props.onOpenUpdateSettings },
         ...(props.onOpenGuide ? [{
           title: '河科大生存指北',
@@ -459,21 +483,27 @@ export function Profile(props: ProfileProps) {
 
   const pageAnimClass = transitionDir === 'enter' ? 'pf-page-enter' : transitionDir === 'exit' ? 'pf-page-return' : ''
 
+  /* ── 推送与提醒子页 ── */
+  if (page === 'notifications' && props.pushPrefs && props.onChangePushPrefs) {
+    return (
+      <PushSettingsView
+        prefs={props.pushPrefs}
+        nextItem={props.pushNextItem ?? null}
+        scheduledCount={props.pushScheduledCount ?? 0}
+        onChangePrefs={props.onChangePushPrefs}
+        onForceSync={props.onForceSyncPush ?? (() => {})}
+        onBack={() => navigate('root')}
+        onToast={props.onToast}
+        animClass={pageAnimClass}
+      />
+    )
+  }
+
   /* ── 隐私政策子页 ── */
   if (page === 'privacy') {
     return (
       <div key="privacy" className={`profile-system pf-page ${pageAnimClass}`}>
-        <header className="pf-subbar">
-          <button
-            type="button"
-            className="pf-circle-back"
-            aria-label="返回关于应用"
-            onClick={() => navigate('about')}
-          >
-            <Icon name="left" />
-          </button>
-          <h1 ref={subHeading} tabIndex={-1}>隐私许可</h1>
-        </header>
+        <AppHeader title="隐私许可" onBack={() => navigate('about')} backLabel="返回关于应用" />
 
         <section className="pf-card pf-privacy-lead">
           <span className="pf-privacy-badge">
@@ -512,17 +542,7 @@ export function Profile(props: ProfileProps) {
 
     return (
       <div key="support" className={`profile-system pf-page ${pageAnimClass}`}>
-        <header className="pf-subbar">
-          <button
-            type="button"
-            className="pf-circle-back"
-            aria-label="返回设置"
-            onClick={() => navigate('root')}
-          >
-            <Icon name="left" />
-          </button>
-          <h1 ref={subHeading} tabIndex={-1}>捐赠支持</h1>
-        </header>
+        <AppHeader title="捐赠支持" onBack={() => navigate('root')} backLabel="返回设置" />
 
         <section className="pf-card pf-support-note">
           <h2>感谢支持</h2>
@@ -537,15 +557,15 @@ export function Profile(props: ProfileProps) {
               <img className="pf-qr-full-img" src={REWARD_QR_IMAGE} alt="科小喵开发者微信赞赏码" />
               {supportsSaveImageToGallery() ? (
                 <div className="pf-qr-action-bar">
-                  <button
-                    type="button"
-                    className={`pf-qr-save-btn${qrSaved ? ' is-saved' : ''}`}
+                  <AppGlassButton
+                    variant="primary"
+                    block
                     disabled={savingQr}
-                    onClick={() => void saveQrToGallery()}
+                    icon={<Icon name={qrSaved ? 'check' : 'download'} />}
+                    onClick={() => saveQrToGallery()}
                   >
-                    <Icon name={qrSaved ? 'check' : 'download'} />
-                    <span>{savingQr ? '正在保存到相册…' : qrSaved ? '已保存到系统相册' : '保存赞赏码到相册'}</span>
-                  </button>
+                    {savingQr ? '正在保存到相册…' : qrSaved ? '已保存到系统相册' : '保存赞赏码到相册'}
+                  </AppGlassButton>
                 </div>
               ) : null}
             </>
@@ -667,26 +687,23 @@ export function Profile(props: ProfileProps) {
                     赞助成功后，欢迎加入<strong>{QQ_GROUP_NAME}</strong>（群号 {QQ_GROUP_NUMBER}）——作者会优先关注并重点处理赞助者的 Bug 反馈与功能建议；如果想在致谢榜留名，也可以在群里发个消息备注昵称。
                   </p>
                   <div className="pf-dialog-actions">
-                    <button
-                      type="button"
-                      className="pf-dialog-btn is-primary"
+                    <AppGlassButton
+                      variant="primary"
+                      block
                       onClick={() => {
                         setSponsorGuideOpen(false)
                         navigate('feedback')
                       }}
                     >
                       去反馈交流群
-                    </button>
-                    <button
-                      type="button"
-                      className="pf-dialog-btn is-secondary"
-                      onClick={() => {
-                        haptic('light')
-                        setSponsorGuideOpen(false)
-                      }}
+                    </AppGlassButton>
+                    <AppGlassButton
+                      variant="secondary"
+                      block
+                      onClick={() => setSponsorGuideOpen(false)}
                     >
                       知道了
-                    </button>
+                    </AppGlassButton>
                   </div>
                 </div>
               </div>,
@@ -701,17 +718,7 @@ export function Profile(props: ProfileProps) {
   if (page === 'feedback') {
     return (
       <div key="feedback" className={`profile-system pf-page ${pageAnimClass}`}>
-        <header className="pf-subbar">
-          <button
-            type="button"
-            className="pf-circle-back"
-            aria-label="返回设置"
-            onClick={() => navigate('root')}
-          >
-            <Icon name="left" />
-          </button>
-          <h1 ref={subHeading} tabIndex={-1}>反馈交流</h1>
-        </header>
+        <AppHeader title="反馈交流" onBack={() => navigate('root')} backLabel="返回设置" />
 
         <section className="pf-card pf-support-note">
           <h2>{QQ_GROUP_NAME}</h2>
@@ -723,24 +730,24 @@ export function Profile(props: ProfileProps) {
         <section className="pf-card pf-qr-card" aria-label="QQ 交流群二维码">
           <img className="pf-qr-full-img" src={qqGroupQrImg} alt={`${QQ_GROUP_NAME}二维码`} />
           <div className="pf-qr-action-bar pf-qr-action-stack">
-            <button
-              type="button"
-              className={`pf-qr-copy-btn${groupCopied ? ' is-copied' : ''}`}
-              onClick={() => void copyGroupNumber()}
+            <AppGlassButton
+              variant="primary"
+              block
+              icon={<Icon name={groupCopied ? 'check' : 'copy'} />}
+              onClick={() => copyGroupNumber()}
             >
-              <Icon name={groupCopied ? 'check' : 'copy'} />
-              <span>{groupCopied ? `已复制群号 ${QQ_GROUP_NUMBER}` : `复制 QQ 群号 ${QQ_GROUP_NUMBER}`}</span>
-            </button>
+              {groupCopied ? `已复制群号 ${QQ_GROUP_NUMBER}` : `复制 QQ 群号 ${QQ_GROUP_NUMBER}`}
+            </AppGlassButton>
             {supportsSaveImageToGallery() ? (
-              <button
-                type="button"
-                className={`pf-qr-save-btn pf-qr-save-btn-blue${groupQrSaved ? ' is-saved' : ''}`}
+              <AppGlassButton
+                variant="secondary"
+                block
                 disabled={savingGroupQr}
-                onClick={() => void saveGroupQrToGallery()}
+                icon={<Icon name={groupQrSaved ? 'check' : 'download'} />}
+                onClick={() => saveGroupQrToGallery()}
               >
-                <Icon name={groupQrSaved ? 'check' : 'download'} />
-                <span>{savingGroupQr ? '正在保存到相册…' : groupQrSaved ? '已保存到系统相册' : '保存群二维码到相册'}</span>
-              </button>
+                {savingGroupQr ? '正在保存到相册…' : groupQrSaved ? '已保存到系统相册' : '保存群二维码到相册'}
+              </AppGlassButton>
             ) : null}
           </div>
         </section>
@@ -759,17 +766,7 @@ export function Profile(props: ProfileProps) {
   if (page === 'about') {
     return (
       <div key="about" className={`profile-system pf-page ${pageAnimClass}`}>
-        <header className="pf-subbar">
-          <button
-            type="button"
-            className="pf-circle-back"
-            aria-label="返回设置"
-            onClick={() => navigate('root')}
-          >
-            <Icon name="left" />
-          </button>
-          <h1 ref={subHeading} tabIndex={-1}>关于应用</h1>
-        </header>
+        <AppHeader title="关于应用" onBack={() => navigate('root')} backLabel="返回设置" />
 
         <section className="pf-about-hero" aria-label="应用版本">
           <div className="pf-about-orbs" aria-hidden="true">

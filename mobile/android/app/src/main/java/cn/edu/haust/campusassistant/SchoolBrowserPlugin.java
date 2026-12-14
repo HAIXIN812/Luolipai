@@ -2,8 +2,10 @@ package cn.edu.haust.campusassistant;
 
 import android.annotation.SuppressLint;
 import android.Manifest;
+import android.app.UiModeManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -45,6 +47,7 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -1757,6 +1760,100 @@ public class SchoolBrowserPlugin extends Plugin {
      * hub.17wanxiao.com → open.17wanxiao.com → h5cloud.17wanxiao.com:18443/CloudPayment/user/pay.do
      * 认证链，并提取已认证的 SESSION Cookie（支持可选直接同源执行目标查询）。
      */
+    /** 纯 HTTP 尝试沿 17wanxiao 302 重定向链换取 CloudPayment SESSION Cookie，失败时无缝回退 WebView */
+    private String tryAirconHttpAuthBootstrap(String startUrl, String userAgent) {
+        ensureAirconHttpIsolated();
+        Map<String, Map<String, String>> hostCookies = new java.util.HashMap<>();
+        String current = startUrl;
+        for (int hop = 0; hop < 8; hop++) {
+            if (!isWanxiaoAuthAllowedUrl(current)) return "";
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(current);
+                String host = url.getHost() == null ? "" : url.getHost().toLowerCase(Locale.ROOT);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(7_000);
+                conn.setReadTimeout(7_000);
+                conn.setUseCaches(false);
+                if (userAgent != null && !userAgent.isEmpty()) {
+                    conn.setRequestProperty("User-Agent", userAgent);
+                }
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
+                Map<String, String> jar = hostCookies.get(host);
+                if (jar != null && !jar.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (Map.Entry<String, String> e : jar.entrySet()) {
+                        if (sb.length() > 0) sb.append("; ");
+                        sb.append(e.getKey()).append('=').append(e.getValue());
+                    }
+                    conn.setRequestProperty("Cookie", sb.toString());
+                }
+                int status = conn.getResponseCode();
+                Map<String, List<String>> respHeaders = conn.getHeaderFields();
+                String location = "";
+                if (respHeaders != null) {
+                    for (Map.Entry<String, List<String>> entry : respHeaders.entrySet()) {
+                        String k = entry.getKey();
+                        List<String> vals = entry.getValue();
+                        if (k == null || vals == null) continue;
+                        if ("set-cookie".equalsIgnoreCase(k)) {
+                            Map<String, String> hostJar = hostCookies.computeIfAbsent(host, h -> new java.util.LinkedHashMap<>());
+                            for (String sc : vals) {
+                                if (sc == null || sc.isEmpty()) continue;
+                                String first = sc.split(";", 2)[0];
+                                int eq = first.indexOf('=');
+                                if (eq > 0) {
+                                    String name = first.substring(0, eq).trim();
+                                    String val = first.substring(eq + 1).trim();
+                                    if (!name.isEmpty()) {
+                                        if (val.isEmpty()) hostJar.remove(name);
+                                        else hostJar.put(name, val);
+                                    }
+                                }
+                            }
+                        } else if ("location".equalsIgnoreCase(k) && !vals.isEmpty()) {
+                            location = vals.get(0);
+                        }
+                    }
+                }
+                if (isCloudPaymentUrl(current)) {
+                    Map<String, String> cpJar = hostCookies.get("h5cloud.17wanxiao.com");
+                    if (cpJar != null && (cpJar.containsKey("SESSION") || cpJar.containsKey("JSESSIONID"))) {
+                        StringBuilder sb = new StringBuilder();
+                        for (Map.Entry<String, String> e : cpJar.entrySet()) {
+                            if (sb.length() > 0) sb.append("; ");
+                            sb.append(e.getKey()).append('=').append(e.getValue());
+                        }
+                        return sb.toString();
+                    }
+                }
+                if (status >= 300 && status < 400 && location != null && !location.isEmpty()) {
+                    URL resolved = new URL(url, location);
+                    current = resolved.toString();
+                    continue;
+                }
+                break;
+            } catch (Exception ignored) {
+                return "";
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        Map<String, String> cpJar = hostCookies.get("h5cloud.17wanxiao.com");
+        if (cpJar != null && (cpJar.containsKey("SESSION") || cpJar.containsKey("JSESSIONID"))) {
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, String> e : cpJar.entrySet()) {
+                if (sb.length() > 0) sb.append("; ");
+                sb.append(e.getKey()).append('=').append(e.getValue());
+            }
+            return sb.toString();
+        }
+        return "";
+    }
+
     @PluginMethod
     @SuppressLint("SetJavaScriptEnabled")
     public void airconAuthBootstrap(PluginCall call) {
@@ -1770,6 +1867,21 @@ public class SchoolBrowserPlugin extends Plugin {
         final String startUrl = "https://hub.17wanxiao.com/bsacs/light.action?flag=supwisdomapp_hnkjdxjf&ecardFunc=index&token="
                 + Uri.encode(idToken);
 
+        new Thread(() -> {
+            String httpCookies = tryAirconHttpAuthBootstrap(startUrl, userAgent);
+            if (httpCookies != null && !httpCookies.isEmpty()) {
+                JSObject ret = new JSObject();
+                ret.put("cookies", httpCookies);
+                ret.put("mode", "auth-http-fast");
+                call.resolve(ret);
+                return;
+            }
+            airconAuthBootstrapWebView(call, startUrl, userAgent, cookieUrl);
+        }).start();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void airconAuthBootstrapWebView(PluginCall call, String startUrl, String userAgent, String cookieUrl) {
         main.post(() -> {
             final boolean multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
             WebView view = new WebView(getContext());
@@ -1809,6 +1921,8 @@ public class SchoolBrowserPlugin extends Plugin {
 
                 view.getSettings().setJavaScriptEnabled(true);
                 view.getSettings().setDomStorageEnabled(true);
+                view.getSettings().setLoadsImagesAutomatically(false);
+                view.getSettings().setBlockNetworkImage(true);
                 if (userAgent != null && !userAgent.isEmpty()) {
                     view.getSettings().setUserAgentString(userAgent);
                 }
@@ -1831,6 +1945,11 @@ public class SchoolBrowserPlugin extends Plugin {
                     @Override
                     public void onPageFinished(WebView wv, String url) {
                         if (!isCloudPaymentUrl(url)) return;
+                        String immediate = jar.getCookie(cookieUrl);
+                        if (immediate != null && (immediate.contains("SESSION=") || immediate.contains("JSESSIONID="))) {
+                            finish.accept(immediate, "");
+                            return;
+                        }
                         main.postDelayed(() -> {
                             if (finished.get()) return;
                             String current = wv.getUrl();
@@ -1840,7 +1959,7 @@ public class SchoolBrowserPlugin extends Plugin {
                                     finish.accept(c, "");
                                 }
                             }
-                        }, 800);
+                        }, 250);
                     }
                 });
                 view.setVisibility(View.INVISIBLE);
@@ -1943,14 +2062,30 @@ public class SchoolBrowserPlugin extends Plugin {
         loadInHiddenWebView(url, timeout, referer, call);
     }
 
+    private boolean isAuthTransitionUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String lower = url.toLowerCase(Locale.ROOT);
+        return lower.contains("/cas/")
+                || lower.contains("vpn.haust.edu.cn")
+                || lower.contains("loginext")
+                || lower.contains("caslogin")
+                || lower.contains("auth.htm")
+                || lower.contains("passport");
+    }
+
     private void loadInHiddenWebView(String url, int timeout, String referer, PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
                 WebView wv = ensureHidden();
                 final boolean[] done = {false};
+                final Runnable[] pendingSettle = {null};
                 wv.setWebViewClient(new WebViewClient() {
                     @Override
                     public void onPageStarted(WebView view, String u, android.graphics.Bitmap favicon) {
+                        if (pendingSettle[0] != null) {
+                            main.removeCallbacks(pendingSettle[0]);
+                            pendingSettle[0] = null;
+                        }
                         if (u != null && !u.isEmpty()) {
                             hiddenUrl = u;
                         }
@@ -1961,8 +2096,9 @@ public class SchoolBrowserPlugin extends Plugin {
                         if (u != null && !u.isEmpty()) {
                             hiddenUrl = u;
                         }
-                        // CAS 登录会连跳好几页：等 URL 连续两次不变再回，否则会把中间页当成落地页
-                        settle(view, done, call, 900);
+                        // 普通目标页快速稳定（180ms×2），仅在 CAS/WebVPN 跳转中间页保留较长稳定窗口
+                        int settleDelay = isAuthTransitionUrl(u) ? 450 : 180;
+                        settle(view, done, pendingSettle, call, settleDelay);
                         flushCookies();
                     }
 
@@ -1971,6 +2107,10 @@ public class SchoolBrowserPlugin extends Plugin {
                         if (request == null || !request.isForMainFrame()) return;
                         if (done[0]) return;
                         done[0] = true;
+                        if (pendingSettle[0] != null) {
+                            main.removeCallbacks(pendingSettle[0]);
+                            pendingSettle[0] = null;
+                        }
                         int code = error != null ? error.getErrorCode() : -1;
                         String desc = error != null && error.getDescription() != null
                                 ? error.getDescription().toString() : "unknown";
@@ -1992,6 +2132,10 @@ public class SchoolBrowserPlugin extends Plugin {
                 main.postDelayed(() -> {
                     if (done[0]) return;
                     done[0] = true;
+                    if (pendingSettle[0] != null) {
+                        main.removeCallbacks(pendingSettle[0]);
+                        pendingSettle[0] = null;
+                    }
                     JSObject ret = new JSObject();
                     ret.put("url", hiddenUrl.isEmpty() ? url : hiddenUrl);
                     ret.put("timeout", true);
@@ -2012,25 +2156,34 @@ public class SchoolBrowserPlugin extends Plugin {
     }
 
     /** 轮询等待 URL 稳定（重定向链结束后）再 resolve */
-    private void settle(WebView view, final boolean[] done, PluginCall call, int delay) {
-        main.postDelayed(() -> {
+    private void settle(WebView view, final boolean[] done, final Runnable[] pendingSettle, PluginCall call, int delay) {
+        if (pendingSettle[0] != null) {
+            main.removeCallbacks(pendingSettle[0]);
+            pendingSettle[0] = null;
+        }
+        Runnable firstCheck = () -> {
             if (done[0]) return;
             String a = view.getUrl();
-            main.postDelayed(() -> {
+            Runnable secondCheck = () -> {
                 if (done[0]) return;
                 String b = view.getUrl();
                 if (a != null && a.equals(b)) {
                     done[0] = true;
+                    pendingSettle[0] = null;
                     hiddenUrl = b;
                     flushCookies();
                     JSObject ret = new JSObject();
                     ret.put("url", b == null ? "" : b);
                     call.resolve(ret);
                 } else {
-                    settle(view, done, call, 700);
+                    settle(view, done, pendingSettle, call, isAuthTransitionUrl(b) ? 450 : 220);
                 }
-            }, delay);
-        }, delay);
+            };
+            pendingSettle[0] = secondCheck;
+            main.postDelayed(secondCheck, delay);
+        };
+        pendingSettle[0] = firstCheck;
+        main.postDelayed(firstCheck, delay);
     }
 
     @PluginMethod
@@ -2076,6 +2229,39 @@ public class SchoolBrowserPlugin extends Plugin {
                 ic.setAppearanceLightStatusBars(!dark);
                 ic.setAppearanceLightNavigationBars(!dark);
             } catch (Exception ignored) {
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void setThemeMode(PluginCall call) {
+        String mode = call.getString("mode", "");
+        if (!"light".equals(mode) && !"dark".equals(mode) && !"system".equals(mode)) {
+            call.reject("mode must be light, dark, or system");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            getContext().getSharedPreferences(MainActivity.THEME_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putString(MainActivity.KEY_THEME_MODE, mode).apply();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                UiModeManager manager = getContext().getSystemService(UiModeManager.class);
+                if (manager != null) {
+                    int applicationMode = "dark".equals(mode) ? UiModeManager.MODE_NIGHT_YES
+                            : "light".equals(mode) ? UiModeManager.MODE_NIGHT_NO : UiModeManager.MODE_NIGHT_AUTO;
+                    manager.setApplicationNightMode(applicationMode);
+                }
+            }
+            AppCompatDelegate.setDefaultNightMode(MainActivity.nightModeFor(mode));
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void notifyFirstPaint(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).markFirstPaintReady();
             }
             call.resolve();
         });
@@ -2327,10 +2513,12 @@ public class SchoolBrowserPlugin extends Plugin {
         return wv;
     }
 
-    /** 隐藏 WebView：挂在内容视图里但 1dp、不可见，保证换页与 JS 都能正常跑 */
+    /** 隐藏 WebView：挂在内容视图里但 1dp、不可见，屏蔽图片下载加速 DOM 抓取 */
     private WebView ensureHidden() {
         if (hidden != null) return hidden;
         WebView wv = buildWebView();
+        wv.getSettings().setLoadsImagesAutomatically(false);
+        wv.getSettings().setBlockNetworkImage(true);
         getActivity().addContentView(wv, new FrameLayout.LayoutParams(1, 1));
         wv.setVisibility(View.INVISIBLE);
         hidden = wv;

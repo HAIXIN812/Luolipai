@@ -3,10 +3,24 @@
  * 跟随系统时监听 prefers-color-scheme 变化。
  * key 沿用项目的命名空间（原型是 km-theme，这里用 haust-theme，避免和旧数据混淆）。
  */
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
 export type Theme = 'light' | 'dark' | 'system'
 
 const KEY = 'haust-theme'
 const mq = () => window.matchMedia('(prefers-color-scheme: dark)')
+const SchoolBrowserTheme = registerPlugin<{
+  setThemeMode?: (o: { mode: Theme }) => Promise<unknown>
+  notifyFirstPaint?: () => Promise<unknown>
+}>('SchoolBrowser')
+
+export function notifyNativeFirstPaint() {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      void SchoolBrowserTheme.notifyFirstPaint?.().catch(() => {})
+    }
+  } catch (_) {}
+}
 
 export function readTheme(): Theme {
   try {
@@ -23,12 +37,18 @@ export function applyTheme(theme: Theme) {
     localStorage.setItem(KEY, theme)
   } catch (_) {}
   // 让 Electron 的标题栏 / 安卓状态栏跟上
-  const bg = actual === 'dark' ? '#000000' : '#F2F4F8'
+  const bg = actual === 'dark' ? '#000000' : '#F4F6FA'
+  document.documentElement.style.backgroundColor = bg
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', bg)
-  // 安卓：状态栏底色跟 App 背景一致，图标黑白跟着主题（沉浸感的来源）
+  // 安卓：状态栏底色与原生冷启动 NightMode 同步
   try {
     ;(window as any).haust?.statusBar?.({ color: bg, dark: actual === 'dark' })
+  } catch (_) {}
+  try {
+    if (Capacitor.isNativePlatform()) {
+      void SchoolBrowserTheme.setThemeMode?.({ mode: theme }).catch(() => {})
+    }
   } catch (_) {}
 }
 

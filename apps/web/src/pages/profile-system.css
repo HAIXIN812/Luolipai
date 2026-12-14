@@ -24,8 +24,11 @@
   --pf-danger: #d9364e;
   --pf-online: #16a34a;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
   gap: 14px;
   min-width: 0;
+  overflow-x: clip;
   margin-inline: auto;
   padding-bottom: 36px;
   color: var(--pf-text);
@@ -1827,4 +1830,204 @@ button.pf-row:active {
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* ── 原生推送与提醒设置页 ── */
+.profile-system .pf-group,
+.profile-system .pf-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pf-push-row,
+.pf-push-diag-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.pf-push-row .pf-row-copy,
+.pf-push-diag-row .pf-row-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.pf-push-diag-row + .pf-push-diag-row,
+.pf-push-scene + .pf-push-scene {
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+}
+
+.pf-push-dimmed {
+  opacity: 0.58;
+  transition: opacity 180ms ease;
+}
+
+.pf-switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.32);
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  transition: background 200ms ease;
+}
+
+.pf-switch.is-on {
+  background: #34c759;
+}
+
+.pf-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pf-switch-thumb {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+  transform: translateX(0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pf-switch.is-on .pf-switch-thumb {
+  transform: translateX(20px);
+}
+
+.pf-push-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 16px 13px;
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+
+.pf-push-next-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--accent, #6366f1);
+  font-weight: 600;
+  font-size: 0.74rem;
+}
+
+.pf-push-next-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-push-mini-btn {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pf-push-mini-btn.is-ok {
+  background: rgba(52, 199, 89, 0.14);
+  color: #16a34a;
+}
+
+.pf-push-mini-btn.is-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+[data-theme='dark'] .pf-push-mini-btn.is-ok {
+  color: #4ade80;
+}
+
+[data-theme='dark'] .pf-push-mini-btn.is-warn {
+  color: #fbbf24;
+}
+
+.pf-push-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+}
+
+.pf-push-action-btn {
+  height: 38px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent, #5b5ce6);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.pf-push-action-btn.is-secondary {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-1);
+}
+
+.pf-push-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pf-push-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pf-push-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 14px;
+}
+
+.pf-push-chip-label {
+  font-size: 0.78rem;
+  color: var(--text-3);
+  margin-right: 2px;
+}
+
+.pf-push-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.78rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 160ms ease;
+}
+
+.pf-push-chip.is-active {
+  background: var(--accent, #5b5ce6);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.pf-push-footnote {
+  margin: 4px 16px 24px;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--text-3);
 }

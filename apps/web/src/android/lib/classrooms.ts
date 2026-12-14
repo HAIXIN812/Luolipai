@@ -263,7 +263,7 @@ const META_STORAGE_KEY = 'haust.idle_classroom.meta.v3'
 const DAY_STORAGE_KEY = 'haust.idle_classroom.day.v3'
 
 const TOKEN_TTL_MS = 6 * 60 * 60 * 1000
-const META_TTL_MS = 2 * 60 * 60 * 1000
+const META_TTL_MS = 12 * 60 * 60 * 1000
 const DAY_TTL_MS = 15 * 60 * 1000
 
 let cacheVersion = 0

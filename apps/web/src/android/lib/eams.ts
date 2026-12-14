@@ -479,4 +479,452 @@ async function fetchExams(engine) {
   return { fetchedAt, pageUrl: url, term: data.term, exams: data.exams }
 }
 
-export { fetchCourseTable, fetchExams, COURSE_URL, EXAM_URL }
+const EAMS_META_KEY = 'haust.cache.eams.meta'
+
+export type EamsHttpResponse = {
+  status: number
+  url: string
+  data: string
+  headers?: Record<string, string>
+}
+
+export type EamsHttpClient = {
+  get(url: string, opts?: { headers?: Record<string, string>; timeoutMs?: number }): Promise<EamsHttpResponse>
+  getCookies?(url: string): Promise<string>
+}
+
+export function readCachedEamsMeta(): { ids: string; semester: string } {
+  try {
+    if (typeof localStorage === 'undefined') return { ids: '', semester: '' }
+    const raw = localStorage.getItem(EAMS_META_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === 'object') {
+      return {
+        ids: /^\d+$/.test(String(parsed.ids || '')) ? String(parsed.ids) : '',
+        semester: /^\d+$/.test(String(parsed.semester || '')) ? String(parsed.semester) : ''
+      }
+    }
+  } catch (_) {}
+  return { ids: '', semester: '' }
+}
+
+export function writeCachedEamsMeta(meta: { ids?: string; semester?: string }) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const prev = readCachedEamsMeta()
+    const next = {
+      ids: /^\d+$/.test(String(meta.ids || '')) ? String(meta.ids) : prev.ids,
+      semester: /^\d+$/.test(String(meta.semester || '')) ? String(meta.semester) : prev.semester
+    }
+    if (next.ids || next.semester) localStorage.setItem(EAMS_META_KEY, JSON.stringify(next))
+  } catch (_) {}
+}
+
+export function clearCachedEamsMeta() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(EAMS_META_KEY)
+  } catch (_) {}
+}
+
+function readHeader(headers: Record<string, string> | undefined, name: string): string {
+  if (!headers) return ''
+  const target = name.toLowerCase()
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target) return String(v || '')
+  }
+  return ''
+}
+
+function extractEamsPageMeta(html: string, cookieStr = '', setCookieStr = ''): { ids: string; semester: string } {
+  const ids = (String(html || '').match(/addInput\(form,\s*["']ids["'],\s*["'](\d+)["']/) || [])[1] || ''
+  const fromSetCookie = (String(setCookieStr || '').match(/(?:^|[;\s,])semester\.id=(\d+)/) || [])[1] || ''
+  const fromCookie = (String(cookieStr || '').match(/(?:^|;\s*)semester\.id=(\d+)/) || [])[1] || ''
+  const fromHidden = (String(html || '').match(/id=["']semesterCalendar_target["'][^>]*value=["'](\d+)["']/i) ||
+    String(html || '').match(/value=["'](\d+)["'][^>]*id=["']semesterCalendar_target["']/i) || [])[1] || ''
+  const fromSelect = (String(html || '').match(/name=["']semester\.id["'][^>]*value=["'](\d+)["']/i) || [])[1] || ''
+  return {
+    ids,
+    semester: fromSetCookie || fromCookie || fromHidden || fromSelect || ''
+  }
+}
+
+function isEamsAuthFailure(res: EamsHttpResponse): boolean {
+  if (res.status === 401 || res.status === 403) return true
+  if (classifySchoolPage(res.url) === 'expired') return true
+  if (res.status >= 300 && res.status < 400) {
+    const loc = readHeader(res.headers, 'location')
+    if (!loc || classifySchoolPage(loc) === 'expired') return true
+  }
+  const body = String(res.data || '')
+  if (/input[^>]+type=["']password["']/i.test(body) || /统一身份认证|请(?:先|重新)登录|登录已(?:失效|过期)/.test(body)) {
+    return true
+  }
+  return false
+}
+
+function parseDocFromHtml(html: string): Document | null {
+  if (typeof DOMParser === 'undefined') return null
+  try {
+    return new DOMParser().parseFromString(String(html || ''), 'text/html')
+  } catch (_) {
+    return null
+  }
+}
+
+export function parseCourseTableHtml(html: string, pageUrl = COURSE_TABLE_URL, ids = '') {
+  const doc = parseDocFromHtml(html)
+  if (!doc) return null
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim()
+  const cellText = (el) => norm(el?.textContent || '')
+  const tables = [...doc.querySelectorAll('table')]
+  const text = doc.body?.textContent || ''
+  const login = /请(?:先|重新)登录|登录已(?:失效|过期)/.test(text) || !!doc.querySelector('input[type="password"]')
+  const termMatch = text.match(/20\d\d-20\d\d学年\s*\d\s*学期/)
+  const term = termMatch ? termMatch[0].replace(/\s+/g, '') : ''
+
+  const parsePeriods = (s) =>
+    String(s || '')
+      .replace(/[第节]/g, '')
+      .replace(/\s*([-~～—–至])\s*/g, '$1')
+      .split(/[，,、\s]+/)
+      .flatMap((part) => {
+        const clean = part.trim()
+        if (!clean) return []
+        const m = clean.match(/^(\d+)\s*[-~～—–至]\s*(\d+)$/)
+        if (m) {
+          const from = Number(m[1])
+          const to = Number(m[2])
+          const out = []
+          if (Number.isFinite(from) && Number.isFinite(to) && from > 0 && to >= from && to <= 20) {
+            for (let i = from; i <= to; i++) out.push(i)
+          }
+          return out
+        }
+        const n = Number(clean)
+        return Number.isFinite(n) && n > 0 && n <= 20 ? [n] : []
+      })
+
+  const parseWeekday = (token) => {
+    const t = String(token || '').trim()
+    if (/^[1-7]$/.test(t)) return Number(t)
+    if (t === '天') return 7
+    const idx = '一二三四五六日'.indexOf(t)
+    return idx >= 0 ? idx + 1 : 0
+  }
+
+  const extractWhenMatches = (raw) => {
+    const s = String(raw || '')
+    const out = []
+    const seen = new Set()
+    const patterns = [
+      /(?:星期|周)([一二三四五六日天1-7])[\s,，、:：]*[\[【(（]\s*([^\]】)）]+?)\s*节?\s*[\]】)）]/g,
+      /(?:星期|周)([一二三四五六日天1-7])[\s,，、:：]*(?:第\s*)?(\d+(?:\s*[-~～—–至,，、]\s*\d+)*)\s*节/g,
+      /(?:星期|周)([一二三四五六日天1-7])[\s,，、:：]+(\d+(?:\s*[-~～—–至,，、]\s*\d+)+)(?!\s*周)/g
+    ]
+    for (const re of patterns) {
+      let m
+      while ((m = re.exec(s)) !== null) {
+        const weekday = parseWeekday(m[1])
+        const periods = parsePeriods(m[2])
+        if (!weekday || !periods.length) continue
+        const key = weekday + '|' + periods.join(',')
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push({ weekday, periods })
+      }
+      if (out.length) break
+    }
+    return out
+  }
+
+  const parseSlots = (cells, fallbackWeeks) => {
+    const slots = []
+    let lastWeeks = fallbackWeeks || ''
+    let i = 0
+    while (i < cells.length) {
+      const c0 = cells[i] || ''
+      const c1 = cells[i + 1] || ''
+      const c2 = cells[i + 2] || ''
+      const m0 = extractWhenMatches(c0)
+      if (m0.length) {
+        const nextIsWhen = i + 1 < cells.length && extractWhenMatches(c1).length > 0
+        const room = !nextIsWhen ? c1 : ''
+        const weeks = lastWeeks || ''
+        for (const item of m0) slots.push({ weeks, weekday: item.weekday, periods: item.periods, room })
+        i += !nextIsWhen && i + 1 < cells.length ? 2 : 1
+        continue
+      }
+      const m1 = extractWhenMatches(c1)
+      if (m1.length) {
+        const weeks = c0 || lastWeeks || ''
+        if (c0) lastWeeks = c0
+        const nextIsWhen = i + 2 < cells.length && extractWhenMatches(c2).length > 0
+        const room = !nextIsWhen ? c2 : ''
+        for (const item of m1) slots.push({ weeks, weekday: item.weekday, periods: item.periods, room })
+        i += !nextIsWhen && i + 2 < cells.length ? 3 : 2
+        continue
+      }
+      i += 1
+    }
+    return { slots, lastWeeks }
+  }
+
+  const theoryTb = tables.find((t) => {
+    if (!t.rows[0]) return false
+    const head = [...t.rows[0].cells].map(cellText)
+    return head.some((h) => h === '任课教师') && head.some((h) => h === '学分')
+  })
+
+  const courses = []
+  let invalidRow = false
+  if (theoryTb) {
+    let cur = null
+    let curLastWeeks = ''
+    for (const row of [...theoryTb.rows]) {
+      const cells = [...row.cells].map(cellText)
+      const joined = cells.join(' ')
+      if (joined.indexOf('任课教师') >= 0) continue
+      if (joined.indexOf('周次') >= 0 && joined.indexOf('节次') >= 0) continue
+      if (cells.length >= 12 && /^\d+$/.test(cells[0] || '')) {
+        const nameCell = cells[1] || ''
+        const codeMatch = nameCell.match(/\[([^\]]+)\]/)
+        cur = {
+          no: cells[0],
+          code: codeMatch ? codeMatch[1] : '',
+          name: nameCell.replace(/^\[[^\]]+\]/, '').trim(),
+          teacher: cells[2] || '',
+          credits: cells[3] || '',
+          hours: [cells[4], cells[5], cells[6]].filter((x) => x && x !== '0').join('/'),
+          weeks: cells[7] || '',
+          attendees: cells[8] || '',
+          category: cells[9] || '',
+          examType: cells[10] || '',
+          slots: []
+        }
+        courses.push(cur)
+        const parsed = parseSlots(cells.slice(11), cur.weeks)
+        cur.slots = parsed.slots
+        curLastWeeks = parsed.lastWeeks || cur.weeks
+      } else if (cells.length >= 12 && cells.some(Boolean)) {
+        invalidRow = true
+      } else if (cur) {
+        const parsed = parseSlots(cells, curLastWeeks || cur.weeks)
+        if (parsed.slots.length) cur.slots = cur.slots.concat(parsed.slots)
+        if (parsed.lastWeeks) curLastWeeks = parsed.lastWeeks
+      }
+    }
+  }
+
+  const expandTableRows = (tb) => {
+    const grid = []
+    const rows = [...tb.rows]
+    for (let r = 0; r < rows.length; r++) {
+      if (!grid[r]) grid[r] = []
+      let c = 0
+      for (const cell of [...rows[r].cells]) {
+        while (grid[r][c] !== undefined) c++
+        const val = cellText(cell)
+        const rs = Math.max(1, Number(cell.rowSpan) || 1)
+        const cs = Math.max(1, Number(cell.colSpan) || 1)
+        for (let dr = 0; dr < rs; dr++) {
+          if (!grid[r + dr]) grid[r + dr] = []
+          for (let dc = 0; dc < cs; dc++) grid[r + dr][c + dc] = val
+        }
+        c += cs
+      }
+    }
+    return grid
+  }
+
+  const findTableByHeaders = (keyGroups, excludeTb) => {
+    for (const keys of keyGroups) {
+      for (const t of tables) {
+        if (t === excludeTb || !t.rows.length) continue
+        const limit = Math.min(3, t.rows.length)
+        for (let r = 0; r < limit; r++) {
+          const head = [...t.rows[r].cells].map(cellText)
+          if (head.length < 2) continue
+          if (keys.every((k) => head.some((h) => h.indexOf(k) >= 0))) return { table: t, headerRow: r }
+        }
+      }
+    }
+    return null
+  }
+
+  const rowsToObjects = (found) => {
+    if (!found || !found.table) return []
+    const grid = expandTableRows(found.table)
+    const head = (grid[found.headerRow] || []).map(norm)
+    const out = []
+    for (const cells of grid.slice(found.headerRow + 1)) {
+      if (!cells || !cells.some(Boolean)) continue
+      const sameAsHead = head.filter((h, i) => h && cells[i] === h).length
+      if (sameAsHead >= 2) continue
+      const joined = cells.join('')
+      if (/^(?:暂无|没有)(?:相关|任何)?(?:数据|记录|安排|实验|实践)/.test(joined)) continue
+      const obj = {}
+      head.forEach((h, i) => {
+        if (!h) return
+        const val = cells[i] || ''
+        if (obj[h] && val && obj[h] !== val) obj[h] = obj[h] + ' ' + val
+        else if (!obj[h]) obj[h] = val
+      })
+      if (Object.values(obj).some(Boolean)) out.push(obj)
+    }
+    return out
+  }
+
+  const labFound = findTableByHeaders(
+    [
+      ['实验项目', '实验地点'], ['实验项目', '实验室'], ['实验名称', '实验地点'],
+      ['实验名称', '实验室'], ['实验项目', '时间'], ['实验项目', '周次'], ['实验课程', '实验项目']
+    ],
+    theoryTb
+  )
+  const practiceFound = findTableByHeaders(
+    [['课程代码', '起止周', '备注'], ['实践', '起止周'], ['课程名称', '起止周', '指导教师']],
+    theoryTb
+  )
+
+  const recognized = !!theoryTb && !invalidRow &&
+    (courses.length > 0 || theoryTb.rows.length === 1 || /暂无(?:课表|课程|数据)|无课程安排/.test(theoryTb.textContent || ''))
+
+  return {
+    login,
+    recognized,
+    term,
+    courses,
+    labs: rowsToObjects(labFound),
+    practice: rowsToObjects(practiceFound),
+    fetchedAt: new Date().toISOString(),
+    pageUrl,
+    ids
+  }
+}
+
+export function parseExamsHtml(html: string, pageUrl = EXAM_TABLE_URL) {
+  const doc = parseDocFromHtml(html)
+  if (!doc) return null
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim()
+  const cellText = (el) => norm(el?.textContent || '')
+  const tables = [...doc.querySelectorAll('table')]
+  const tb = tables.find((t) => {
+    const head = t.rows[0] ? norm(t.rows[0].textContent || '') : ''
+    return head.indexOf('考试批次') >= 0 && head.indexOf('课程名称') >= 0
+  })
+  const exams = []
+  const emptyPattern = /(?:暂无|没有)(?:相关|任何)?考试(?:安排|数据)?|无考试安排/
+  let invalidRow = false
+  if (tb) {
+    const head = [...tb.rows[0].cells].map(cellText)
+    for (const row of [...tb.rows].slice(1)) {
+      const cells = [...row.cells].map(cellText)
+      if (!cells.some(Boolean)) continue
+      const rowText = cells.join('')
+      if (rowText.indexOf('考试批次') >= 0 || /^(?:暂无数据|没有数据)$/.test(rowText) || emptyPattern.test(rowText)) continue
+      const o = {}
+      head.forEach((h, i) => { o[h] = cells[i] || '' })
+      if (cells.length !== head.length || !o['课程名称']) {
+        invalidRow = true
+        continue
+      }
+      exams.push({
+        batch: o['考试批次'] || '',
+        code: o['课程序号'] || '',
+        name: o['课程名称'] || '',
+        type: o['考试类别'] || '',
+        date: o['考试日期'] || '',
+        time: o['考试安排'] || '',
+        room: o['考试地点'] || '',
+        seat: o['考场座位号'] || '',
+        status: o['考试情况'] || '',
+        note: o['其它说明'] || ''
+      })
+    }
+  }
+  const text = doc.body?.textContent || ''
+  const termMatch = text.match(/20\d\d-20\d\d学年\s*\d\s*学期/)
+  return {
+    term: termMatch ? termMatch[0].replace(/\s+/g, '') : '',
+    exams,
+    recognized: tb ? !invalidRow : emptyPattern.test(text),
+    login: /请(?:先|重新)登录|登录已(?:失效|过期)/.test(text) || !!doc.querySelector('input[type="password"]'),
+    fetchedAt: new Date().toISOString(),
+    pageUrl
+  }
+}
+
+async function loadTableHtmlFast(http: EamsHttpClient, infoUrl: string, tableUrl: string) {
+  const cookie = (await http.getCookies?.(infoUrl)) || ''
+  if (!cookie.trim()) {
+    throw Object.assign(new Error('教务登录已失效'), { code: 'NO_SESSION' })
+  }
+  let meta = readCachedEamsMeta()
+  const cookieSemester = (cookie.match(/(?:^|;\s*)semester\.id=(\d+)/) || [])[1] || ''
+  if (cookieSemester && !meta.semester) meta = { ...meta, semester: cookieSemester }
+
+  const needIds = tableUrl === COURSE_TABLE_URL && !meta.ids
+  if (!meta.semester || needIds) {
+    const infoRes = await http.get(infoUrl, { headers: { Cookie: cookie, Referer: infoUrl }, timeoutMs: 8000 })
+    if (isEamsAuthFailure(infoRes)) {
+      throw Object.assign(new Error('教务登录已失效'), { code: 'NO_SESSION' })
+    }
+    if (infoRes.status < 200 || infoRes.status >= 300) {
+      throw new Error('EAMS info page HTTP ' + infoRes.status)
+    }
+    const extracted = extractEamsPageMeta(infoRes.data, cookie, readHeader(infoRes.headers, 'set-cookie'))
+    meta = {
+      ids: extracted.ids || meta.ids,
+      semester: extracted.semester || meta.semester
+    }
+    writeCachedEamsMeta(meta)
+    // 避开教务背靠背反刷
+    await sleep(500)
+  }
+
+  const q = ['ignoreHead=1']
+  if (meta.semester) q.push('semester.id=' + encodeURIComponent(meta.semester))
+  if (tableUrl === COURSE_TABLE_URL) {
+    q.push('setting.kind=std')
+    q.push('startWeek=')
+    if (meta.ids) q.push('ids=' + encodeURIComponent(meta.ids))
+  }
+  const url = tableUrl + '?' + q.join('&')
+  const headers = { Cookie: cookie, Referer: infoUrl }
+  let res = await http.get(url, { headers, timeoutMs: 10000 })
+  if (isEamsAuthFailure(res)) {
+    throw Object.assign(new Error('教务登录已失效'), { code: 'NO_SESSION' })
+  }
+  if (String(res.data || '').includes('请不要过快点击')) {
+    await sleep(2200)
+    res = await http.get(url, { headers, timeoutMs: 10000 })
+    if (isEamsAuthFailure(res)) {
+      throw Object.assign(new Error('教务登录已失效'), { code: 'NO_SESSION' })
+    }
+  }
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error('EAMS table HTTP ' + res.status)
+  }
+  return { html: res.data, url: res.url || url, meta }
+}
+
+async function fetchCourseTableFast(http: EamsHttpClient) {
+  const { html, url, meta } = await loadTableHtmlFast(http, COURSE_URL, COURSE_TABLE_URL)
+  const parsed = parseCourseTableHtml(html, url, meta.ids)
+  if (!parsed) throw new Error('DOMParser unavailable')
+  if (parsed.login) throw Object.assign(new Error('教务登录已失效'), { code: 'NO_SESSION' })
+  if (!parsed.recognized) throw new Error('EAMS course HTML unrecognized')
+  const { recognized, login, ...table } = parsed
+  return table
+}
+
+async function fetchExamsFast(http: EamsHttpClient) {
+  const { html, url } = await loadTableHtmlFast(http, EXAM_URL, EXAM_TABLE_URL)
+  const parsed = parseExamsHtml(html, url)
+  if (!parsed) throw new Error('DOMParser unavailable')
+  if (parsed.login) throw Object.assign(new Error('教务登录已失效'), { code: 'NO_SESSION' })
+  if (!parsed.recognized) throw new Error('EAMS exam HTML unrecognized')
+  return { fetchedAt: parsed.fetchedAt, pageUrl: parsed.pageUrl, term: parsed.term, exams: parsed.exams }
+}
+
+export { fetchCourseTable, fetchExams, fetchCourseTableFast, fetchExamsFast, COURSE_URL, EXAM_URL }

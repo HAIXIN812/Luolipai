@@ -279,13 +279,14 @@ function keys(): string[] {
   return out
 }
 
-/** 清理与当前教务账号绑定的缓存（课表/考试/校园卡/会话/空调认证令牌与内存会话/宿舍支付CSRF），保留宿舍房间绑定配置 */
+/** 清理与当前教务账号绑定的缓存（课表/考试/校园卡/会话/空调认证令牌与内存会话/宿舍支付CSRF/教务元数据），保留宿舍房间绑定配置 */
 function clearAccountCache() {
   noticeSessionVersion += 1
   dormElectricityService?.resetSession?.()
   resetClassroomCache()
+  eams.clearCachedEamsMeta()
   ;(readAircon as { reset?: () => void } | undefined)?.reset?.()
-  for (const key of ['courses', 'exams', 'card', 'session', 'aircon.jwt']) {
+  for (const key of ['courses', 'exams', 'card', 'session', 'aircon.jwt', 'aircon.session.v1']) {
     try {
       localStorage.removeItem(K(key))
     } catch (_) {}
@@ -905,6 +906,84 @@ function recoverNoticeSession(version: number, priority: EnginePriority = 'low')
   }, priority, key)).catch(() => false)
 }
 
+let eamsFastTail: Promise<unknown> = Promise.resolve()
+let eamsFastLastAt = 0
+
+function enqueueEamsFast<T>(fn: () => Promise<T>): Promise<T> {
+  const run = eamsFastTail.then(async () => {
+    const gap = 350 - (Date.now() - eamsFastLastAt)
+    if (gap > 0) await sleep(gap)
+    try {
+      return await fn()
+    } finally {
+      eamsFastLastAt = Date.now()
+    }
+  })
+  eamsFastTail = run.catch(() => undefined)
+  return run
+}
+
+function refreshSchoolDataFast<T extends { fetchedAt: string; error?: string }>(
+  key: string,
+  fetchFast: () => Promise<T>,
+  fetchFallback: () => Promise<T>,
+  priority: EnginePriority
+) {
+  const version = noticeSessionVersion
+  return single(key + ':' + version, async () => {
+    const fallback = (error?: string, authRequired = false) => {
+      const cached = read<T>(key)
+      return cached ? { ...cached, stale: true, authRequired, error } : null
+    }
+    try {
+      checkSchoolSession(version)
+      let data: T
+      try {
+        data = await enqueueEamsFast(async () => {
+          checkSchoolSession(version)
+          return fetchFast()
+        })
+      } catch (fastError) {
+        checkSchoolSession(version)
+        if ((fastError as { code?: string })?.code === 'NO_SESSION') {
+          const recovered = await withEngine(async () => {
+            checkSchoolSession(version)
+            return recoverSession()
+          }, priority)
+          checkSchoolSession(version)
+          if (!recovered) throw fastError
+          data = await enqueueEamsFast(async () => {
+            checkSchoolSession(version)
+            return fetchFast()
+          })
+        } else {
+          // HTTP 直连未能识别或网络波动时，无缝回退到隐藏 WebView 兜底
+          log(key + ' fast fallback:', fastError instanceof Error ? fastError.message : String(fastError))
+          data = await withEngine(async () => {
+            checkSchoolSession(version)
+            try {
+              return await fetchFallback()
+            } catch (err) {
+              checkSchoolSession(version)
+              if ((err as { code?: string })?.code !== 'NO_SESSION' || !(await recoverSession())) throw err
+              checkSchoolSession(version)
+              return fetchFallback()
+            }
+          }, priority)
+        }
+      }
+      checkSchoolSession(version)
+      return data.error ? fallback(data.error) || data : write(key, data)
+    } catch (error) {
+      checkSchoolSession(version)
+      const authRequired = (error as { code?: string })?.code === 'NO_SESSION'
+      const cached = fallback(error instanceof Error ? error.message : String(error), authRequired)
+      if (cached) return cached
+      throw error
+    }
+  })
+}
+
 function refreshSchoolData<T extends { fetchedAt: string; error?: string }>(
   key: string,
   fetchData: () => Promise<T>,
@@ -1089,6 +1168,22 @@ const readAircon = createCloudPaymentSession(async (url, headers) => {
   const tok = await fetchAirconIdToken()
   if (!tok.token) return { cookies: '', error: tok.error || 'NO_SAVED_CREDENTIAL' }
   return browser.airconAuthBootstrap({ idToken: tok.token, userAgent, cookieUrl })
+}, undefined, {
+  read: () => {
+    const saved = read<{ cookies: string; activatedAt: number; account?: string }>('aircon.session.v1')
+    const currentAccount = localStorage.getItem(SCHOOL_IDENTITY_KEY) || ''
+    if (!saved?.cookies || !saved.activatedAt) return null
+    if (saved.account && currentAccount && saved.account !== currentAccount) return null
+    return { cookies: saved.cookies, activatedAt: saved.activatedAt }
+  },
+  write: (value) => {
+    if (!value) {
+      try { localStorage.removeItem(K('aircon.session.v1')) } catch (_) {}
+      return
+    }
+    const account = localStorage.getItem(SCHOOL_IDENTITY_KEY) || ''
+    write('aircon.session.v1', { ...value, account })
+  }
 })
 
 const isCwpayReadyUrl = (url: string) =>
@@ -1219,19 +1314,70 @@ async function cwpayWebViewPost(url: string, body: unknown, headers: Record<stri
   }
 }
 
+async function cwpayDirectPost(url: string, body: unknown, headers: Record<string, string>) {
+  const cookie = (await browser.cookies({ url: CWPAY_ORIGIN + '/xysf/' }).catch(() => ({ cookies: '' }))).cookies || ''
+  if (!cookie.trim()) {
+    return { status: 401, url, data: '', error: 'auth' as const }
+  }
+  const reqHeaders: Record<string, string> = {
+    'User-Agent': NOTICE_UA,
+    'Content-Type': 'application/json; charset=UTF-8',
+    Accept: 'application/json, text/plain, */*',
+    'X-Requested-With': 'XMLHttpRequest',
+    Origin: CWPAY_ORIGIN,
+    Referer: headers.Referer || CWPAY_APP_REFERER,
+    Cookie: cookie
+  }
+  if (headers['x-csrfToken']) reqHeaders['x-csrfToken'] = headers['x-csrfToken']
+  try {
+    const res = await CapacitorHttp.request({
+      url,
+      method: 'POST',
+      headers: reqHeaders,
+      data: body ?? {},
+      responseType: 'text',
+      disableRedirects: true,
+      connectTimeout: 8_000,
+      readTimeout: 10_000
+    })
+    const status = Number(res.status) || 0
+    const resHeaders = res.headers || {}
+    const locKey = Object.keys(resHeaders).find((k) => k.toLowerCase() === 'location')
+    const location = locKey ? String(resHeaders[locKey] || '') : ''
+    const landed = location || res.url || url
+    const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
+    if (status === 401 || status === 403 || (status >= 300 && status < 400)) {
+      return { status, url: landed, data: text, error: 'auth' as const }
+    }
+    return { status, url: landed, data: text }
+  } catch (err: any) {
+    // 直连 HTTP 异常时再回退到隐藏 WebView 兜底
+    log('cwpayDirectPost fallback:', err?.message || String(err))
+    return withEngine(() => cwpayWebViewPost(url, body, headers), 'normal')
+  }
+}
+
 const dormHttpClient = {
   runTransaction: <T,>(fn: () => Promise<T>) => {
     const version = noticeSessionVersion
-    return withEngine(async () => {
+    return (async () => {
       checkSchoolSession(version)
       const result = await fn()
       checkSchoolSession(version)
       return result
-    })
+    })()
   },
   post: (url: string, body: unknown, headers: Record<string, string> = {}) =>
-    cwpayWebViewPost(url, body, headers),
-  ensureSession: () => ensureCwpayInHiddenWebView().catch(() => false)
+    cwpayDirectPost(url, body, headers),
+  ensureSession: () => {
+    const version = noticeSessionVersion
+    return single('dorm:ensure:' + version, () =>
+      withEngine(async () => {
+        checkSchoolSession(version)
+        return ensureCwpayInHiddenWebView().catch(() => false)
+      }, 'normal')
+    )
+  }
 }
 
 const dormElectricityService = createDormElectricityService(localStorage, dormHttpClient)
@@ -1253,6 +1399,7 @@ let chaoxingReloginGeneration = 0
 const chaoxingCacheKeys = ['chaoxing', 'chaoxing.activities', 'chaoxing.progress']
 
 function clearChaoxingCache() {
+  chaoxing.clearChaoxingPencCache()
   for (const key of chaoxingCacheKeys) {
     localStorage.removeItem(K(key))
     localStorage.removeItem(K('v1.' + key))
@@ -1710,7 +1857,7 @@ export const androidApi = {
     }
   })),
 
-  chaoxingDashboard: () => {
+  chaoxingDashboard: (onWorks?: (works: ChaoxingDashboard['works']) => void) => {
     const version = chaoxingCacheVersion
     return single('chaoxing:' + version, async (): Promise<ChaoxingDashboard> => {
       const empty = { loggedIn: false, works: [], exams: [], fetchedAt: new Date().toISOString() }
@@ -1722,14 +1869,36 @@ export const androidApi = {
       await prepareStudyData()
       let result: ChaoxingDashboard
       try {
-        result = await withEngine(() => version === chaoxingCacheVersion
-          ? fetchWithChaoxingRelogin(() => chaoxing.fetchChaoxingDashboard(engine, false), version)
-          : Promise.resolve(empty), 'low')
         if (version !== chaoxingCacheVersion) return empty
-        if (result.loggedIn && !result.error) {
-          result = await chaoxing.enrichChaoxingDashboard(result, () => loadChaoxingCourses(version))
+        const generation = chaoxingReloginGeneration
+        const loadDashboard = () => chaoxing.fetchChaoxingDashboard(engine, false, {
+          http: chaoxingHttp,
+          onWorks: works => {
+            if (version === chaoxingCacheVersion && !chaoxing.readChaoxingExamSafeMode()) onWorks?.(works)
+          },
+          withWebView: task => withEngine(() => {
+            if (version !== chaoxingCacheVersion || chaoxing.readChaoxingExamSafeMode()) {
+              throw new DOMException('学习通同步已暂停', 'AbortError')
+            }
+            return task()
+          })
+        })
+        result = await loadDashboard()
+        if (result.authRequired && version === chaoxingCacheVersion) {
+          const recovered = await single('chaoxing:relogin:' + version, () => withEngine(async () =>
+            version === chaoxingCacheVersion &&
+            (generation !== chaoxingReloginGeneration || await silentReloginChaoxing())
+          ))
+          if (recovered && version === chaoxingCacheVersion) result = await loadDashboard()
         }
-        if (result.loggedIn && !result.authRequired && !result.error && version === chaoxingCacheVersion) return write('chaoxing', result)
+        if (version !== chaoxingCacheVersion) return empty
+        if (result.loggedIn && !result.authRequired) {
+          const courses = read<ChaoxingActivitiesResult>('chaoxing.activities')?.courses
+            || read<ChaoxingProgressResult>('chaoxing.progress')?.courses
+          result = await chaoxing.enrichChaoxingDashboard(result, async () => courses || loadChaoxingCourses(version))
+          if (version !== chaoxingCacheVersion) return empty
+          return write('chaoxing', chaoxing.mergeDashboardCache(result, readChaoxingSnapshot()))
+        }
       } catch (error) {
         result = error instanceof chaoxing.ChaoxingAuthError
           ? { ...empty, authRequired: true }
@@ -1744,6 +1913,8 @@ export const androidApi = {
           : undefined
       return cached ? {
         ...cached,
+        failedSection: undefined,
+        cachedSectionAt: undefined,
         loggedIn: !result.authRequired,
         stale: true,
         authRequired: result.authRequired,
@@ -1802,9 +1973,19 @@ export const androidApi = {
       }
     }), 'high'),
 
-  refreshCourses: () => refreshSchoolData('courses', () => eams.fetchCourseTable(engine), 'high'),
+  refreshCourses: () => refreshSchoolDataFast(
+    'courses',
+    () => eams.fetchCourseTableFast(noticeHttp),
+    () => eams.fetchCourseTable(engine),
+    'high'
+  ),
 
-  refreshExams: () => refreshSchoolData('exams', () => eams.fetchExams(engine), 'high'),
+  refreshExams: () => refreshSchoolDataFast(
+    'exams',
+    () => eams.fetchExamsFast(noticeHttp),
+    () => eams.fetchExams(engine),
+    'high'
+  ),
 
   refreshNotices: () => {
     const version = noticeSessionVersion

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
+import { AppGlassButton } from './AppGlassKit'
 
-export const RELEASE_WELCOME_VERSION = '0.3.3'
+export const RELEASE_WELCOME_VERSION = '0.3.4'
 export const RELEASE_WELCOME_SEEN_KEY = `haust.release.welcome.seen.v${RELEASE_WELCOME_VERSION}`
 const QQ_GROUP_NAME = '科小喵校园助手交流群'
 const QQ_GROUP_NUMBER = '1091433495'
@@ -115,33 +116,15 @@ export function ReleaseWelcomeModal({
         </div>
 
         <div className="pf-dialog-actions">
-          <button
-            type="button"
-            className={`pf-dialog-btn is-primary${copied ? ' is-copied' : ''}`}
-            onClick={() => void copyGroup()}
-          >
+          <AppGlassButton variant="primary" block onClick={() => copyGroup()}>
             {copied ? `✓ 已复制群号 ${QQ_GROUP_NUMBER}` : `复制 QQ 群号 ${QQ_GROUP_NUMBER}`}
-          </button>
-          <button
-            type="button"
-            className="pf-dialog-btn is-secondary"
-            onClick={() => {
-              haptic('light')
-              onOpenFeedback()
-            }}
-          >
+          </AppGlassButton>
+          <AppGlassButton variant="secondary" block onClick={() => onOpenFeedback()}>
             查看群二维码
-          </button>
-          <button
-            type="button"
-            className="rw-dismiss-btn"
-            onClick={() => {
-              haptic('light')
-              onClose()
-            }}
-          >
+          </AppGlassButton>
+          <AppGlassButton variant="clear" size="sm" block onClick={() => onClose()}>
             开始使用
-          </button>
+          </AppGlassButton>
         </div>
       </div>
     </div>,

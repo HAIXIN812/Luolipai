@@ -1,0 +1,634 @@
+/* ============================================================================
+ * 科小喵全站 Liquid Glass 设计系统 & SleepDown-Schedule 风格统一组件样式
+ * ============================================================================ */
+
+:root {
+  --ag-surface: #f4f6fa;
+  --ag-card: #ffffff;
+  --ag-card-border: rgba(15, 23, 42, 0.055);
+  --ag-divider: rgba(15, 23, 42, 0.065);
+  --ag-text-1: #141720;
+  --ag-text-2: #646c7e;
+  --ag-text-3: #8c95a6;
+  --ag-primary: #5560f5;
+  --ag-primary-soft: rgba(85, 96, 245, 0.14);
+  --ag-danger: #e5484d;
+  --ag-glass-bg: rgba(255, 255, 255, 0.72);
+  --ag-glass-border: rgba(15, 23, 42, 0.09);
+  --ag-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+  --ag-glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --ag-cta-bg: linear-gradient(180deg, rgba(88, 108, 224, 0.88), rgba(66, 84, 196, 0.92));
+  --ag-cta-text: #ffffff;
+  --ag-switch-off: rgba(148, 163, 184, 0.34);
+  --ag-switch-on: #546fc6;
+  --ag-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme='dark'] {
+  --ag-surface: #000000;
+  --ag-card: #141519;
+  --ag-card-border: rgba(255, 255, 255, 0.065);
+  --ag-divider: rgba(255, 255, 255, 0.075);
+  --ag-text-1: #f3f5f9;
+  --ag-text-2: #8e95a5;
+  --ag-text-3: #636978;
+  --ag-primary: #6c79ff;
+  --ag-primary-soft: rgba(108, 121, 255, 0.18);
+  --ag-danger: #ff6269;
+  --ag-glass-bg: rgba(30, 33, 42, 0.68);
+  --ag-glass-border: rgba(255, 255, 255, 0.13);
+  --ag-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.32);
+  --ag-glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --ag-cta-bg: linear-gradient(180deg, rgba(72, 92, 146, 0.64), rgba(46, 60, 102, 0.72));
+  --ag-cta-text: #f3f6ff;
+  --ag-switch-off: rgba(255, 255, 255, 0.16);
+  --ag-switch-on: #5b78c7;
+}
+
+/* ── 1. 统一液态玻璃按钮 <AppGlassButton> ── */
+.ag-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 170ms var(--ag-spring), opacity 150ms ease, background-color 180ms ease;
+}
+
+.ag-btn:active:not(:disabled) {
+  transform: scale(0.968);
+}
+
+.ag-btn:disabled,
+.ag-btn.is-pending {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.ag-btn-block {
+  width: 100%;
+}
+
+.ag-btn-sm {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 0.81rem;
+}
+
+.ag-btn-md {
+  height: 42px;
+  padding: 0 18px;
+  font-size: 0.88rem;
+}
+
+.ag-btn-lg {
+  height: 50px;
+  padding: 0 22px;
+  font-size: 0.94rem;
+}
+
+.ag-btn-icon {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+}
+
+.ag-btn-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.ag-btn-primary {
+  background: var(--ag-primary);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.ag-btn-secondary {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--ag-text-1);
+  border: 1px solid var(--ag-card-border);
+}
+
+[data-theme='dark'] .ag-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ag-btn-danger {
+  background: var(--ag-danger);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.ag-btn-clear,
+.ag-btn-icon {
+  background: var(--ag-glass-bg);
+  color: var(--ag-text-1);
+  border: 1px solid var(--ag-glass-border);
+  box-shadow: var(--ag-glass-highlight), var(--ag-glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+}
+
+.ag-btn-floatingCta {
+  height: 52px;
+  width: 100%;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 640;
+  background: var(--ag-cta-bg);
+  color: var(--ag-cta-text);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 12px 32px rgba(15, 23, 42, 0.28);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  backdrop-filter: blur(22px) saturate(175%);
+}
+
+.ag-btn-css.ag-btn-primary,
+.ag-btn-css.ag-btn-danger {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(85, 96, 245, 0.22);
+}
+
+.ag-btn-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ag-btn-ico svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ── 2. 复刻 SleepDown 悬浮渐隐顶栏 <AppHeader> ── */
+.ag-header {
+  position: sticky;
+  top: var(--safe-top, env(safe-area-inset-top, 0px));
+  z-index: 25;
+  margin: 0 -16px 6px;
+  padding: 6px 16px 12px;
+  background: linear-gradient(
+    to bottom,
+    var(--ag-surface) 0%,
+    var(--ag-surface) 74%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* 向上延伸盖住状态栏安全区，防止滚动列表穿透到顶部时间/图标后面 */
+.ag-header::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 20px);
+  background: var(--ag-surface);
+  pointer-events: none;
+}
+
+.ag-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.ag-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ag-header-titles {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ag-header-title {
+  margin: 0;
+  font-size: 1.24rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  color: var(--ag-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-header.is-root .ag-header-title {
+  font-size: 1.65rem;
+}
+
+.ag-header-sub {
+  font-size: 0.78rem;
+  color: var(--ag-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* ── 3. 复刻 SleepDown 底部悬浮液态玻璃主 CTA ── */
+.ag-floating-cta-wrap {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  z-index: 30;
+  max-width: 520px;
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.ag-floating-cta-wrap > * {
+  pointer-events: auto;
+}
+
+/* ── 4. 复刻 SleepDown 蓝灰微光开关 <AppSwitch> ── */
+.ag-switch {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 2px;
+  background: var(--ag-switch-off);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 220ms var(--ag-spring), box-shadow 220ms ease;
+}
+
+.ag-switch.is-on {
+  background: var(--ag-switch-on);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 14px rgba(91, 120, 199, 0.34);
+}
+
+.ag-switch:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ag-switch-thumb {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transform: translate3d(0, 0, 0);
+  transition: transform 240ms var(--ag-spring);
+}
+
+.ag-switch.is-on .ag-switch-thumb {
+  transform: translate3d(20px, 0, 0);
+}
+
+/* ── 5. 复刻 SleepDown 分组卡片与行内选择器 ── */
+.sd-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+}
+
+.sd-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sd-group-title {
+  padding: 0 14px;
+  font-size: 0.78rem;
+  font-weight: 560;
+  color: var(--ag-text-2);
+}
+
+.sd-card {
+  border-radius: 22px;
+  background: var(--ag-card);
+  border: 1px solid var(--ag-card-border);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.sd-card.is-dimmed {
+  opacity: 0.48;
+  transition: opacity 180ms ease;
+}
+
+.sd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  color: var(--ag-text-1);
+  min-width: 0;
+}
+
+button.sd-row {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+button.sd-row:active:not(:disabled) {
+  background: rgba(148, 163, 184, 0.1);
+}
+
+button.sd-row:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.sd-row + .sd-row,
+.sd-row-wrap + .sd-row-wrap {
+  border-top: 1px solid var(--ag-divider);
+}
+
+.sd-row-copy {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-row-title {
+  font-size: 0.94rem;
+  font-weight: 560;
+  color: var(--ag-text-1);
+  line-height: 1.3;
+}
+
+.sd-row-desc {
+  font-size: 0.78rem;
+  color: var(--ag-text-2);
+  line-height: 1.4;
+}
+
+.sd-row-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 0.86rem;
+  color: var(--ag-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-row-trailing svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.65;
+}
+
+.sd-dual-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 4px 16px 16px;
+}
+
+.sd-next-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--ag-divider);
+  font-size: 0.78rem;
+  color: var(--ag-text-2);
+  min-width: 0;
+}
+
+.sd-next-pill-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ag-primary-soft);
+  color: var(--ag-primary);
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+
+.sd-next-pill-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 6. 统一液态玻璃底部选择抽屉 <AppActionSheet> ── */
+.ag-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  background: rgba(0, 0, 0, 0.46);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: ag-fade-in 180ms ease both;
+}
+
+.ag-sheet {
+  width: 100%;
+  max-width: 460px;
+  border-radius: 28px;
+  padding: 10px 14px 14px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  animation: ag-sheet-rise 260ms var(--ag-spring) both;
+}
+
+[data-theme='dark'] .ag-sheet {
+  background: rgba(24, 26, 33, 0.92);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.ag-sheet-grabber {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  margin: 0 auto 10px;
+  background: rgba(148, 163, 184, 0.38);
+}
+
+.ag-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px 12px;
+}
+
+.ag-sheet-titles h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ag-text-1);
+}
+
+.ag-sheet-titles p {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--ag-text-2);
+}
+
+.ag-sheet-close {
+  width: 34px;
+  height: 34px;
+}
+
+.ag-sheet-list {
+  display: grid;
+  gap: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.ag-sheet-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 14px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ag-sheet-item:active {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.ag-sheet-item.is-active {
+  background: var(--ag-primary-soft);
+  border-color: rgba(85, 96, 245, 0.25);
+  color: var(--ag-primary);
+}
+
+.ag-sheet-item-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.ag-sheet-item-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.ag-sheet-item-desc {
+  font-size: 0.76rem;
+  color: var(--ag-text-2);
+}
+
+.ag-sheet-check {
+  display: inline-flex;
+  color: var(--ag-primary);
+}
+
+.ag-sheet-check svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── 7. 全站统一页面推入 / 返回弹性转场 ── */
+.page-push-enter {
+  animation: ag-push-in 280ms var(--ag-spring) both;
+}
+
+.page-pop-return {
+  animation: ag-pop-out 240ms var(--ag-spring) both;
+}
+
+@keyframes ag-push-in {
+  from {
+    opacity: 0.25;
+    transform: translate3d(26px, 0, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ag-pop-out {
+  from {
+    opacity: 0.45;
+    transform: translate3d(-18px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ag-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ag-sheet-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-push-enter,
+  .page-pop-return,
+  .ag-sheet,
+  .ag-sheet-backdrop {
+    animation: none;
+  }
+}

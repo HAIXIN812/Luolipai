@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal } from './ui'
+import { AppGlassButton, AppSwitch } from './AppGlassKit'
 import { haptic } from '../haptics'
 import {
   cancelActiveDownload,
@@ -37,39 +38,29 @@ export function UpdateSettingsModal({
   return (
     <Modal title="自动更新设置" onClose={onClose} label="自动更新设置">
       <div className="update-card">
-        <label className="update-switch-row">
+        <div className="update-switch-row">
           <span className="update-switch-copy">
             <b>自动检查更新</b>
             <small>每次打开应用时检查云端新版本并弹窗提醒</small>
           </span>
-          <input
-            type="checkbox"
-            role="switch"
-            className="update-switch"
+          <AppSwitch
             checked={settings.autoCheck}
-            onChange={(e) => {
-              haptic('light')
-              onChange({ ...settings, autoCheck: e.target.checked })
-            }}
+            onChange={(checked) => onChange({ ...settings, autoCheck: checked })}
+            label="自动检查更新"
           />
-        </label>
+        </div>
 
-        <label className="update-switch-row">
+        <div className="update-switch-row">
           <span className="update-switch-copy">
             <b>接收 Beta 版更新</b>
             <small>更新渠道：正式版与 Beta 版；同版本正式版发布后也会提示</small>
           </span>
-          <input
-            type="checkbox"
-            role="switch"
-            className="update-switch"
+          <AppSwitch
             checked={settings.includeBeta}
-            onChange={(e) => {
-              haptic('light')
-              onChange({ ...settings, includeBeta: e.target.checked, ignoredVersion: '' })
-            }}
+            onChange={(checked) => onChange({ ...settings, includeBeta: checked, ignoredVersion: '' })}
+            label="接收 Beta 版更新"
           />
-        </label>
+        </div>
       </div>
 
       <div className="update-meta">
@@ -83,13 +74,13 @@ export function UpdateSettingsModal({
 
       <div className="update-actions">
         {hasUpdate ? (
-          <button className="primary" type="button" onClick={onOpenAvailable}>
+          <AppGlassButton variant="primary" block onClick={onOpenAvailable}>
             查看可用新版本
-          </button>
+          </AppGlassButton>
         ) : (
-          <button className="primary" type="button" disabled={checking} onClick={onCheckNow}>
+          <AppGlassButton variant="primary" block disabled={checking} onClick={onCheckNow}>
             {checking ? '正在检查云端版本…' : '立即检查更新'}
-          </button>
+          </AppGlassButton>
         )}
       </div>
     </Modal>

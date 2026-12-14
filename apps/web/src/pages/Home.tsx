@@ -3,17 +3,22 @@ import { Icon } from '../icons'
 import { periodTime, noticeDate, type Sess, type cardView, type chargerView } from '../adapters'
 import {
   BUILDING_CATEGORY_LABEL,
-  KAIYUAN_AREA_CENTERS,
-  KAIYUAN_BUILDINGS,
-  KAIYUAN_CHARGER_CENTERS,
-  KAIYUAN_POIS,
+  CAMPUS_SHORT_LABEL,
   buildAmapAppUrl,
   buildBaiduAppUrl,
   buildBaiduWebNavUrl,
   buildExternalNavUrl,
+  detectCampusFromText,
+  detectDefaultCampus,
   getBuildingGuideTip,
+  getCampusAreaCenters,
+  getCampusBuildings,
+  getCampusChargerCenters,
+  getCampusPois,
   matchRoomToBuilding,
-  type CampusBuilding
+  matchRoomToCampusBuilding,
+  type CampusBuilding,
+  type MapCampusId
 } from '../campus-map'
 import { KaiyuanMap, MAP_VIEW_CAMERA, type MapViewMode } from '../components/KaiyuanMap'
 import { haptic } from '../haptics'
@@ -58,7 +63,7 @@ type HomeProps = {
   onOpenDashboard?: () => void
   onOpenNotice: (item: NoticeItem) => void
   onOpenChargers: () => void
-  onOpenClassrooms?: (buildingName?: string) => void
+  onOpenClassrooms?: (buildingName?: string, campusId?: MapCampusId) => void
   onOpenCard: () => void
   onBindRoom: () => void
   onBindDormRoom?: () => void
@@ -74,7 +79,16 @@ type MapPoiFilter = 'all' | 'express' | 'bath' | 'charger'
 const LOW_KWH = 30
 const POWER_TAB_KEY = 'haust.ui.powerTab.v1'
 type PowerTab = 'aircon' | 'dorm'
-const NAMED_BUILDINGS = KAIYUAN_BUILDINGS.filter((b) => b.name && !b.context)
+const MAP_CAMPUS_KEY = 'haust-map-campus'
+
+function readSavedCampus(): MapCampusId | null {
+  try {
+    const raw = localStorage.getItem(MAP_CAMPUS_KEY)
+    return raw === 'kaiyuan' || raw === 'xiyuan' ? raw : null
+  } catch {
+    return null
+  }
+}
 
 function readSavedPowerTab(): PowerTab | null {
   try {
@@ -122,15 +136,30 @@ function SwrFx({ loading, ripple }: { loading?: boolean; ripple?: number }) {
   )
 }
 
-function buildChargerPois(rows: NonNullable<ReturnType<typeof chargerView>>['rows']): CampusBuilding[] {
-  if (!rows.length) {
+function buildChargerPois(
+  rows: NonNullable<ReturnType<typeof chargerView>>['rows'],
+  campusId: MapCampusId
+): CampusBuilding[] {
+  const areaCenters = getCampusAreaCenters(campusId)
+  const chargerCenters = getCampusChargerCenters(campusId)
+  const campusBuildings = getCampusBuildings(campusId)
+
+  // 按校区过滤智惠充电站点：西苑仅展示名称命中西苑/南院/北院的站点，开元排除西苑站点
+  const filteredRows = rows.filter((row) => {
+    const detected = detectCampusFromText(row.name)
+    if (campusId === 'xiyuan') return detected === 'xiyuan'
+    return detected !== 'xiyuan'
+  })
+
+  if (!filteredRows.length) {
+    if (campusId !== 'kaiyuan') return []
     return [
       {
         id: 'poi-charger-jiayuan',
         name: '嘉园充电桩区',
         category: 'charger',
         height: 10,
-        center: KAIYUAN_AREA_CENTERS.嘉园,
+        center: areaCenters.嘉园,
         badge: '待同步',
         desc: '嘉园各宿舍楼下电动自行车充电点，点下方「查看充电桩」刷新实时空闲数。',
         isPoi: true
@@ -140,7 +169,7 @@ function buildChargerPois(rows: NonNullable<ReturnType<typeof chargerView>>['row
         name: '菁园充电桩区',
         category: 'charger',
         height: 10,
-        center: KAIYUAN_AREA_CENTERS.菁园,
+        center: areaCenters.菁园,
         badge: '待同步',
         desc: '菁园各宿舍楼下电动自行车充电点，点下方「查看充电桩」刷新实时空闲数。',
         isPoi: true
@@ -150,7 +179,7 @@ function buildChargerPois(rows: NonNullable<ReturnType<typeof chargerView>>['row
         name: '乾园充电桩区',
         category: 'charger',
         height: 10,
-        center: KAIYUAN_AREA_CENTERS.乾园,
+        center: areaCenters.乾园,
         badge: '待同步',
         desc: '乾园宿舍楼周边电动自行车充电点，点下方「查看充电桩」刷新实时空闲数。',
         isPoi: true
@@ -158,12 +187,12 @@ function buildChargerPois(rows: NonNullable<ReturnType<typeof chargerView>>['row
     ]
   }
   const usedCoords = new Map<string, number>()
-  return rows.map((row, idx) => {
+  return filteredRows.map((row, idx) => {
     // 优先使用标点校准台实测坐标，避免智惠充电后台乱填经纬度或按楼栋名猜测偏移
-    const exactCenter = KAIYUAN_CHARGER_CENTERS[row.name]
+    const exactCenter = chargerCenters[row.name]
     if (exactCenter) {
       return {
-        id: `poi-charger-${idx}-${row.name}`,
+        id: `poi-charger-${campusId}-${idx}-${row.name}`,
         name: `${row.name}充电桩`,
         category: 'charger',
         height: 10,
@@ -173,10 +202,10 @@ function buildChargerPois(rows: NonNullable<ReturnType<typeof chargerView>>['row
         isPoi: true
       }
     }
-    const matched = matchRoomToBuilding(row.name)
-    let baseCenter: [number, number] = matched?.center ?? KAIYUAN_AREA_CENTERS.开元
+    const matched = matchRoomToBuilding(row.name, campusBuildings)
+    let baseCenter: [number, number] = matched?.center ?? areaCenters[campusId === 'xiyuan' ? '西苑' : '开元']
     if (!matched) {
-      for (const [area, coords] of Object.entries(KAIYUAN_AREA_CENTERS)) {
+      for (const [area, coords] of Object.entries(areaCenters)) {
         if (row.name.includes(area)) {
           baseCenter = coords
           break
@@ -189,7 +218,7 @@ function buildChargerPois(rows: NonNullable<ReturnType<typeof chargerView>>['row
     const offsetLng = dup ? ((dup % 2 === 1 ? 1 : -1) * Math.ceil(dup / 2) * 0.00028) : 0
     const offsetLat = dup ? ((dup % 3 === 0 ? -1 : 1) * 0.00018) : 0
     return {
-      id: `poi-charger-${idx}-${row.name}`,
+      id: `poi-charger-${campusId}-${idx}-${row.name}`,
       name: `${row.name}充电桩`,
       category: 'charger',
       height: 10,
@@ -213,6 +242,16 @@ export function Home(props: HomeProps) {
   const hasDormSupport = Boolean(props.onBindDormRoom)
 
   // 地图 & 变形控件状态
+  const boundDormHint = `${dormRoom?.areaName || ''} ${dormRoom?.buildName || ''} ${dormRoom?.displayName || ''} ${room?.campus || ''} ${room?.buildName || ''}`.trim()
+  const [campusId, setCampusId] = useState<MapCampusId>(() => {
+    const saved = readSavedCampus()
+    if (saved) return saved
+    return detectDefaultCampus({
+      rooms: props.todaySessions.map((s) => s.room || ''),
+      dormRoom: boundDormHint
+    })
+  })
+  const manualCampusRef = useRef<boolean>(readSavedCampus() !== null)
   const [viewMode, setViewMode] = useState<MapViewMode>('2.5d')
   const [resetSeq, setResetSeq] = useState(0)
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
@@ -266,13 +305,41 @@ export function Home(props: HomeProps) {
     if (!room && dormRoom) setPowerTab('dorm')
   }, [hasDormSupport, room, dormRoom])
 
-  // 处理从课表详情弹窗「定位教室」跳转过来的请求
+  // 若用户尚未手动固定校区，待课表/绑定宿舍加载后自动校准一次默认校区
+  useEffect(() => {
+    if (manualCampusRef.current) return
+    const detected = detectDefaultCampus({
+      rooms: props.todaySessions.map((s) => s.room || ''),
+      dormRoom: boundDormHint
+    })
+    setCampusId((prev) => (prev === detected ? prev : detected))
+  }, [props.todaySessions, boundDormHint])
+
+  const switchCampus = (next: MapCampusId, savePref = true) => {
+    if (next === campusId) return
+    haptic('light')
+    setCampusId(next)
+    setSelectedPlace(null)
+    setExpandedPoi(null)
+    setMapFilter('all')
+    setMapQuery('')
+    setFocusHint('')
+    if (savePref) {
+      manualCampusRef.current = true
+      try { localStorage.setItem(MAP_CAMPUS_KEY, next) } catch { /* ignore */ }
+    }
+  }
+
+  // 处理从课表详情弹窗「定位教室」跳转过来的请求（支持跨校区自动切换）
   useEffect(() => {
     if (!props.focusRoom) return
-    const matched = matchRoomToBuilding(props.focusRoom)
+    const matched = matchRoomToCampusBuilding(props.focusRoom, campusId)
     if (matched) {
+      if (matched.campusId !== campusId) {
+        setCampusId(matched.campusId)
+      }
       setMapFilter('all')
-      setSelectedPlace(matched)
+      setSelectedPlace(matched.building)
       setFocusHint(`已定位教室：${props.focusRoom}`)
       setSheetOpen(false)
       setExpandedPoi(null)
@@ -280,7 +347,7 @@ export function Home(props: HomeProps) {
       setFocusHint(`未在离线建筑库精确匹配「${props.focusRoom}」`)
     }
     props.onConsumeFocus?.()
-  }, [props.focusRoom, props.onConsumeFocus])
+  }, [props.focusRoom, props.onConsumeFocus, campusId])
 
   const selectPowerTab = (next: PowerTab) => {
     if (next === powerTab) return
@@ -295,17 +362,19 @@ export function Home(props: HomeProps) {
   }, [])
   const currentMinute = now.getHours() * 60 + now.getMinutes()
 
-  const chargerPois = useMemo(() => buildChargerPois(chargers?.rows || []), [chargers?.rows])
+  const chargerPois = useMemo(() => buildChargerPois(chargers?.rows || [], campusId), [chargers?.rows, campusId])
   const allPlaces = useMemo(() => {
-    const buildingNames = new Set(NAMED_BUILDINGS.map((b) => b.name))
-    const merged = NAMED_BUILDINGS.map((b) => {
-      const poiMatch = KAIYUAN_POIS.find((p) => p.name === b.name)
+    const namedBuildings = getCampusBuildings(campusId).filter((b) => b.name && !b.context)
+    const campusPois = getCampusPois(campusId)
+    const buildingNames = new Set(namedBuildings.map((b) => b.name))
+    const merged = namedBuildings.map((b) => {
+      const poiMatch = campusPois.find((p) => p.name === b.name)
       const tip = poiMatch?.desc || getBuildingGuideTip(b.name)
       return tip || poiMatch?.badge ? { ...b, desc: tip, badge: poiMatch?.badge } : b
     })
-    const extraPois = KAIYUAN_POIS.filter((p) => !buildingNames.has(p.name))
+    const extraPois = campusPois.filter((p) => !buildingNames.has(p.name))
     return [...merged, ...extraPois, ...chargerPois]
-  }, [chargerPois])
+  }, [campusId, chargerPois])
 
   const visibleMapPlaces = useMemo(() => {
     const q = mapQuery.trim().toLowerCase()
@@ -329,8 +398,10 @@ export function Home(props: HomeProps) {
 
   const selectedTodayClasses = useMemo(() => {
     if (!selectedPlace) return []
-    return props.todaySessions.filter((s) => matchRoomToBuilding(s.room || s.name)?.id === selectedPlace.id)
-  }, [selectedPlace, props.todaySessions])
+    return props.todaySessions.filter(
+      (s) => matchRoomToCampusBuilding(s.room || s.name, campusId)?.building.id === selectedPlace.id
+    )
+  }, [selectedPlace, props.todaySessions, campusId])
 
   const expressPois = useMemo(() => allPlaces.filter((b) => b.category === 'express'), [allPlaces])
   const bathPois = useMemo(() => allPlaces.filter((b) => b.category === 'bath'), [allPlaces])
@@ -351,17 +422,17 @@ export function Home(props: HomeProps) {
 
   const navigateWithAmapApp = async (name: string, center?: [number, number]) => {
     if (!props.onOpenExternal) return
-    const ok = await props.onOpenExternal(buildAmapAppUrl(name, center))
+    const ok = await props.onOpenExternal(buildAmapAppUrl(name, center, campusId))
     if (ok === false) {
-      await props.onOpenExternal(buildExternalNavUrl(name, center))
+      await props.onOpenExternal(buildExternalNavUrl(name, center, campusId))
     }
   }
 
   const navigateWithBaiduApp = async (name: string, center?: [number, number]) => {
     if (!props.onOpenExternal) return
-    const ok = await props.onOpenExternal(buildBaiduAppUrl(name, center))
+    const ok = await props.onOpenExternal(buildBaiduAppUrl(name, center, campusId))
     if (ok === false) {
-      await props.onOpenExternal(buildBaiduWebNavUrl(name, center))
+      await props.onOpenExternal(buildBaiduWebNavUrl(name, center, campusId))
     }
   }
 
@@ -369,11 +440,14 @@ export function Home(props: HomeProps) {
     if (!focus) return
     haptic('light')
     const primarySession = focus.sessions[0]
-    const matched = matchRoomToBuilding(primarySession?.room || primarySession?.name || '')
+    const matched = matchRoomToCampusBuilding(primarySession?.room || primarySession?.name || '', campusId)
     if (matched) {
+      if (matched.campusId !== campusId) {
+        setCampusId(matched.campusId)
+      }
       setExpandedPoi(null)
       setMapFilter('all')
-      setSelectedPlace(matched)
+      setSelectedPlace(matched.building)
       setFocusHint(`${focus.phase === 'current' ? '正在上课' : `下一节 ${focus.start}`} · ${primarySession.name}（${primarySession.room || '教室待定'}）`)
     } else {
       props.onOpenSchedule()
@@ -628,9 +702,10 @@ export function Home(props: HomeProps) {
         if (props.showDemoTip) props.onDismissDemoTip?.()
       }}
     >
-      {/* 1. 纯净全屏开元校区离线 2.5D/3D 地图层 */}
+      {/* 1. 纯净全屏离线 2.5D/3D 校园地图层（支持开元 / 西苑双校区切换） */}
       <div className="home-map-backdrop">
         <KaiyuanMap
+          campusId={campusId}
           places={visibleMapPlaces}
           selected={selectedPlace}
           userLocation={userLocation}
@@ -667,7 +742,7 @@ export function Home(props: HomeProps) {
             type="button"
             className={`home-date-pill${searchOpen ? ' is-hidden' : ''}`}
             onClick={resetMapCamera}
-            aria-label="重置开元校区地图视角"
+            aria-label={`重置${CAMPUS_SHORT_LABEL[campusId]}校区地图视角`}
           >
             <b>{props.dayText}</b>
             <span>{props.dateText} · 第 {props.week} 周</span>
@@ -831,6 +906,14 @@ export function Home(props: HomeProps) {
               <button
                 type="button"
                 className="iconbtn home-view-btn"
+                aria-label={`当前${CAMPUS_SHORT_LABEL[campusId]}校区，点击切换至${campusId === 'kaiyuan' ? '西苑' : '开元'}校区`}
+                onClick={() => switchCampus(campusId === 'kaiyuan' ? 'xiyuan' : 'kaiyuan', true)}
+              >
+                {CAMPUS_SHORT_LABEL[campusId]}
+              </button>
+              <button
+                type="button"
+                className="iconbtn home-view-btn"
                 aria-label="切换 2.5D / 3D / 2D 视角"
                 onClick={cycleViewMode}
               >
@@ -922,7 +1005,7 @@ export function Home(props: HomeProps) {
                   className="softbtn"
                   onClick={() => {
                     haptic('light')
-                    props.onOpenClassrooms?.(selectedPlace.name)
+                    props.onOpenClassrooms?.(selectedPlace.name, campusId)
                   }}
                 >
                   <Icon name="grid" /> 查空教室
@@ -955,11 +1038,11 @@ export function Home(props: HomeProps) {
                     label: '充电桩',
                     icon: 'bolt',
                     tone: 'fp-teal',
-                    badge: chargers ? String(chargers.free) : undefined,
+                    badge: campusId === 'kaiyuan' && chargers ? String(chargers.free) : undefined,
                     items: chargerPois
                   }
                 ]
-              ).map((group) => {
+              ).filter((group) => group.items.length > 0).map((group) => {
                 const isOpen = expandedPoi === group.key
                 const isCollapsedAway = expandedPoi !== null && !isOpen
                 return (
@@ -1040,7 +1123,7 @@ export function Home(props: HomeProps) {
                   className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
                   onClick={() => {
                     haptic('light')
-                    props.onOpenClassrooms?.()
+                    props.onOpenClassrooms?.(undefined, campusId)
                   }}
                   aria-label="查询空闲教室"
                 >
@@ -1539,7 +1622,7 @@ export function Home(props: HomeProps) {
                         className="notice-card home-guide-card"
                         onClick={() => {
                           haptic('light')
-                          props.onOpenClassrooms?.()
+                          props.onOpenClassrooms?.(undefined, campusId)
                         }}
                       >
                         <span className="tile-icon hue-blue">

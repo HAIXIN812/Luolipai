@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
+import { AppGlassButton, AppHeader } from './AppGlassKit'
 
-/** 页头：左侧标题（子页带返回键），右侧刷新 / 附加操作 */
+/** 页头：全站统一悬浮渐隐液态玻璃顶栏（左侧液态玻璃返回圆钮 + 右侧刷新/附加玻璃圆钮） */
 export function PageHeader({
   title,
   sub,
@@ -26,38 +27,33 @@ export function PageHeader({
   onBack?: () => void
 }) {
   return (
-    <header className={`topbar${subAbove ? ' is-root' : ''}`}>
-      <div className="topbar-main">
-        {onBack && (
-          <button className="iconbtn back" aria-label="返回" onClick={onBack}>
-            <Icon name="left" />
-          </button>
-        )}
-        <div className="topbar-titles">
-          {subAbove && sub ? <div className="subtitle top-eyebrow">{sub}</div> : null}
-          <h1>{title}</h1>
-          {!subAbove && sub ? <div className="subtitle">{sub}</div> : null}
-        </div>
-      </div>
-      <div className="actions">
-        {extra}
-        <button
-          className={`iconbtn refresh ${refreshing ? 'spin' : ''}`}
-          aria-label={refreshing ? '正在刷新' : '刷新数据'}
-          aria-busy={refreshing}
-          disabled={refreshing}
-          onClick={onRefresh}
-        >
-          <Icon name="refresh" />
-        </button>
-        {action && (
-          <button className="iconbtn" aria-label={action.label} onClick={action.onClick}>
-            <Icon name={action.icon} />
-            {action.dot ? <i className="dot" /> : null}
-          </button>
-        )}
-      </div>
-    </header>
+    <AppHeader
+      title={title}
+      sub={sub}
+      subAbove={subAbove}
+      onBack={onBack}
+      right={
+        <>
+          {extra}
+          <AppGlassButton
+            variant="icon"
+            className={`refresh ${refreshing ? 'spin' : ''}`}
+            aria-label={refreshing ? '正在刷新' : '刷新数据'}
+            aria-busy={refreshing}
+            disabled={refreshing}
+            onClick={onRefresh}
+          >
+            <Icon name="refresh" />
+          </AppGlassButton>
+          {action ? (
+            <AppGlassButton variant="icon" aria-label={action.label} onClick={action.onClick}>
+              <Icon name={action.icon} />
+              {action.dot ? <i className="dot" /> : null}
+            </AppGlassButton>
+          ) : null}
+        </>
+      }
+    />
   )
 }
 export function SectionHead({ title, link, onLink }: { title: ReactNode; link?: string; onLink?: () => void }) {
@@ -191,9 +187,9 @@ export function Modal({
       >
         <div className="dialog-top">
           <h2 id={titleId}>{title}</h2>
-          <button className="iconbtn" aria-label="关闭弹窗" onClick={() => closeRef.current()}>
+          <AppGlassButton variant="icon" aria-label="关闭弹窗" onClick={() => closeRef.current()}>
             <Icon name="close" />
-          </button>
+          </AppGlassButton>
         </div>
         {children}
       </section>

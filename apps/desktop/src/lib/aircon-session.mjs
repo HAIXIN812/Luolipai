@@ -2,7 +2,7 @@ export const AIRCON_ORIGIN = 'https://h5cloud.17wanxiao.com:18443'
 const PROJECT = AIRCON_ORIGIN + '/CloudPayment/bill/selectPayProject.do?txcode=2&interurl=substituted_pay&payProId=4620&amtflag=0&payamt=100&payproname=%E7%94%A8%E7%94%B5%E6%94%AF%E5%87%BA&img=https://payicons.59wanmei.com/cloudpayment/images/project/img-nav_2.png&subPayProId=&fixamtlist='
 const ACTIVATE = AIRCON_ORIGIN + '/CloudPayment/user/checkRoomCount.do?schoolCode=1007'
 const USER_AGENT = 'Mozilla/5.0 (Linux; Android 15; SM-G9900 Build/V417IR; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/110.0.5481.154 Mobile Safari/537.36 SuperApp'
-const SESSION_TTL = 10 * 60 * 1000
+const SESSION_TTL = 20 * 60 * 1000
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 
 function safeUrl(input, base) {
@@ -24,13 +24,42 @@ function isSessionError(response) {
   return data?.code === 'ERROR' || data?.returncode === 'ERROR'
 }
 
-export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFallback) {
+export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFallback, storage) {
   const cookies = new Map()
   let activatedAt = 0
   let sessionVersion = 0
   let queue = Promise.resolve()
   const inFlight = new Map()
   const switched = () => ({ status: 401, data: { msg: '账号会话已切换，请重试' } })
+
+  function persistSession(url) {
+    if (!storage?.write) return
+    try {
+      const header = cookieHeader(url)
+      if (activatedAt > 0 && hasSessionCookie(header)) {
+        storage.write({ cookies: header, activatedAt })
+      } else {
+        storage.write(null)
+      }
+    } catch (_) {}
+  }
+
+  function restoreSession(url) {
+    if (!storage?.read) return false
+    try {
+      const saved = storage.read()
+      if (!saved || typeof saved.cookies !== 'string' || !saved.cookies.trim()) return false
+      const at = Number(saved.activatedAt) || 0
+      if (!at || Date.now() - at >= SESSION_TTL) return false
+      const entries = saved.cookies.split(';').map(pair => pair.trim()).filter(Boolean)
+      mergeCookies(url, entries.map(pair => pair + '; Path=/CloudPayment'))
+      if (!hasSessionCookie(cookieHeader(url))) return false
+      activatedAt = at
+      return true
+    } catch (_) {
+      return false
+    }
+  }
 
   function mergeCookies(url, values) {
     const lines = Array.isArray(values) ? values : values
@@ -159,6 +188,7 @@ export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFa
     // 已通过 pay.do 认证引导且 selectPayProject 返回 200 时，会话已就绪，直接放行
     if (authBootstrapped) {
       activatedAt = Date.now()
+      persistSession(activateUrl)
       return null
     }
 
@@ -184,6 +214,7 @@ export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFa
       status: 503, data: { msg: `云缴费会话未激活（checkRoomCount HTTP ${activation.status} 无 SESSION）` }
     }
     activatedAt = Date.now()
+    persistSession(activateUrl)
     return null
   }
 
@@ -213,6 +244,9 @@ export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFa
         return switched()
       }
       if (!activatedAt || Date.now() - activatedAt >= SESSION_TTL || !hasSessionCookie(cookieHeader(url))) {
+        restoreSession(url)
+      }
+      if (!activatedAt || Date.now() - activatedAt >= SESSION_TTL || !hasSessionCookie(cookieHeader(url))) {
         const failure = await initialize(requestVersion)
         if (requestVersion !== sessionVersion) return switched()
         if (failure) return tryWebViewFallback(url, { status: failure.status, data: failure.data }, requestVersion)
@@ -240,6 +274,8 @@ export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFa
         }
         if (isSessionError(response)) {
           activatedAt = 0
+          cookies.clear()
+          try { storage?.write?.(null) } catch (_) {}
           return tryWebViewFallback(url, { status: response.status, data: response.data }, requestVersion)
         }
       }
@@ -256,6 +292,7 @@ export function createCloudPaymentSession(transport, bootstrapBrowser, webViewFa
     inFlight.clear()
     activatedAt = 0
     cookies.clear()
+    try { storage?.write?.(null) } catch (_) {}
   }
   return request
 }

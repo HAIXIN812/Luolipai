@@ -124,7 +124,8 @@ export const data = {
   clearChaoxing: () => guard<boolean>(haust()?.clearChaoxing, false),
 
   chaoxingLogin: () => guard(haust()?.chaoxingLogin, { loggedIn: false }),
-  chaoxingDashboard: () => guard<ChaoxingDashboard | null>(haust()?.chaoxingDashboard, null),
+  chaoxingDashboard: (onWorks?: (works: ChaoxingDashboard['works']) => void) =>
+    guard(async () => await haust()?.chaoxingDashboard?.(onWorks) ?? null, null),
   chaoxingActivities: (ignoredCourses?: string[]) =>
     guard(async () => await haust()?.chaoxingActivities?.(ignoredCourses) ?? null, null),
   chaoxingProgress: (ignoredCourses?: string[]) =>

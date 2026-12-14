@@ -126,7 +126,9 @@ function formatCountdown(minutes: number | null, fallbackText = ''): CountdownBa
 }
 
 function isCourseCacheFresh(result?: ChaoxingActivitiesResult | ChaoxingProgressResult | null) {
-  return !!(result && (result.loggedIn || result.stale) && Date.now() - Date.parse(result.fetchedAt) < COURSE_CACHE_TTL_MS)
+  if (!result?.loggedIn || result.stale || result.error || result.authRequired) return false
+  const ttl = 'activities' in result ? 60_000 : COURSE_CACHE_TTL_MS
+  return Date.now() - Date.parse(result.fetchedAt) < ttl
 }
 
 function hasUnignoredCourse(excluded: string[], ignored: string[]) {
@@ -177,7 +179,12 @@ export function useChaoxingCourseData() {
     setPhase({})
   }, [])
 
-  return { cache, phase, load, reset }
+  const refreshActivities = useCallback((force: boolean) => {
+    const settings = readSettings()
+    if (settings.autoLoadActivities) void load('activities', settings.ignoredCourses, force)
+  }, [load])
+
+  return { cache, phase, load, reset, refreshActivities }
 }
 
 const swipeReveal = 92
@@ -528,7 +535,7 @@ export function Dashboard(props: {
   const todos = allTodos.filter((item) => !isManualDone(getChaoxingTodoKey(item)))
   const manualDoneTodos = allTodos.filter((item) => isManualDone(getChaoxingTodoKey(item)))
 
-  const canLoad = props.supported && !props.demoMode && !props.examSafeMode && loggedIn && !dash?.authRequired && !props.loading
+  const canLoad = props.supported && !props.demoMode && !props.examSafeMode && loggedIn && !dash?.authRequired
   useEffect(() => {
     if (!canLoad) return
     if (settings.autoLoadActivities) void load('activities', ignored)
@@ -542,7 +549,10 @@ export function Dashboard(props: {
   }, [canLoad, section, todoFilter, load, ignored])
 
   useEffect(() => {
-    if (!canLoad || section !== 'materials' || courses.length > 0 || coursesLoading) return
+    if (!canLoad || section !== 'materials' || courses.length > 0) {
+      setCoursesLoading(false)
+      return
+    }
     let alive = true
     setCoursesLoading(true)
     void data.chaoxingCourses().then((res) => {
@@ -552,7 +562,7 @@ export function Dashboard(props: {
       if (alive) setCoursesLoading(false)
     })
     return () => { alive = false }
-  }, [canLoad, section, courses.length, coursesLoading])
+  }, [canLoad, section, courses.length])
 
   const openMaterialCourse = useCallback((course: ChaoxingCourse) => {
     haptic('light')
@@ -651,6 +661,9 @@ export function Dashboard(props: {
   const urgentTodos = visibleTodos.filter((t) => t.urgent)
   const normalTodos = visibleTodos.filter((t) => !t.urgent)
   const hero = todos[0] || null
+  const updating = props.loading || (settings.autoLoadActivities && phase.activities === 'loading')
+  const incomplete = !!(dash?.error || dash?.authRequired || (settings.autoLoadActivities &&
+    (results?.activities?.error || results?.activities?.authRequired)))
   const heroCountdown = hero
     ? formatCountdown(hero.minutes, hero.kind === 'exam' ? hero.timeLeft : hero.kind === 'work' ? hero.leftTime : hero.status)
     : null
@@ -934,15 +947,16 @@ export function Dashboard(props: {
         }
 
         if (dash?.error && !dash.authRequired) {
+          const label = dash.failedSection === 'works' ? '作业' : dash.failedSection === 'exams' ? '考试' : '学习通待办'
+          const reason = dash.error === 'parse' ? '列表未能识别' : '网络请求失败'
+          const cachedAt = dash.failedSection ? dash.cachedSectionAt : dash.stale ? dash.fetchedAt : undefined
           return (
             <div className="demo-banner" role="status">
               <span className="demo-banner-text">
-                {dash.error === 'parse'
-                  ? '学习通页面解析异常，请点右上角刷新或重新登录学习通'
-                  : '学习通网络请求失败，请检查网络后点右上角刷新'}
+                {label}{reason}{cachedAt ? `，显示 ${new Date(cachedAt).toLocaleString('zh-CN')} 的缓存` : '，请稍后重试'}
               </span>
-              <button className="demo-banner-btn" type="button" onClick={props.onRefresh}>
-                重试
+              <button className="demo-banner-btn" type="button" disabled={props.loading} onClick={props.onRefresh}>
+                {props.loading ? '刷新中' : '重试'}
               </button>
             </div>
           )
@@ -1006,6 +1020,15 @@ export function Dashboard(props: {
                 ) : null}
               </div>
             </button>
+          ) : updating || incomplete ? (
+            <div className="dash-hero clear" role="status">
+              <div className="dash-hero-main">
+                <div className="dash-hero-copy">
+                  <b>{updating ? '正在更新待办…' : '部分待办未能更新'}</b>
+                  <span>{updating ? '作业、考试和活动会分批显示。' : '请稍后刷新，或打开学习通确认。'}</span>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="dash-hero clear">
               <div className="dash-hero-top">
@@ -1461,7 +1484,7 @@ export function Dashboard(props: {
                         </div>
                       )}
                     </>
-                  ) : (
+                  ) : updating || incomplete ? null : (
                     <Empty
                       title={todoFilter === 'all' ? '当前没有未完成待办' : todoFilter === 'work' ? '暂无待提交作业' : '暂无待考 / 进行中考试'}
                       sub={todoFilter === 'all' ? '可以去「资料」下载课件，或点上方分类查看历史记录。' : '历史记录已折叠在下方。'}

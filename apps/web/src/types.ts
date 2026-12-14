@@ -143,6 +143,8 @@ export type ChaoxingDownloadRecord = {
 
 export type ChaoxingDashboard = {
   loggedIn: boolean
+  failedSection?: 'works' | 'exams'
+  cachedSectionAt?: string
   authRequired?: boolean
   recovery?: ChaoxingRecoveryInfo
   stale?: boolean

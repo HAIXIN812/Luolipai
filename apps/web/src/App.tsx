@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './icons'
 import { AboutModal, ConflictModal, CourseModal, ThemeModal } from './components/InfoModals'
 import { Empty, Modal, PageHeader } from './components/ui'
@@ -33,6 +34,17 @@ import {
   readChaoxingExamSafeMode,
   writeChaoxingExamSafeMode
 } from './android/lib/chaoxing'
+import {
+  cancelAllNativePush,
+  consumePendingPushRoute,
+  readNativePushPrefs,
+  subscribeNativePushRoute,
+  syncNativePushSchedules,
+  writeNativePushPrefs,
+  type NativePushPrefs,
+  type NativePushRoute,
+  type NativePushScheduleItem
+} from './android/lib/native-push'
 import { Schedule } from './pages/Schedule'
 import { Profile, type ProfileSubPage } from './pages/Profile'
 import { ClassroomsPage } from './pages/Classrooms'
@@ -178,6 +190,8 @@ function NoticeImage({ src, alt, referer }: { src: string; alt: string; referer?
   }, [src, referer, isVpn])
 
   const openLightbox = () => {
+    gestureRef.current.lastTap = 0
+    gestureRef.current.mode = 'none'
     setScale(1)
     setOffset({ x: 0, y: 0 })
     setLightbox(true)
@@ -250,18 +264,28 @@ function NoticeImage({ src, alt, referer }: { src: string; alt: string; referer?
         onClick={openLightbox}
         style={{ display: 'block', maxWidth: '100%', height: 'auto', margin: '12px auto', borderRadius: 8, cursor: 'zoom-in' }}
       />
-      {lightbox && (
+      {lightbox && createPortal(
         <div
+          data-notice-preview
           role="dialog"
           aria-modal="true"
           aria-label="图片全屏预览"
-          onClick={(e) => { if (e.target === e.currentTarget) closeLightbox() }}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (e.target === e.currentTarget) closeLightbox()
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Escape') closeLightbox()
+            if (e.key === 'Tab') e.preventDefault()
+          }}
           onTouchStart={(e) => {
             const g = gestureRef.current
             if (e.touches.length === 2) {
               const dx = e.touches[0].clientX - e.touches[1].clientX
               const dy = e.touches[0].clientY - e.touches[1].clientY
               g.mode = 'pinch'
+              g.lastTap = 0
               g.startDist = Math.hypot(dx, dy) || 1
               g.baseScale = scale
             } else if (e.touches.length === 1) {
@@ -292,14 +316,12 @@ function NoticeImage({ src, alt, referer }: { src: string; alt: string; referer?
           onTouchMove={(e) => {
             const g = gestureRef.current
             if (g.mode === 'pinch' && e.touches.length === 2) {
-              e.preventDefault()
               const dx = e.touches[0].clientX - e.touches[1].clientX
               const dy = e.touches[0].clientY - e.touches[1].clientY
               const next = Math.max(1, Math.min(4, g.baseScale * (Math.hypot(dx, dy) / g.startDist)))
               setScale(next)
               if (next <= 1.02) setOffset({ x: 0, y: 0 })
             } else if (g.mode === 'pan' && e.touches.length === 1 && scale > 1) {
-              e.preventDefault()
               setOffset({
                 x: g.baseX + (e.touches[0].clientX - g.startX),
                 y: g.baseY + (e.touches[0].clientY - g.startY)
@@ -320,12 +342,14 @@ function NoticeImage({ src, alt, referer }: { src: string; alt: string; referer?
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
+            overscrollBehavior: 'contain',
             touchAction: 'none'
           }}
         >
           <button
             type="button"
             aria-label="关闭预览"
+            autoFocus
             onClick={closeLightbox}
             style={{
               position: 'fixed',
@@ -353,7 +377,9 @@ function NoticeImage({ src, alt, referer }: { src: string; alt: string; referer?
             onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: '96vw',
-              maxHeight: '86vh',
+              maxHeight: 'min(86dvh, calc(100dvh - 124px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))',
+              width: 'auto',
+              height: 'auto',
               objectFit: 'contain',
               borderRadius: 6,
               transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
@@ -372,12 +398,16 @@ function NoticeImage({ src, alt, referer }: { src: string; alt: string; referer?
               background: 'rgba(255,255,255,0.12)',
               color: 'rgba(255,255,255,0.85)',
               fontSize: 12,
+              width: 'max-content',
+              maxWidth: '94vw',
+              textAlign: 'center',
               pointerEvents: 'none'
             }}
           >
             双指捏合或双击放大 · 点击空白处关闭
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   )
@@ -421,7 +451,7 @@ export default function App() {
   const chaoxingSession = useRef(0)
   const chaoxingSigningIn = useRef(false)
   const chaoxingCourseData = useChaoxingCourseData()
-  const { reset: resetChaoxingCourses } = chaoxingCourseData
+  const { reset: resetChaoxingCourses, refreshActivities } = chaoxingCourseData
 
   /* ---------------- SWR 进度条与波纹更新状态 ---------------- */
   const [swrCards, setSwrCards] = useState<Partial<Record<CardKey, boolean>>>({})
@@ -481,6 +511,7 @@ export default function App() {
   const [readIds, setReadIds] = useState<string[]>(() => lsGet(READ_KEY, [] as string[]))
   const [mapFocusRoom, setMapFocusRoom] = useState<string | null>(null)
   const [classroomInitBuilding, setClassroomInitBuilding] = useState<string | undefined>(undefined)
+  const [classroomInitCampus, setClassroomInitCampus] = useState<string | undefined>(undefined)
 
   const [modal, setModal] = useState<
     | null
@@ -674,6 +705,77 @@ export default function App() {
     return true
   }
 
+  /* ---------------- 安卓原生本地推送排程与通知栏深链 ---------------- */
+  const [pushPrefs, setPushPrefs] = useState<NativePushPrefs>(readNativePushPrefs)
+  const [pushScheduledCount, setPushScheduledCount] = useState(0)
+  const [pushNextItem, setPushNextItem] = useState<NativePushScheduleItem | null>(null)
+
+  const syncPushSchedulesNow = useCallback(async (overridePrefs?: NativePushPrefs) => {
+    if (demoModeRef.current || onboardingOpenRef.current) return
+    const activePrefs = overridePrefs ?? pushPrefs
+    const subscribedCollegeList = COLLEGES
+      .filter((c) => subscribedColleges.includes(c.id))
+      .map((c) => ({ id: c.id, shortName: c.shortName, listUrl: c.listUrl }))
+    const res = await syncNativePushSchedules(
+      {
+        table,
+        currentWeek: week,
+        exams,
+        chaoxingDash,
+        dormElectricity: dormResult,
+        airconElectricity: airconResult,
+        notices,
+        subscribedColleges: subscribedCollegeList
+      },
+      activePrefs
+    )
+    setPushScheduledCount(res.scheduled)
+    setPushNextItem(res.nextItem)
+  }, [pushPrefs, table, week, exams, chaoxingDash, dormResult, airconResult, notices, subscribedColleges])
+
+  const handleChangePushPrefs = useCallback(async (next: NativePushPrefs) => {
+    writeNativePushPrefs(next)
+    setPushPrefs(next)
+    await syncPushSchedulesNow(next)
+  }, [syncPushSchedulesNow])
+
+  useEffect(() => {
+    if (onboardingOpen || demoMode) return
+    const timer = window.setTimeout(() => {
+      void syncPushSchedulesNow()
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [onboardingOpen, demoMode, syncPushSchedulesNow])
+
+  useEffect(() => {
+    if (onboardingOpen || demoMode) return
+    const navigateByPushRoute = (route: NativePushRoute) => {
+      setModal(null)
+      setImmersiveUpdateOpen(false)
+      if (route === 'schedule') {
+        setTab('home')
+        setSub('schedule')
+      } else if (route === 'exam') {
+        setTab('home')
+        setSub('exam')
+      } else if (route === 'dashboard') {
+        setSub(null)
+        setTab('dashboard')
+      } else if (route === 'notices') {
+        setSub(null)
+        setTab('notices')
+      } else {
+        setSub(null)
+        setTab('home')
+      }
+      window.scrollTo({ top: 0 })
+    }
+    void consumePendingPushRoute().then((route) => {
+      if (route) navigateByPushRoute(route)
+    })
+    return subscribeNativePushRoute(navigateByPushRoute)
+  }, [onboardingOpen, demoMode])
+
   /* ---------------- 持久化首帧快照（仅真实模式） ---------------- */
   useEffect(() => {
     if (onboardingOpen || demoMode) return
@@ -743,11 +845,12 @@ export default function App() {
     if (!needAcademic && !needNotices && !needCard && !needChargers) return
 
     let didAny = false
-    // 充电桩走独立 HTTP（不占隐藏 WebView 锁），与教务并行拉取缩短首屏等待
-    let chargersPromise: Promise<void> | null = null
+    const tasks: Promise<void>[] = []
+
+    // 充电桩、通知、教务（HTTP 直连优先）、校园卡（WebView）各自走独立通道，并行拉取大幅缩短刷新总耗时
     if (needChargers) {
       setSwrCards((prev) => ({ ...prev, chargers: true }))
-      chargersPromise = (async () => {
+      tasks.push((async () => {
         try {
           const ch = await data.chargers()
           if (demoModeRef.current) return
@@ -757,84 +860,96 @@ export default function App() {
             updateFingerprint('chargers', fingerprintChargers(ch), true)
           }
           didAny = true
+        } catch {
+          // 单通道失败不影响其他并行通道
         } finally {
           setSwrCards((prev) => ({ ...prev, chargers: false }))
         }
-      })()
+      })())
+    }
+
+    if (needNotices) {
+      if (force && !needAcademic) setSyncStage('notices')
+      setSwrCards((prev) => ({ ...prev, notices: true }))
+      const subscriptionRevision = noticeSubscriptionRevision.current
+      tasks.push((async () => {
+        try {
+          const nt = await data.notices()
+          if (demoModeRef.current || session !== schoolSession.current) return
+          if (nt) {
+            const items = nt.items || []
+            setNotices(items)
+            setNoticesStale(!!nt.stale)
+            setNoticesAuthRequired(!!((nt as any).authRequired || (nt as any).portalAuthRequired))
+            // 订阅保存后，旧请求完成时须保留待刷新的状态。
+            if (subscriptionRevision === noticeSubscriptionRevision.current) times.notices = Date.now()
+            updateFingerprint('notices', fingerprintNotices(items), true)
+          }
+          didAny = true
+        } catch {
+          // 单通道失败不影响其他并行通道
+        } finally {
+          setSwrCards((prev) => ({ ...prev, notices: false }))
+        }
+      })())
     }
 
     if (needAcademic) {
       if (force) setSyncStage('academic')
       setSwrCards((prev) => ({ ...prev, focus: true, exam: true }))
-      try {
-        // 刚登录成功传入 knownStatus 时直接跳过冗余的 data.status()，立刻拉课表与考试
-        const st = knownStatus?.loggedIn ? knownStatus : await data.status()
-        if (demoModeRef.current || session !== schoolSession.current) return
-        if (st) setStatus(st)
-        let tableOk = false
-        if (st?.loggedIn) {
-          const [t, e] = await Promise.all([data.courses(), data.exams()])
+      tasks.push((async () => {
+        try {
+          // 刚登录成功传入 knownStatus 时直接跳过冗余的 data.status()，立刻拉课表与考试
+          const st = knownStatus?.loggedIn ? knownStatus : await data.status()
           if (demoModeRef.current || session !== schoolSession.current) return
-          if (t) {
-            setTable(t)
-            updateFingerprint('focus', fingerprintFocus(t, true), !force || !!fpRef.current.focus)
+          if (st) setStatus(st)
+          let tableOk = false
+          if (st?.loggedIn) {
+            const [t, e] = await Promise.all([data.courses(), data.exams()])
+            if (demoModeRef.current || session !== schoolSession.current) return
+            if (t) {
+              setTable(t)
+              updateFingerprint('focus', fingerprintFocus(t, true), !force || !!fpRef.current.focus)
+            }
+            if (e) {
+              const nextExams = e.exams || []
+              setExams(nextExams)
+              updateFingerprint('exam', fingerprintExam(nextExams), !force || !!fpRef.current.exam)
+            }
+            tableOk = !!(t && t.courses && t.courses.length)
+            setCourseError(tableOk ? '' : String((t as any)?.error || (e as any)?.error || '课程/考试没拉下来'))
+            if (tableOk) times.academic = Date.now()
+            if (!tableOk && force) toast('教务数据没拉下来，点刷新重试')
           }
-          if (e) {
-            const nextExams = e.exams || []
-            setExams(nextExams)
-            updateFingerprint('exam', fingerprintExam(nextExams), !force || !!fpRef.current.exam)
-          }
-          tableOk = !!(t && t.courses && t.courses.length)
-          setCourseError(tableOk ? '' : String((t as any)?.error || (e as any)?.error || '课程/考试没拉下来'))
-          if (tableOk) times.academic = Date.now()
-          if (!tableOk && force) toast('教务数据没拉下来，点刷新重试')
+          didAny = true
+        } finally {
+          setSwrCards((prev) => ({ ...prev, focus: false, exam: false }))
         }
-        didAny = true
-      } finally {
-        setSwrCards((prev) => ({ ...prev, focus: false, exam: false }))
-      }
-    }
-
-    if (needNotices) {
-      if (force) setSyncStage('notices')
-      setSwrCards((prev) => ({ ...prev, notices: true }))
-      const subscriptionRevision = noticeSubscriptionRevision.current
-      try {
-        const nt = await data.notices()
-        if (demoModeRef.current || session !== schoolSession.current) return
-        if (nt) {
-          const items = nt.items || []
-          setNotices(items)
-          setNoticesStale(!!nt.stale)
-          setNoticesAuthRequired(!!((nt as any).authRequired || (nt as any).portalAuthRequired))
-          // 订阅保存后，旧请求完成时须保留待刷新的状态。
-          if (subscriptionRevision === noticeSubscriptionRevision.current) times.notices = Date.now()
-          updateFingerprint('notices', fingerprintNotices(items), true)
-        }
-        didAny = true
-      } finally {
-        setSwrCards((prev) => ({ ...prev, notices: false }))
-      }
+      })())
     }
 
     if (needCard) {
-      if (force) setSyncStage('services')
+      if (force && !needAcademic && !needNotices) setSyncStage('services')
       setSwrCards((prev) => ({ ...prev, card: true }))
-      try {
-        const cd = await data.card()
-        if (demoModeRef.current || session !== schoolSession.current) return
-        if (cd) {
-          setCard(cd)
-          times.card = Date.now()
-          updateFingerprint('card', fingerprintCard(cd), true)
+      tasks.push((async () => {
+        try {
+          const cd = await data.card()
+          if (demoModeRef.current || session !== schoolSession.current) return
+          if (cd) {
+            setCard(cd)
+            times.card = Date.now()
+            updateFingerprint('card', fingerprintCard(cd), true)
+          }
+          didAny = true
+        } catch {
+          // 单通道失败不影响其他并行通道
+        } finally {
+          setSwrCards((prev) => ({ ...prev, card: false }))
         }
-        didAny = true
-      } finally {
-        setSwrCards((prev) => ({ ...prev, card: false }))
-      }
+      })())
     }
 
-    if (chargersPromise) await chargersPromise
+    await Promise.allSettled(tasks)
     if (didAny) setLastSync(clock())
   }, [toast, updateFingerprint])
 
@@ -890,6 +1005,11 @@ export default function App() {
 
   /* ---------------- Android 返回键拦截栈（引导页最高优先级） ---------------- */
   useAndroidBack(() => {
+    const previewClose = document.querySelector<HTMLButtonElement>('[data-notice-preview] button')
+    if (previewClose) {
+      previewClose.click()
+      return true
+    }
     if (onboardingOpen) {
       if (onboardingStep > 0) {
         setOnboardingStep((s) => Math.max(0, s - 1))
@@ -926,7 +1046,7 @@ export default function App() {
     }
     if (tab === 'profile' && profileSubPage !== 'root') {
       setProfileSubPage(
-        profileSubPage === 'about' || profileSubPage === 'support' || profileSubPage === 'feedback'
+        profileSubPage === 'about' || profileSubPage === 'support' || profileSubPage === 'feedback' || profileSubPage === 'notifications'
           ? 'root'
           : 'about'
       )
@@ -1432,16 +1552,23 @@ export default function App() {
       return
     }
     if (!supportsChaoxing() || chaoxingSigningIn.current) return
-    if (!opts?.force && chaoxingFetchedAtRef.current && Date.now() - chaoxingFetchedAtRef.current < SWR_FAST_TTL_MS) {
+    if (!opts?.force && Date.now() - chaoxingFetchedAtRef.current < 60_000) {
       return
     }
     const session = chaoxingSession.current
     setChaoxingLoading(true)
+    if (chaoxingDashRef.current?.loggedIn && !chaoxingDashRef.current.authRequired) {
+      refreshActivities(!!opts?.force)
+    }
     try {
-      const res = await data.chaoxingDashboard()
+      const res = await data.chaoxingDashboard(works => {
+        if (session !== chaoxingSession.current || demoModeRef.current || examSafeModeRef.current) return
+        // Publish the refreshed work list while slower exam pages finish. Only the final result is cached.
+        setChaoxingDash(prev => prev?.loggedIn ? { ...prev, works } : prev)
+      })
       if (session === chaoxingSession.current && !demoModeRef.current && res) {
         setChaoxingDash(res)
-        if (res.loggedIn && !res.stale && !res.error) chaoxingFetchedAtRef.current = Date.now()
+        chaoxingFetchedAtRef.current = res.loggedIn && !res.stale && !res.error ? Date.now() : 0
       }
     } finally {
       if (session === chaoxingSession.current) {
@@ -1449,7 +1576,7 @@ export default function App() {
         setChaoxingLoading(false)
       }
     }
-  }, [toast])
+  }, [toast, refreshActivities])
   refreshChaoxingRef.current = refreshChaoxing
 
   const loginChaoxing = useCallback(async (opts?: { manual?: boolean }) => {
@@ -1627,7 +1754,7 @@ export default function App() {
         if (school && request.remember && !result.session.credentialSaved) toast('已登录，凭据未保存')
       } else {
         setChaoxingDash(result.dashboard)
-        chaoxingFetchedAtRef.current = Date.now()
+        chaoxingFetchedAtRef.current = result.dashboard.error ? 0 : Date.now()
       }
       return result
     } finally {
@@ -2060,14 +2187,17 @@ export default function App() {
       return (
         <ClassroomsPage
           initialBuilding={classroomInitBuilding}
+          initialCampus={classroomInitCampus}
           loggedIn={!!status?.loggedIn}
           onBack={() => {
             setClassroomInitBuilding(undefined)
+            setClassroomInitCampus(undefined)
             setSub(null)
           }}
           onLogin={onLoginTap}
           onLocateBuilding={(room) => {
             setClassroomInitBuilding(undefined)
+            setClassroomInitCampus(undefined)
             setMapFocusRoom(room)
             setSub(null)
             setTab('home')
@@ -2178,8 +2308,9 @@ export default function App() {
             })
           }}
           onOpenChargers={() => setSub('chargers')}
-          onOpenClassrooms={(buildingName) => {
+          onOpenClassrooms={(buildingName, campusId) => {
             setClassroomInitBuilding(buildingName)
+            setClassroomInitCampus(campusId === 'xiyuan' ? '西苑' : campusId === 'kaiyuan' ? '开元' : undefined)
             setSub('classrooms')
           }}
           onOpenCard={() => setSub('card')}
@@ -2271,6 +2402,9 @@ export default function App() {
           schoolSession.current += 1
           dormRequest.current += 1
           await data.clearCache()
+          await cancelAllNativePush(true)
+          setPushScheduledCount(0)
+          setPushNextItem(null)
           clearChaoxingState()
           clearHomeSnapshot()
           setTable(null)
@@ -2288,6 +2422,12 @@ export default function App() {
           toast(`已切换到${{ light: '浅色', dark: '深色', system: '跟随系统' }[t]}模式`)
         }}
         onOpenAbout={() => setModal({ kind: 'about' })}
+        pushPrefs={pushPrefs}
+        pushScheduledCount={pushScheduledCount}
+        pushNextItem={pushNextItem}
+        hasCourses={Boolean(table?.courses?.length)}
+        onChangePushPrefs={handleChangePushPrefs}
+        onForceSyncPush={() => syncPushSchedulesNow()}
         onOpenUpdateSettings={() => {
           setUpdateStatusHint('')
           setImmersiveUpdateOpen(true)
@@ -2359,7 +2499,7 @@ export default function App() {
             onRefresh={() => (tab === 'dashboard' ? refreshChaoxing({ force: true }) : manualRefresh())}
           >
             <div
-              className={`page${!sub && tabSlideDir === 'left' ? ' page-slide-left' : !sub && tabSlideDir === 'right' ? ' page-slide-right' : ''}`}
+              className={`page${sub ? ' page-push-enter' : tabSlideDir === 'left' ? ' page-slide-left' : tabSlideDir === 'right' ? ' page-slide-right' : ''}`}
               key={sub || tab}
             >
               {body}

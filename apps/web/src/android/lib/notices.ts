@@ -925,6 +925,22 @@ const isAuthResponse = (response: NoticeHttpResponse) => {
 }
 const isOkResponse = (response: NoticeHttpResponse) => response.status >= 200 && response.status < 300
 
+const ROUTE_HINT_TTL_MS = 10 * 60 * 1000
+let preferredNoticeRoute: { kind: 'direct' | 'webvpn'; at: number } | null = null
+
+function getPreferredNoticeRoute(): 'direct' | 'webvpn' | null {
+  if (!preferredNoticeRoute) return null
+  if (Date.now() - preferredNoticeRoute.at > ROUTE_HINT_TTL_MS) {
+    preferredNoticeRoute = null
+    return null
+  }
+  return preferredNoticeRoute.kind
+}
+
+function recordNoticeRoute(kind: 'direct' | 'webvpn') {
+  preferredNoticeRoute = { kind, at: Date.now() }
+}
+
 // Give the preferred route a head start, then use the first validated response.
 function firstUsableNotice<T>(routes: Array<() => Promise<T>>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -1042,11 +1058,19 @@ export async function fetchListFast(http: NoticeHttpClient, options: NoticeListO
     {
       id: 'jwc',
       load: async () => {
+        const directRoute = async () => {
+          const items = await loadHtml('jwc', JWC_LIST_DIRECT, 5000)
+          recordNoticeRoute('direct')
+          return items
+        }
+        const vpnRoute = async () => {
+          const items = await loadHtml('jwc', JWC_LIST, 6000, undefined, await http.getCookies?.(JWC_LIST))
+          recordNoticeRoute('webvpn')
+          return items
+        }
+        const routes = getPreferredNoticeRoute() === 'webvpn' ? [vpnRoute, directRoute] : [directRoute, vpnRoute]
         try {
-          return await firstUsableNotice([
-            () => loadHtml('jwc', JWC_LIST_DIRECT, 5000),
-            async () => loadHtml('jwc', JWC_LIST, 6000, undefined, await http.getCookies?.(JWC_LIST))
-          ])
+          return await firstUsableNotice(routes)
         } catch (error) {
           if (!(error instanceof AggregateError)) throw error
           throw error.errors.find((failure) => failure instanceof WebVpnAuthError) || error.errors[0]
@@ -1083,9 +1107,11 @@ export async function fetchBodyFast(http: NoticeHttpClient, item: NoticeListItem
   const publicCollege = isCollegeSource(item.source)
   const directCandidate = asHttpsUrl(toDirectUrl(item.url), toDirectUrl(item.url))?.href || ''
   const vpnCandidate = asHttpsUrl(toWebVpnUrl(item.url), toWebVpnUrl(item.url))?.href || ''
-  // Public college pages & public HAUST news/www sites try fast direct HTTPS first, then fall back to WebVPN.
+  // Public college pages & public HAUST news/www sites try fast direct HTTPS first, unless WebVPN recently won.
   const directHost = safeDomain(directCandidate)
+  const routeHint = getPreferredNoticeRoute()
   const preferDirect = publicCollege || (
+    routeHint !== 'webvpn' &&
     (item.source === 'school' || item.source === 'news') &&
     !!directHost && directHost !== 'i.haust.edu.cn' && directHost.endsWith('.haust.edu.cn')
   )
@@ -1139,6 +1165,7 @@ export async function fetchBodyFast(http: NoticeHttpClient, item: NoticeListItem
       const mirrored = url === mirrorUrl && url !== primaryUrl && url !== secondaryUrl
       const result = await attempt(url, mirrored ? 'school-mirror' : kindOf(url), mirrored)
       if (result.failure) throw result
+      if (!publicCollege) recordNoticeRoute(isWebVpnHost(safeDomain(url)) ? 'webvpn' : 'direct')
       return result
     }))
   } catch (error) {

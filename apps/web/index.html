@@ -6,8 +6,27 @@
          新版 WebView 上是真·沉浸式；旧版 WebView 由原生补内边距兜底） -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#0E1218" />
+    <meta name="theme-color" content="#000000" />
     <title>河科大校园助手</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('haust-theme');
+          var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var bg = dark ? '#000000' : '#F4F6FA';
+          var el = document.documentElement;
+          el.dataset.theme = dark ? 'dark' : 'light';
+          el.style.backgroundColor = bg;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', bg);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html, body, #root { margin: 0; min-height: 100%; }
+      html[data-theme="dark"], html[data-theme="dark"] body { background: #000000; color: #f3f4f8; }
+      html[data-theme="light"], html[data-theme="light"] body { background: #F4F6FA; color: #151822; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

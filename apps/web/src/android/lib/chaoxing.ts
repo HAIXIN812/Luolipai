@@ -404,104 +404,137 @@ type Engine = {
 
 type Page<T> = {
   url: string
-  title?: string
   login: boolean
   recognized: boolean
-  rowCount?: number
   items: T[]
 }
 
-/** 独立自包含注入脚本（不依赖 Function.prototype.toString，避免 Vite 压缩破坏） */
-function buildReadPageJs(kind: 'work' | 'exam'): string {
-  return `(() => {
-    const work = ${kind === 'work' ? 'true' : 'false'};
-    const base = ${JSON.stringify(ORIGIN)};
-    const selector = work ? 'ul.nav' : 'ul.ks_list';
-    const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-    const text = (root, css) => norm(root && root.querySelector(css) ? root.querySelector(css).textContent : '');
-    const listEl = document.querySelector(selector);
-    const rows = listEl ? Array.from(listEl.querySelectorAll(':scope > li')) : Array.from(document.querySelectorAll(selector + ' > li'));
-    const body = norm(document.body ? document.body.innerText : '');
-    const hasPwd = !!document.querySelector('input[type="password"]');
-    const login = /登录学习通|学习通登录|超星(?:用户)?登录|超星通行证|请先登录|登录后(?:查看|访问)|登录(?:已)?过期|请重新登录|手机号\\/超星号/.test(body)
-      || (/登录/.test(document.title || '') && hasPwd)
-      || /passport2\\.chaoxing\\.com/i.test(location.hostname || '');
-    const empty = work
-      ? /(?:暂无|没有)(?:相关)?作业|暂无数据/.test(body)
-      : /(?:暂无|没有)(?:相关)?考试|暂无数据/.test(body);
-    const items = [];
-    for (const row of rows) {
-      const raw = (row.getAttribute('data') || row.getAttribute('data-url') || '').trim();
-      let href = '';
-      let params = new URLSearchParams();
-      if (raw) {
-        try {
-          const u = new URL(raw, base);
-          if (/^https?:$/.test(u.protocol) && u.hostname.endsWith('.chaoxing.com') && !u.username && !u.password) {
-            u.protocol = 'https:';
-            href = u.href;
-            params = u.searchParams;
-          }
-        } catch (_) {}
+type ListKind = 'work' | 'exam' | 'exam-table'
+
+// Shared by inert HTTP markup and the live WebView. Keep these functions self-contained
+// so their production bundle source can run in the isolated page, like the notice parser.
+function readExamTable(root: ParentNode, href: string, empty: boolean) {
+  const base = new URL(href).origin
+  const table = root.querySelector('table.dataTable')
+  const rows = Array.from(table?.querySelectorAll('tr.dataTr') || [])
+  const items = rows.flatMap((row) => {
+    const cells = row.querySelectorAll('td')
+    const title = cells[1]?.textContent?.trim()
+    if (cells.length !== 9 || !title) return []
+    const examStatus = cells[4].textContent.trim()
+    const answerStatus = cells[5].textContent.trim()
+    const onclick = cells[cells.length - 1].querySelector('[onclick]')?.getAttribute('onclick') || cells[cells.length - 1].getAttribute('onclick') || ''
+    const raw = /\bgo\(\s*(['"])(.*?)\1\s*\)/.exec(onclick)?.[2]
+    let url = href
+    let params = new URLSearchParams()
+    let refer = new URLSearchParams()
+    try {
+      const target = new URL(raw || url, base)
+      if (/^https?:$/.test(target.protocol) && target.hostname.endsWith('.chaoxing.com') && !target.username && !target.password) {
+        target.protocol = 'https:'
+        url = target.href
+        params = target.searchParams
+        refer = new URL(params.get('refer') || '/', base).searchParams
       }
-      const courseId = params.get('courseId') || '';
-      const id = params.get('taskrefId') || params.get('workId') || params.get('examId') || '';
-      if (work) {
-        const option = row.querySelector('div[role="option"]') || row;
-        const title = text(option, 'p') || text(option, '.tit') || text(option, 'h3');
-        if (!title) continue;
-        const stateEl = option.querySelector('span:nth-of-type(1)');
-        const status = norm(stateEl ? stateEl.textContent : '');
-        const cls = String((stateEl && stateEl.className) || '');
-        const course = text(option, 'span:nth-of-type(2)');
-        const leftTime = text(option, '.fr') || text(option, '.time');
-        const expired = /已过期|已截止|已结束|超时|逾期|无法提交|不能提交/.test(status + ' ' + leftTime)
-          || /expired|overdue|timeout/i.test(cls + ' ' + String(row.className || ''));
-        const uncommitted = cls.includes('status') || /未交|待提交|待完成|未完成|重做/.test(status);
-        items.push({
-          title,
-          courseId,
-          url: href || (base + '/work/stu-work'),
-          workId: id,
-          clazzId: params.get('clazzId') || params.get('classId') || '',
-          status: status || (expired ? '已过期' : uncommitted ? '待提交' : '已提交'),
-          uncommitted,
-          expired,
-          course,
-          leftTime
-        });
-      } else {
-        const title = text(row, 'dl > dt') || text(row, 'p') || text(row, '.tit');
-        if (!title) continue;
-        const status = text(row, 'span.ks_state') || text(row, '.status');
-        const img = row.querySelector('div.ks_pic > img');
-        const src = String((img && img.getAttribute('src')) || '');
-        const finished = /已完成|待批阅|已提交|已批阅/.test(status);
-        const expired = src.includes('ks_02') || /已过期|已结束/.test(status);
-        items.push({
-          title,
-          courseId,
-          url: href || (base + '/exam-ans/exam/phone/examcode'),
-          examId: id,
-          classId: params.get('classId') || params.get('clazzId') || '',
-          status: status || (finished ? '已完成' : expired ? '已过期' : '进行中'),
-          finished,
-          expired,
-          course: row.getAttribute('data-course-name') || text(row, '.course-name') || params.get('courseName') || '',
-          timeLeft: text(row, 'dl > dd') || text(row, '.fr')
-        });
-      }
+    } catch (_) {}
+    const param = (...names: string[]) => names.map((name) => refer.get(name) || params.get(name)).find(Boolean) || ''
+    return [{
+      title, url, examId: param('examId'), courseId: param('courseId', 'courseid', 'moocId'),
+      classId: param('classId', 'clazzId', 'clazzid'),
+      course: row.getAttribute('data-course-name') || param('courseName'),
+      status: answerStatus || examStatus,
+      timeLeft: cells[2].textContent.trim(),
+      finished: /已完成|待批阅|已提交|已批阅/.test(answerStatus),
+      expired: /已结束|已过期/.test(examStatus)
+    }]
+  })
+  return { items, recognized: rows.length ? items.length === rows.length : empty }
+}
+
+function readList(root: ParentNode, href: string, kind: ListKind, parseTable: typeof readExamTable) {
+  const base = new URL(href).origin
+  const work = kind === 'work'
+  const norm = (s?: string | null) => String(s || '').replace(/\s+/g, ' ').trim()
+  const text = (parent: Element, css: string) => norm(parent.querySelector(css)?.textContent)
+  const body = norm(root.querySelector('body')?.innerText ?? root.textContent)
+  const login = /登录学习通|学习通登录|超星(?:用户)?登录|超星通行证|请先登录|登录后(?:查看|访问)|登录(?:已)?过期|请重新登录|手机号\/超星号/.test(body)
+    || (/登录/.test(norm(root.querySelector('title')?.textContent)) && !!root.querySelector('input[type="password"]'))
+  const empty = work
+    ? /(?:暂无|没有)(?:相关|待交|未完成|任何|待提交)?作业|暂无数据/.test(body)
+    : /(?:暂无|没有)(?:相关|未完成|任何)?考试|暂无数据/.test(body)
+  if (kind === 'exam-table') return { url: href, login, ...parseTable(root, href, empty) }
+
+  const lists = Array.from(root.querySelectorAll(work ? 'ul.nav' : 'ul.ks_list'))
+  const list = lists.find(el => el.querySelector('li[data], li[data-url], [role="option"], .ks_state')) || lists[0]
+  const rows = Array.from(list?.querySelectorAll(':scope > li') || []).filter(row => {
+    if (row.hasAttribute('data') || row.hasAttribute('data-url') || row.querySelector('[role="option"], .ks_state')) return true
+    return !!norm(row.textContent) && !row.matches('.loading, .loadmore, .placeholder, .empty')
+  })
+  const items: (ChaoxingWork | ChaoxingExam)[] = []
+  for (const row of rows) {
+    const raw = (row.getAttribute('data') || row.getAttribute('data-url') || row.querySelector('a[href]')?.getAttribute('href') || '').trim()
+    let href = ''
+    let params = new URLSearchParams()
+    if (raw) {
+      try {
+        const u = new URL(raw, base)
+        if (/^https?:$/.test(u.protocol) && u.hostname.endsWith('.chaoxing.com') && !u.username && !u.password) {
+          u.protocol = 'https:'
+          href = u.href
+          params = u.searchParams
+        }
+      } catch (_) {}
     }
-    const recognized = rows.length ? items.length === rows.length : empty;
-    return JSON.stringify({
-      url: location.href,
-      title: document.title || '',
-      login,
-      recognized,
-      rowCount: rows.length,
-      items
-    });
-  })()`
+    const courseId = params.get('courseId') || params.get('courseid') || ''
+    const id = params.get('taskrefId') || params.get('workId') || params.get('examId') || ''
+    if (work) {
+      const option = row.querySelector('div[role="option"]') || row
+      const title = text(option, 'p') || text(option, '.tit') || text(option, 'h3')
+      if (!title || (!raw && option === row && !option.querySelector('span'))) continue
+      const stateEl = option.querySelector('span.status, span[class*="status"]') || option.querySelector('span:nth-of-type(1)')
+      const status = norm(stateEl ? stateEl.textContent : '')
+      const cls = String((stateEl && stateEl.className) || '')
+      const course = text(option, 'span:nth-of-type(2)')
+      const leftTime = text(option, '.fr') || text(option, '.time')
+      const expired = /已过期|已截止|已结束|超时|逾期|无法提交|不能提交/.test(status + ' ' + leftTime)
+        || /expired|overdue|timeout/i.test(cls + ' ' + String(row.className || ''))
+      const uncommitted = !/已提交|已完成|待批阅|已批阅|已互评/.test(status) &&
+        (cls.includes('status') || /未交|未提交|待提交|待完成|未完成|重做/.test(status))
+      items.push({
+        title,
+        courseId,
+        url: href || (base + '/work/stu-work'),
+        workId: id,
+        clazzId: params.get('clazzId') || params.get('classId') || '',
+        status: status || (expired ? '已过期' : uncommitted ? '待提交' : '已提交'),
+        uncommitted,
+        expired,
+        course,
+        leftTime
+      })
+    } else {
+      const title = text(row, 'dl > dt') || text(row, 'p') || text(row, '.tit')
+      if (!title || (!raw && !row.querySelector('dl, .ks_state, .status'))) continue
+      const status = text(row, 'span.ks_state') || text(row, '.status')
+      const img = row.querySelector('div.ks_pic > img')
+      const src = String((img && img.getAttribute('src')) || '')
+      const finished = /已完成|待批阅|已提交|已批阅/.test(status)
+      const expired = src.includes('ks_02') || /已过期|已结束/.test(status)
+      items.push({
+        title,
+        courseId,
+        url: href || (base + '/exam-ans/exam/phone/examcode'),
+        examId: id,
+        classId: params.get('classId') || params.get('clazzId') || '',
+        status: status || (finished ? '已完成' : expired ? '已过期' : '进行中'),
+        finished,
+        expired,
+        course: row.getAttribute('data-course-name') || text(row, '.course-name') || params.get('courseName') || '',
+        timeLeft: text(row, 'dl > dd') || text(row, '.fr')
+      })
+    }
+  }
+  return { url: href, login, items, recognized: rows.length ? items.length === rows.length : empty }
 }
 
 export class ChaoxingParseError extends Error {}
@@ -520,132 +553,108 @@ export type ChaoxingHttpClient = {
   getCookies?(url: string): Promise<string>
 }
 
-const READ_EXAM_TABLE_JS = String.raw`(() => {
-  const table = document.querySelector('table.dataTable');
-  const body = document.body?.innerText || '';
-  const login = /请先登录|请重新登录|登录已过期/.test(body)
-    || (/登录/.test(document.title) && !!document.querySelector('input[type="password"]'));
-  const rows = Array.from(table?.querySelectorAll('tr.dataTr') || []);
-  const items = rows.flatMap((row) => {
-    const cells = row.querySelectorAll('td');
-    const title = cells[1]?.textContent?.trim();
-    if (cells.length !== 9 || !title) return [];
-    const examStatus = cells[4].textContent.trim();
-    const answerStatus = cells[5].textContent.trim();
-    const onclick = cells[8].querySelector('[onclick]')?.getAttribute('onclick') || cells[8].getAttribute('onclick') || '';
-    const raw = /\bgo\(\s*(['"])(.*?)\1\s*\)/.exec(onclick)?.[2];
-    let url = location.href;
-    let params = new URLSearchParams();
-    let refer = new URLSearchParams();
-    try {
-      const target = new URL(raw || url, location.origin);
-      if (/^https?:$/.test(target.protocol) && target.hostname.endsWith('.chaoxing.com') && !target.username && !target.password) {
-        target.protocol = 'https:';
-        url = target.href;
-        params = target.searchParams;
-        refer = new URL(params.get('refer') || '/', location.origin).searchParams;
-      }
-    } catch (_) {}
-    const param = (...names) => names.map((name) => refer.get(name) || params.get(name)).find(Boolean) || '';
-    return [{
-      title, url, examId: param('examId'), courseId: param('courseId', 'courseid', 'moocId'),
-      classId: param('classId', 'clazzId', 'clazzid'),
-      course: row.getAttribute('data-course-name') || param('courseName'),
-      status: answerStatus || examStatus,
-      timeLeft: cells[2].textContent.trim(),
-      finished: /已完成|待批阅|已提交|已批阅/.test(answerStatus),
-      expired: /已结束|已过期/.test(examStatus)
-    }];
-  });
-  return JSON.stringify({ url: location.href, login, items, rowCount: rows.length,
-    recognized: items.length === rows.length && (!!table || /(?:暂无|没有)(?:相关)?考试|暂无数据/.test(body)) });
-})()`
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function fetchPage<T>(engine: Engine, url: string, kind: 'work' | 'exam' | 'exam-table'): Promise<T[] | null> {
-  const landed = await engine.load(url, kind === 'exam-table' ? 1800 : 12000)
+async function fetchPage<T>(engine: Engine, url: string, kind: ListKind): Promise<T[] | null> {
+  const landed = await engine.load(url, kind === 'exam-table' ? 5000 : 8000)
   if (isChaoxingLoginUrl(landed)) return null
-  if (landed.startsWith('load-error:')) throw new Error('Unable to load Chaoxing')
+  if (landed.startsWith('load-error:') || new URL(landed).origin !== new URL(url).origin) {
+    throw new Error('Unable to load Chaoxing')
+  }
 
-  const js = kind === 'exam-table' ? READ_EXAM_TABLE_JS : buildReadPageJs(kind)
-  let page: Page<T> | undefined
-  // 最多轮询 3.5 秒等待超星页面 DOM / 异步列表就绪
+  const js = `JSON.stringify((${readList})(document, location.href, ${JSON.stringify(kind)}, (${readExamTable})))`
   const deadline = Date.now() + (kind === 'exam-table' ? 1100 : 3500)
-  while (Date.now() < deadline) {
+  let sawEmpty = false
+  do {
     const result = await engine.run(js)
+    let page: Page<T> | undefined
     try {
-      page = typeof result === 'string' ? JSON.parse(result) : undefined
+      if (typeof result === 'string') page = JSON.parse(result)
     } catch {
-      page = undefined
+      // The page may be navigating between two polls.
     }
     if (page && (page.login || isChaoxingLoginUrl(page.url))) return null
-    if (page?.recognized && (page.items.length > 0 || Date.now() + 1200 >= deadline)) break
-    await sleep(350)
-  }
-
-  try {
-    console.log(
-      '[haust][chaoxing]',
-      kind,
-      'recognized=' + !!page?.recognized,
-      'rows=' + (page?.rowCount ?? 0),
-      'items=' + (page?.items?.length ?? 0),
-      'url=' + String(page?.url || landed).slice(0, 80)
-    )
-  } catch (_) {}
-
-  if (!page) throw new ChaoxingParseError('Invalid Chaoxing page data')
-  if (page.login || isChaoxingLoginUrl(page.url)) return null
-  if (!page.recognized || !Array.isArray(page.items)) {
-    throw new ChaoxingParseError('Unexpected Chaoxing list markup')
-  }
-  return page.items
+    if (page?.recognized && Array.isArray(page.items) && new URL(page.url).origin === new URL(url).origin) {
+      if (page.items.length || sawEmpty) return page.items
+      sawEmpty = true
+    } else {
+      sawEmpty = false
+    }
+    await sleep(250)
+  } while (Date.now() < deadline)
+  throw new ChaoxingParseError('Unexpected Chaoxing list markup')
 }
 
-export async function fetchChaoxingDashboard(engine: Engine, enrich = true): Promise<ChaoxingDashboard> {
+type DashboardTransport = {
+  http: ChaoxingHttpClient
+  onWorks?: (works: ChaoxingWork[]) => void
+  withWebView: <T>(read: () => Promise<T>) => Promise<T>
+}
+
+async function readDashboardPage<T>(engine: Engine, url: string, kind: ListKind, fast?: DashboardTransport): Promise<T[] | null> {
+  if (!fast) return fetchPage<T>(engine, url, kind)
+  try {
+    const html = await getChaoxingText(fast.http, url)
+    // Template content is inert. Never attach remote nodes, scripts or images to the app.
+    const template = document.createElement('template')
+    template.innerHTML = html
+    const root = template.content
+    root.querySelectorAll('script,style,noscript,[hidden]').forEach(node => node.remove())
+    const page = readList(root, url, kind, readExamTable)
+    if (page.login) return null
+    if (page.recognized && page.items.length) return page.items as T[]
+    // Empty placeholders can be replaced by client-side rendering. Verify them in the WebView.
+  } catch (error) {
+    if (error instanceof ChaoxingAuthError) return null
+    throw error
+  }
+  return fast.withWebView(() => fetchPage<T>(engine, url, kind))
+}
+
+export async function fetchChaoxingDashboard(engine: Engine, enrich = true, fast?: DashboardTransport): Promise<ChaoxingDashboard> {
   const authRequired = (): ChaoxingDashboard => ({
     loggedIn: false, authRequired: true, works: [], exams: [], fetchedAt: new Date().toISOString()
   })
-
-  let works: ChaoxingWork[] | null = null
-  let exams: ChaoxingExam[] | null = null
-  let workErr: unknown = null
-  let examErr: unknown = null
-
-  try {
-    works = await fetchPage<ChaoxingWork>(engine, CHAOXING_WORK_URL, 'work')
-  } catch (err) {
-    workErr = err
+  // The native HTTP requests are independent. Only the single shared WebView must serialize.
+  const workPage = async () => {
+    const works = await readDashboardPage<ChaoxingWork>(engine, CHAOXING_WORK_URL, 'work', fast)
+    if (works) fast?.onWorks?.(works)
+    return works
   }
-  if (works === null && !workErr) return authRequired()
+  const examPage = () => readDashboardPage<ChaoxingExam>(engine, CHAOXING_EXAM_URL, 'exam', fast)
+  const examTable = () => readDashboardPage<ChaoxingExam>(engine, EXAM_TABLE_URL, 'exam-table', fast)
+  const results = fast ? await Promise.allSettled([workPage(), examPage(), examTable()]) : null
+  const [work] = results ?? await Promise.allSettled([workPage()])
+  if (work.status === 'fulfilled' && work.value === null) return authRequired()
+  const exam = results?.[1] ?? (await Promise.allSettled([examPage()]))[0]
+  const table = results?.[2] ?? (await Promise.allSettled([examTable()]))[0]
 
-  try {
-    exams = await fetchPage<ChaoxingExam>(engine, CHAOXING_EXAM_URL, 'exam')
-  } catch (err) {
-    examErr = err
-  }
-  let secondary: ChaoxingExam[] | null = null
-  try {
-    secondary = await fetchPage<ChaoxingExam>(engine, EXAM_TABLE_URL, 'exam-table')
-  } catch (err) {
-    examErr ??= err
-  }
-  if (exams === null && secondary === null && !examErr && works === null) return authRequired()
-  if (secondary) exams = mergeChaoxingExams(exams || [], secondary)
-  if (works === null && exams === null) {
-    throw workErr || examErr || new ChaoxingParseError('Failed to fetch Chaoxing dashboard')
-  }
-
-  const failure = works === null && workErr ? workErr : exams === null && examErr ? examErr : undefined
+  const works = work.status === 'fulfilled' ? work.value : undefined
+  const primary = exam.status === 'fulfilled' ? exam.value : undefined
+  const secondary = table.status === 'fulfilled' ? table.value : undefined
+  if (primary === null && secondary === null) return authRequired()
+  const exams = primary || secondary ? mergeChaoxingExams(primary || [], secondary || []) : undefined
+  const workErr = work.status === 'rejected' ? work.reason : undefined
+  const examErr = exam.status === 'rejected' ? exam.reason : table.status === 'rejected' ? table.reason : undefined
+  if (!works && !exams) throw workErr || examErr || new ChaoxingParseError('Unable to read dashboard')
+  const failure = !works ? workErr : !exams ? examErr : undefined
   const dashboard: ChaoxingDashboard = {
     loggedIn: true,
     error: failure ? failure instanceof ChaoxingParseError ? 'parse' : 'network' : undefined,
+    failedSection: !works ? 'works' : !exams ? 'exams' : undefined,
     works: works || [],
     exams: exams || [],
     fetchedAt: new Date().toISOString()
   }
   return enrichChaoxingDashboard(dashboard, enrich ? () => fetchChaoxingCourses(engine) : undefined)
+}
+
+export function mergeDashboardCache(result: ChaoxingDashboard, cached: ChaoxingDashboard | null): ChaoxingDashboard {
+  const failed = result.failedSection
+  if (!failed || !cached) return result
+  const cachedAt = cached.failedSection === failed ? cached.cachedSectionAt : cached.fetchedAt
+  if (!cachedAt) return result
+  return { ...result, [failed]: cached[failed], cachedSectionAt: cachedAt, stale: true }
 }
 
 export async function enrichChaoxingDashboard(
@@ -897,28 +906,93 @@ type CourseBatchOptions = {
   loadCourses?: () => ReturnType<typeof fetchChaoxingCoursesFast>
 }
 
+const PENC_CACHE_KEY = 'haust.cache.chaoxing.penc.v1'
+const PENC_TTL_MS = 6 * 60 * 60 * 1000
+const RISK_COOLDOWN_MS = 5 * 60 * 1000
+let chaoxingRiskCoolUntil = 0
+
+function readPencCache(): Record<string, { value: string; at: number }> {
+  try {
+    if (typeof localStorage === 'undefined') return {}
+    const raw = localStorage.getItem(PENC_CACHE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function getCachedPenc(courseId: string, clazzId: string): string {
+  const key = `${courseId}:${clazzId}`
+  const hit = readPencCache()[key]
+  if (hit?.value && hit.at && Date.now() - hit.at < PENC_TTL_MS) return hit.value
+  return ''
+}
+
+function setCachedPenc(courseId: string, clazzId: string, value: string) {
+  try {
+    if (typeof localStorage === 'undefined' || !value) return
+    const store = readPencCache()
+    store[`${courseId}:${clazzId}`] = { value, at: Date.now() }
+    localStorage.setItem(PENC_CACHE_KEY, JSON.stringify(store))
+  } catch {}
+}
+
+function deleteCachedPenc(courseId: string, clazzId: string) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const store = readPencCache()
+    const key = `${courseId}:${clazzId}`
+    if (key in store) {
+      delete store[key]
+      localStorage.setItem(PENC_CACHE_KEY, JSON.stringify(store))
+    }
+  } catch {}
+}
+
+export function clearChaoxingPencCache() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(PENC_CACHE_KEY)
+  } catch {}
+}
+
 async function runConcurrentBatches<T, R>(
   items: T[], run: (item: T, checkActive: () => void) => Promise<R>,
-  { concurrency = 2, delayMs: batchDelayMs = 200 }: CourseBatchOptions = {}
+  { concurrency = 3, delayMs: stepDelayMs = 80 }: CourseBatchOptions = {}
 ): Promise<R[]> {
-  const batchSize = concurrency < 2 ? 1 : 2
-  const results: R[] = []
+  if (!items.length) return []
+  const riskCooling = Date.now() < chaoxingRiskCoolUntil
+  const workerCount = riskCooling ? 1 : Math.max(1, Math.min(4, Math.floor(concurrency), items.length))
+  const effectiveDelay = riskCooling ? Math.max(stepDelayMs, 300) : Math.max(0, stepDelayMs)
+  const results = new Array<R>(items.length)
+  let nextIndex = 0
   let failure: { error: unknown } | undefined
   const checkActive = () => {
     if (failure) throw failure.error
   }
-  for (let start = 0; start < items.length; start += batchSize) {
-    if (start > 0) await sleep(batchDelayMs)
-    const batch = await Promise.all(items.slice(start, start + batchSize).map(async (item) => {
+  const worker = async (workerId: number) => {
+    if (workerId > 0 && effectiveDelay > 0) await sleep(Math.min(effectiveDelay, 60) * workerId)
+    let handled = 0
+    while (true) {
+      if (failure) return
+      const index = nextIndex++
+      if (index >= items.length) return
+      if (handled > 0 && effectiveDelay > 0) await sleep(effectiveDelay)
+      if (failure) return
       try {
-        return await run(item, checkActive)
+        results[index] = await run(items[index], checkActive)
+        handled += 1
       } catch (error) {
+        if (error instanceof ChaoxingRiskError) {
+          chaoxingRiskCoolUntil = Date.now() + RISK_COOLDOWN_MS
+        }
         failure ??= { error }
-        throw error
+        return
       }
-    }))
-    results.push(...batch)
+    }
   }
+  await Promise.all(Array.from({ length: workerCount }, (_, i) => worker(i)))
+  if (failure) throw failure.error
   return results
 }
 
@@ -1022,17 +1096,35 @@ export async function fetchChaoxingProgressFast(
   const progress = await runConcurrentBatches(selected, async (course, checkActive) => {
     const params = progressParams(course)
     const url = courseUrl(STATS_ORIGIN, '/study-data/index', params)
-    let pEnc = course.pEnc
-    if (!pEnc) {
+    const fetchFreshPenc = async () => {
       const indexUrl = course.enc ? url + '&' + new URLSearchParams({ stuenc: course.enc }) : url
       const page = readProgressPage(await getChaoxingText(http, indexUrl, cookie))
-      if (page.counts) return normalizeProgress(course, url, page.counts)
-      pEnc = page.pEnc
+      if (page.counts) return { counts: page.counts, pEnc: '' }
+      if (page.pEnc) setCachedPenc(course.courseId, course.clazzId, page.pEnc)
+      return { counts: undefined, pEnc: page.pEnc || '' }
+    }
+    let pEnc = course.pEnc || getCachedPenc(course.courseId, course.clazzId)
+    const usedCachedPenc = !course.pEnc && !!pEnc
+    if (!pEnc) {
+      const fresh = await fetchFreshPenc()
+      if (fresh.counts) return normalizeProgress(course, url, fresh.counts)
+      pEnc = fresh.pEnc
     }
     if (!pEnc) throw new ChaoxingParseError('Missing Chaoxing task counts or pEnc')
     checkActive()
-    const jobUrl = courseUrl(STATS_ORIGIN, '/stat2/study-data/job', { ...params, pEnc })
-    return normalizeProgress(course, url, readJobCounts(await getChaoxingJson(http, jobUrl, cookie, url)))
+    const jobUrl = (enc: string) => courseUrl(STATS_ORIGIN, '/stat2/study-data/job', { ...params, pEnc: enc })
+    try {
+      return normalizeProgress(course, url, readJobCounts(await getChaoxingJson(http, jobUrl(pEnc), cookie, url)))
+    } catch (error) {
+      if (!usedCachedPenc || error instanceof ChaoxingAuthError || error instanceof ChaoxingRiskError) throw error
+      deleteCachedPenc(course.courseId, course.clazzId)
+      checkActive()
+      const fresh = await fetchFreshPenc()
+      if (fresh.counts) return normalizeProgress(course, url, fresh.counts)
+      if (!fresh.pEnc) throw error
+      checkActive()
+      return normalizeProgress(course, url, readJobCounts(await getChaoxingJson(http, jobUrl(fresh.pEnc), cookie, url)))
+    }
   }, options)
   return { loggedIn: true, courses, progress, fetchedAt: new Date().toISOString() }
 }

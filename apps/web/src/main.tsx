@@ -2,8 +2,10 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
 import App from './App'
+import { notifyNativeFirstPaint } from './theme'
 import './styles/liquid-glass-tw.css'
 import './styles/tokens.css'
+import './styles/app-glass-kit.css'
 import './app.css'
 
 /**
@@ -28,6 +30,9 @@ async function boot() {
       <App />
     </React.StrictMode>
   )
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => notifyNativeFirstPaint())
+  })
 }
 
 boot()

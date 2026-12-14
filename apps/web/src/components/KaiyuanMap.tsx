@@ -3,12 +3,16 @@ import type { Map as MapLibreMap, Marker as MapLibreMarker, ExpressionSpecificat
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
+  CAMPUS_DATA_MAP,
+  CAMPUS_SHORT_LABEL,
   KAIYUAN_BUILDINGS,
-  KAIYUAN_CAMPUS,
-  KAIYUAN_POIS,
+  XIYUAN_BUILDINGS,
+  getCampusPois,
   getBuildingGuideTip,
-  type CampusBuilding
+  type CampusBuilding,
+  type MapCampusId
 } from '../campus-map'
+import { getCampusMapDetails } from '../map-details'
 
 export type MapViewMode = '2.5d' | '3d' | '2d'
 
@@ -19,144 +23,241 @@ export const MAP_VIEW_CAMERA: Record<MapViewMode, { pitch: number; bearing: numb
 }
 
 export const KEY_LANDMARK_ORDER = [
+  // 开元校区核心地标
   '图书馆', '公教1教学楼', '公教3教学楼', '公教5教学楼', '博园',
-  '工科2号楼', '工科1号楼', '工科6号楼', '体育馆', '开元会议中心',
-  '文科1号楼', '致远楼', '农医教学楼', '工程试验中心',
-  '菁园餐厅', '嘉园餐厅', '乾元餐厅', '校医院',
-  '开元校区北门', '开元校区小北门', '开元校区西门'
+  '工科2号楼', '工科1号楼', '工科6号楼', '体育馆', '新体育馆', '开元会议中心',
+  '文科1号楼', '致远楼', '农医教学楼', '工程试验中心', '龙门实验室',
+  '菁园餐厅', '嘉园餐厅', '乾元餐厅', '校医院', '嘉园17号楼', '菁园15号楼',
+  '开元校区北门', '开元校区小北门', '开元校区西门',
+  // 西苑校区核心地标（北院 + 南院，按平面图简洁命名）
+  '3号楼', '2号楼', '1号楼', '10号楼', '9号楼', '4号楼', '5号楼',
+  '南苑餐厅', '北苑餐厅', '科大游泳馆', '南九音乐厅', '中国轴承陈列馆',
+  '西苑澡堂', '西苑南院北门', '西苑北院南门', '西苑南院南门'
 ]
 const KEY_LANDMARK_NAMES = new Set(KEY_LANDMARK_ORDER)
 
 const DETAIL_ZOOM = 16.2
 const BUILDING_LAYERS = ['buildings-3d', 'building-roofs']
-const BUILDINGS_BY_ID = new Map(KAIYUAN_BUILDINGS.map((b) => [b.id, b]))
+const BUILDINGS_BY_CAMPUS: Record<MapCampusId, Map<string, CampusBuilding>> = {
+  kaiyuan: new Map(KAIYUAN_BUILDINGS.map((b) => [b.id, b])),
+  xiyuan: new Map(XIYUAN_BUILDINGS.map((b) => [b.id, b]))
+}
 
-function overviewCamera(map: MapLibreMap, mode: MapViewMode, bottomPaddingPx: number) {
+function campusMaxBounds(campusId: MapCampusId): [[number, number], [number, number]] {
+  const b = CAMPUS_DATA_MAP[campusId].bounds
+  return [
+    [b[0][0] - 0.004, b[0][1] - 0.004],
+    [b[1][0] + 0.004, b[1][1] + 0.004]
+  ]
+}
+
+function overviewCamera(map: MapLibreMap, campusId: MapCampusId, mode: MapViewMode, bottomPaddingPx: number) {
+  const campus = CAMPUS_DATA_MAP[campusId]
   const { pitch, bearing } = MAP_VIEW_CAMERA[mode]
   const h = map.getContainer().clientHeight || 720
   const safePadBottom = Math.min(Math.max(0, bottomPaddingPx), Math.floor(h * 0.62))
-  const fit = map.cameraForBounds(KAIYUAN_CAMPUS.bounds, {
+  const fit = map.cameraForBounds(campus.bounds, {
     bearing,
     padding: { top: 56, bottom: safePadBottom + 36, left: 14, right: 14 },
-    maxZoom: 15.9
+    maxZoom: campusId === 'xiyuan' ? 16.3 : 15.9
   })
   return {
-    center: fit?.center ?? KAIYUAN_CAMPUS.center,
-    zoom: (fit?.zoom ?? 15.2) + (mode !== '2d' ? 0.12 : 0),
+    center: fit?.center ?? campus.center,
+    zoom: (fit?.zoom ?? (campusId === 'xiyuan' ? 15.7 : 15.2)) + (mode !== '2d' ? 0.12 : 0),
     pitch,
     bearing,
     padding: { top: 44, bottom: safePadBottom + 24, left: 0, right: 0 }
   }
 }
 
-function buildOfflineStyle(dark: boolean): StyleSpecification {
+function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecification {
+  const campus = CAMPUS_DATA_MAP[campusId]
+  const details = getCampusMapDetails(campusId, campus)
   const selected: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false]
-  const contextFill = dark ? '#242b3b' : '#e5e7ec'
-  const dormFill = dark ? '#2f374a' : '#efede8'
+  const contextFill = dark ? '#202c3d' : '#e4e8ef'
+  const dormFill = dark ? '#2a384d' : '#efede8'
   const selectedWall = dark ? '#7e76f7' : '#635be2'
   const selectedRoof = dark ? '#a6a0ff' : '#8a83f5'
 
   const roofColor: ExpressionSpecification = [
     'match', ['get', 'category'],
-    'teaching', dark ? '#3c4c70' : '#cad6f6',
-    'lab', dark ? '#493d68' : '#dcd1f2',
-    'library', dark ? '#2d5578' : '#bce0fa',
-    'dining', dark ? '#5c4b39' : '#f4d9b5',
-    'sports', dark ? '#2c544b' : '#c4e6d8',
-    'bath', dark ? '#2b525c' : '#bfe8ec',
-    dark ? '#384158' : '#e6e4de'
+    'teaching', dark ? '#3b5073' : '#cad6f6',
+    'lab', dark ? '#4a4070' : '#dcd1f2',
+    'library', dark ? '#2c5a80' : '#bce0fa',
+    'dining', dark ? '#5e4c3a' : '#f4d9b5',
+    'sports', dark ? '#2c5a50' : '#c4e6d8',
+    'bath', dark ? '#2b5663' : '#bfe8ec',
+    dark ? '#34445c' : '#e6e4de'
   ]
   const buildingColor: ExpressionSpecification = [
     'case', selected, selectedWall,
     ['boolean', ['get', 'context'], false], contextFill,
     ['match', ['get', 'category'],
-      'teaching', dark ? '#33415e' : '#dce4fa',
-      'lab', dark ? '#3e3558' : '#e7dff6',
-      'library', dark ? '#294763' : '#cfe7fa',
-      'dining', dark ? '#4d4033' : '#fae6cb',
-      'sports', dark ? '#274842' : '#d2ede1',
-      'bath', dark ? '#27464f' : '#d2f0f2',
+      'teaching', dark ? '#314463' : '#dce4fa',
+      'lab', dark ? '#3e365c' : '#e7dff6',
+      'library', dark ? '#264969' : '#cfe7fa',
+      'dining', dark ? '#4d3f32' : '#fae6cb',
+      'sports', dark ? '#244a44' : '#d2ede1',
+      'bath', dark ? '#244854' : '#d2f0f2',
       'dorm', dormFill,
       contextFill]
   ]
 
   const roadLayers: LayerSpecification[] = []
   const roadWidths = [
-    { kind: 'path', wide: 1.0, near: 2.6, color: dark ? '#2d3444' : '#f8f9fb' },
-    { kind: 'campus', wide: 2.2, near: 7.0, color: dark ? '#364054' : '#ffffff' },
-    { kind: 'major', wide: 4.2, near: 13.0, color: dark ? '#455269' : '#ffffff' }
+    { kind: 'path', wide: 1.0, near: 2.6, color: dark ? '#213044' : '#f8f9fb' },
+    { kind: 'campus', wide: 2.2, near: 7.2, color: dark ? '#26384f' : '#ffffff' },
+    { kind: 'major', wide: 4.5, near: 14.0, color: dark ? '#2e435e' : '#ffffff' }
   ]
   for (const { kind, wide, near, color } of roadWidths) {
     for (const casing of [true, false]) {
-      const edge = casing ? 1.0 : 0
+      const edge = casing ? 1.2 : 0
       roadLayers.push({
         id: casing ? 'roads-' + kind + '-casing' : 'roads-' + kind,
         type: 'line', source: 'roads',
         filter: ['==', ['get', 'kind'], kind],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': casing ? (dark ? '#1c2230' : '#d5dce6') : color,
+          'line-color': casing ? (dark ? '#0d1520' : '#cfd8e3') : color,
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, wide + edge, 18, near + edge * 2]
         }
       })
     }
   }
+  // 主干道中央车道分隔虚线（高德同款路网细节）
+  roadLayers.push({
+    id: 'roads-major-centerline',
+    type: 'line',
+    source: 'roads',
+    filter: ['==', ['get', 'kind'], 'major'],
+    minzoom: 15.0,
+    layout: { 'line-join': 'round', 'line-cap': 'butt' },
+    paint: {
+      'line-color': dark ? '#557091' : '#d4dde8',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.7, 18, 1.3],
+      'line-dasharray': [4, 4],
+      'line-opacity': dark ? 0.65 : 0.85
+    }
+  })
 
   return {
     version: 8,
-    light: { anchor: 'viewport', color: dark ? '#dce5ff' : '#fffaf0', intensity: dark ? 0.42 : 0.5, position: [1.2, 200, 38] },
+    light: { anchor: 'viewport', color: dark ? '#dce8ff' : '#fffaf0', intensity: dark ? 0.45 : 0.5, position: [1.2, 200, 38] },
     sources: {
-      campus: { type: 'geojson', data: KAIYUAN_CAMPUS.campus },
-      green: { type: 'geojson', data: KAIYUAN_CAMPUS.green },
-      water: { type: 'geojson', data: KAIYUAN_CAMPUS.water },
-      surfaces: { type: 'geojson', data: KAIYUAN_CAMPUS.surfaces },
-      roads: { type: 'geojson', data: KAIYUAN_CAMPUS.roads },
-      buildings: { type: 'geojson', data: KAIYUAN_CAMPUS.buildings, promoteId: 'id' },
-      roofs: { type: 'geojson', data: KAIYUAN_CAMPUS.roofs, promoteId: 'id' }
+      campus: { type: 'geojson', data: campus.campus },
+      green: { type: 'geojson', data: campus.green },
+      water: { type: 'geojson', data: campus.water },
+      surfaces: { type: 'geojson', data: campus.surfaces },
+      roads: { type: 'geojson', data: campus.roads },
+      sportsPads: { type: 'geojson', data: details.sportsPads },
+      sportsLines: { type: 'geojson', data: details.sportsLines },
+      elevated: { type: 'geojson', data: details.elevated },
+      buildings: { type: 'geojson', data: campus.buildings, promoteId: 'id' },
+      roofs: { type: 'geojson', data: campus.roofs, promoteId: 'id' }
     },
     layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': dark ? '#10131b' : '#f2f4f8' } },
-      { id: 'campus-ground', type: 'fill', source: 'campus', paint: { 'fill-color': dark ? '#181e2c' : '#edf1f5' } },
-      { id: 'campus-outline', type: 'line', source: 'campus', paint: { 'line-color': dark ? '#384660' : '#c6d0df', 'line-width': 1.3 } },
+      { id: 'bg', type: 'background', paint: { 'background-color': dark ? '#111b28' : '#edf2f7' } },
+      { id: 'campus-ground', type: 'fill', source: 'campus', paint: { 'fill-color': dark ? '#192738' : '#f1f5f9' } },
+      { id: 'campus-outline', type: 'line', source: 'campus', paint: { 'line-color': dark ? '#314763' : '#c4d0df', 'line-width': 1.4 } },
       {
         id: 'paved-areas', type: 'fill', source: 'surfaces',
         filter: ['!=', ['get', 'kind'], 'bridge'],
         paint: {
           'fill-color': ['match', ['get', 'kind'],
-            'parking', dark ? '#252c3c' : '#e4e8ee',
-            'residential', dark ? '#1e2534' : '#eaedf2',
-            dark ? '#2b3144' : '#e9e6df'],
-          'fill-outline-color': dark ? '#353d52' : '#d8dde6'
+            'parking', dark ? '#203044' : '#e4e8ee',
+            'residential', dark ? '#1b2839' : '#eaedf2',
+            dark ? '#223146' : '#e9e6df'],
+          'fill-outline-color': dark ? '#30435c' : '#d8dde6'
+        }
+      },
+      // 西苑南院操场补全外圈跑道底面（置于绿地与球场下方）
+      {
+        id: 'sports-track-pads',
+        type: 'fill',
+        source: 'sportsPads',
+        filter: ['==', ['get', 'kind'], 'track-pad'],
+        paint: {
+          'fill-color': dark ? '#3d2f3a' : '#df9f92'
         }
       },
       {
         id: 'green-areas', type: 'fill', source: 'green',
         paint: {
           'fill-color': ['match', ['get', 'kind'],
-            'track', dark ? '#4d3340' : '#e2aba0',
-            'pitch', dark ? '#244c42' : '#b2dec4',
-            'stadium', dark ? '#254246' : '#c8e6d5',
-            'bleachers', dark ? '#34404e' : '#e2e5ea',
-            'island', dark ? '#24453c' : '#c2e3ba',
-            dark ? '#203834' : '#d2ebd6']
+            'track', dark ? '#3d2f3a' : '#df9f92',
+            'pitch', dark ? '#1b474d' : '#9ed8b8',
+            'stadium', dark ? '#362e3a' : '#d7e3dc',
+            'bleachers', dark ? '#2c3d52' : '#dfe4ec',
+            'island', dark ? '#16453c' : '#bce0b6',
+            dark ? '#113c34' : '#ccead4']
+        }
+      },
+      // 独立篮球场 / 网球排球场内场底面（高德同款青蓝底色）
+      {
+        id: 'sports-court-pads',
+        type: 'fill',
+        source: 'sportsPads',
+        filter: ['==', ['get', 'kind'], 'court-pad'],
+        paint: {
+          'fill-color': dark ? '#1a4952' : '#76b4d0',
+          'fill-opacity': dark ? 0.92 : 0.72
         }
       },
       {
         id: 'sport-outline', type: 'line', source: 'green',
         filter: ['in', ['get', 'kind'], ['literal', ['track', 'pitch', 'stadium']]],
-        paint: { 'line-color': dark ? '#7c9689' : '#ffffff', 'line-opacity': 0.72, 'line-width': 0.9 }
+        paint: { 'line-color': dark ? '#4c8f99' : '#ffffff', 'line-opacity': dark ? 0.45 : 0.78, 'line-width': 0.85 }
       },
-      { id: 'water-areas', type: 'fill', source: 'water', paint: { 'fill-color': dark ? '#133052' : '#9bd1f7' } },
-      { id: 'shoreline', type: 'line', source: 'water', paint: { 'line-color': dark ? '#305780' : '#74b7e6', 'line-width': 1.1 } },
+      // 精细田径环形跑道线（4 道同心跑道）
+      {
+        id: 'sports-track-lanes',
+        type: 'line',
+        source: 'sportsLines',
+        filter: ['==', ['get', 'kind'], 'track-lane'],
+        minzoom: 14.5,
+        paint: {
+          'line-color': dark ? '#649fa8' : '#ffffff',
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, dark ? 0.32 : 0.48, 17, dark ? 0.68 : 0.82],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14.5, 0.55, 17.5, 1.1]
+        }
+      },
+      // 精细足球场标线（中线 / 中圈 / 大禁区 / 小禁区 / 罚球弧）
+      {
+        id: 'sports-pitch-lines',
+        type: 'line',
+        source: 'sportsLines',
+        filter: ['==', ['get', 'kind'], 'pitch-line'],
+        minzoom: 14.6,
+        paint: {
+          'line-color': dark ? '#58b8c4' : '#ffffff',
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.6, dark ? 0.45 : 0.65, 17, dark ? 0.88 : 0.96],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14.6, 0.7, 17.5, 1.35]
+        }
+      },
+      // 精细篮球场 / 网球排球场标线（三分线 / 三秒区 / 中圈 / 球网）
+      {
+        id: 'sports-court-lines',
+        type: 'line',
+        source: 'sportsLines',
+        filter: ['==', ['get', 'kind'], 'court-line'],
+        minzoom: 15.0,
+        paint: {
+          'line-color': dark ? '#62c4d0' : '#ffffff',
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 15.0, dark ? 0.42 : 0.62, 17.5, dark ? 0.9 : 0.96],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 15.0, 0.6, 18, 1.2]
+        }
+      },
+      { id: 'water-areas', type: 'fill', source: 'water', paint: { 'fill-color': dark ? '#113357' : '#96cef7' } },
+      { id: 'shoreline', type: 'line', source: 'water', paint: { 'line-color': dark ? '#2d5c8a' : '#6db3e6', 'line-width': 1.1 } },
       ...roadLayers,
       {
         id: 'bridge-decks', type: 'fill', source: 'surfaces',
         filter: ['==', ['get', 'kind'], 'bridge'],
-        paint: { 'fill-color': dark ? '#4f5d78' : '#ece4d5', 'fill-outline-color': dark ? '#7e8da8' : '#b9ac96' }
+        paint: { 'fill-color': dark ? '#3e5370' : '#ece4d5', 'fill-outline-color': dark ? '#6883a8' : '#b9ac96' }
       },
       {
         id: 'building-contact-shadow', type: 'fill', source: 'buildings',
-        paint: { 'fill-color': dark ? '#080c14' : '#6b7285', 'fill-opacity': dark ? 0.28 : 0.11, 'fill-translate': [1.5, 2] }
+        paint: { 'fill-color': dark ? '#050a12' : '#6b7285', 'fill-opacity': dark ? 0.34 : 0.12, 'fill-translate': [1.6, 2.2] }
       },
       {
         id: 'building-selected-halo', type: 'line', source: 'buildings',
@@ -180,6 +281,7 @@ function buildOfflineStyle(dark: boolean): StyleSpecification {
       },
       {
         id: 'buildings-3d', type: 'fill-extrusion', source: 'buildings',
+        filter: ['!=', ['get', 'id'], 'gongjiao-corridor'],
         paint: {
           'fill-extrusion-color': buildingColor,
           'fill-extrusion-height': ['number', ['get', 'height']],
@@ -190,6 +292,28 @@ function buildOfflineStyle(dark: boolean): StyleSpecification {
         id: 'building-roofs', type: 'fill-extrusion', source: 'roofs',
         paint: {
           'fill-extrusion-color': ['case', selected, selectedRoof, roofColor],
+          'fill-extrusion-base': ['number', ['get', 'base']],
+          'fill-extrusion-height': ['number', ['get', 'height']],
+          'fill-extrusion-vertical-gradient': true
+        }
+      },
+      // 真 3D 悬空架空结构（西苑人行天桥：桥墩/阶梯/悬空桥面/护栏；开元湖上桥梁与公教悬空连廊）
+      {
+        id: 'elevated-3d',
+        type: 'fill-extrusion',
+        source: 'elevated',
+        paint: {
+          'fill-extrusion-color': [
+            'match', ['get', 'kind'],
+            'overpass-deck', dark ? '#4d678a' : '#d9e2ef',
+            'overpass-rail', dark ? '#79a8d6' : '#94b3d8',
+            'overpass-pier', dark ? '#32455e' : '#aeb9c7',
+            'overpass-stair', dark ? '#445c7c' : '#ced8e6',
+            'bridge-deck', dark ? '#425978' : '#e8dfd0',
+            'bridge-rail', dark ? '#6e8bb0' : '#c7baa4',
+            'corridor', dark ? '#475c82' : '#cfd9f2',
+            dark ? '#445a78' : '#d5dee8'
+          ],
           'fill-extrusion-base': ['number', ['get', 'base']],
           'fill-extrusion-height': ['number', ['get', 'height']],
           'fill-extrusion-vertical-gradient': true
@@ -275,6 +399,7 @@ function createUserLocationElement(): HTMLDivElement {
 }
 
 export function KaiyuanMap(props: {
+  campusId?: MapCampusId
   places: CampusBuilding[]
   selected: CampusBuilding | null
   userLocation?: [number, number] | null
@@ -288,6 +413,7 @@ export function KaiyuanMap(props: {
   onSelect: (building: CampusBuilding) => void
   onTapEmpty?: () => void
 }) {
+  const campusId: MapCampusId = props.campusId ?? 'kaiyuan'
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
@@ -296,8 +422,11 @@ export function KaiyuanMap(props: {
   const mapRef = useRef<MapLibreMap | null>(null)
   const maplibreModuleRef = useRef<typeof import('maplibre-gl') | null>(null)
   const markersRef = useRef<CampusMarker[]>([])
+  const roadMarkersRef = useRef<Array<{ marker: MapLibreMarker; major: boolean; visible: boolean }>>([])
   const focusPinRef = useRef<MapLibreMarker | null>(null)
   const userDotRef = useRef<MapLibreMarker | null>(null)
+  const campusIdRef = useRef<MapCampusId>(campusId)
+  const appliedCampusRef = useRef<MapCampusId>(campusId)
   const selectedIdRef = useRef<string | null>(null)
   const prevSelectedIdRef = useRef<string | null>(null)
   const bottomPadRef = useRef(props.bottomPaddingPx)
@@ -305,6 +434,7 @@ export function KaiyuanMap(props: {
   const onSelectRef = useRef(props.onSelect)
   const onTapEmptyRef = useRef(props.onTapEmpty)
 
+  campusIdRef.current = campusId
   selectedIdRef.current = props.selected?.id ?? null
   bottomPadRef.current = props.bottomPaddingPx
   pausedRef.current = !!props.paused
@@ -312,16 +442,17 @@ export function KaiyuanMap(props: {
   onTapEmptyRef.current = props.onTapEmpty
 
   const applySelectionState = (map: MapLibreMap, prevId: string | null, nextId: string | null) => {
+    const byId = BUILDINGS_BY_CAMPUS[campusIdRef.current]
     for (const source of ['buildings', 'roofs'] as const) {
       if (!map.getSource(source)) continue
-      if (prevId && BUILDINGS_BY_ID.has(prevId)) {
+      if (prevId && byId.has(prevId)) {
         try { map.setFeatureState({ source, id: prevId }, { selected: false }) } catch {}
       }
-      if (nextId && BUILDINGS_BY_ID.has(nextId)) {
+      if (nextId && byId.has(nextId)) {
         try { map.setFeatureState({ source, id: nextId }, { selected: true }) } catch {}
       }
     }
-    const outlineFilter: any = ['==', ['get', 'id'], nextId && BUILDINGS_BY_ID.has(nextId) ? nextId : '__none__']
+    const outlineFilter: any = ['==', ['get', 'id'], nextId && byId.has(nextId) ? nextId : '__none__']
     if (map.getLayer('building-selected-halo')) map.setFilter('building-selected-halo', outlineFilter)
     if (map.getLayer('building-selected-outline')) map.setFilter('building-selected-outline', outlineFilter)
   }
@@ -346,19 +477,19 @@ export function KaiyuanMap(props: {
         maplibreModuleRef.current = maplibregl
         if (disposed || !containerRef.current) return
 
+        const initialCampus = campusIdRef.current
+        const campus = CAMPUS_DATA_MAP[initialCampus]
+        appliedCampusRef.current = initialCampus
         const map = new maplibregl.Map({
           container: containerRef.current,
-          style: buildOfflineStyle(dark),
-          center: KAIYUAN_CAMPUS.center as [number, number],
-          zoom: 15.4,
+          style: buildOfflineStyle(dark, initialCampus),
+          center: campus.center as [number, number],
+          zoom: initialCampus === 'xiyuan' ? 15.8 : 15.4,
           minZoom: 14.2,
           maxZoom: 18.8,
           pitch: MAP_VIEW_CAMERA[props.viewMode].pitch,
           bearing: MAP_VIEW_CAMERA[props.viewMode].bearing,
-          maxBounds: [
-            [KAIYUAN_CAMPUS.bounds[0][0] - 0.004, KAIYUAN_CAMPUS.bounds[0][1] - 0.004],
-            [KAIYUAN_CAMPUS.bounds[1][0] + 0.004, KAIYUAN_CAMPUS.bounds[1][1] + 0.004]
-          ],
+          maxBounds: campusMaxBounds(initialCampus),
           // 限制高分屏像素比上限至 2x 并关闭 MSAA / 瓦片淡入，显著降低中低端机 GPU 填充率卡顿与显存缓存占用
           pixelRatio: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2),
           fadeDuration: 0,
@@ -369,7 +500,7 @@ export function KaiyuanMap(props: {
 
         map.on('load', () => {
           if (disposed) return
-          map.jumpTo(overviewCamera(map, props.viewMode, bottomPadRef.current))
+          map.jumpTo(overviewCamera(map, campusIdRef.current, props.viewMode, bottomPadRef.current))
           if (selectedIdRef.current) {
             applySelectionState(map, null, selectedIdRef.current)
             prevSelectedIdRef.current = selectedIdRef.current
@@ -383,10 +514,11 @@ export function KaiyuanMap(props: {
           const feat = e.features?.[0]
           const id = String(feat?.properties?.id || '')
           if (!id) return
-          const found = BUILDINGS_BY_ID.get(id)
+          const activeCampus = campusIdRef.current
+          const found = BUILDINGS_BY_CAMPUS[activeCampus].get(id)
           if (found && found.name && !found.context) {
             hitBuilding = true
-            const poiMatch = KAIYUAN_POIS.find((p) => p.name === found.name)
+            const poiMatch = getCampusPois(activeCampus).find((p) => p.name === found.name)
             const tip = poiMatch?.desc || getBuildingGuideTip(found.name)
             onSelectRef.current(
               tip || poiMatch?.badge
@@ -425,6 +557,8 @@ export function KaiyuanMap(props: {
       userDotRef.current = null
       markersRef.current.forEach(({ marker }) => marker.remove())
       markersRef.current = []
+      roadMarkersRef.current.forEach(({ marker }) => marker.remove())
+      roadMarkersRef.current = []
       prevSelectedIdRef.current = null
       mapRef.current?.remove()
       mapRef.current = null
@@ -432,20 +566,28 @@ export function KaiyuanMap(props: {
     }
   }, [])
 
-  // 深/浅色切换重绘
+  // 深/浅色切换 或 开元/西苑校区切换重绘
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    map.setStyle(buildOfflineStyle(dark))
+    const campusChanged = appliedCampusRef.current !== campusId
+    appliedCampusRef.current = campusId
+    map.setStyle(buildOfflineStyle(dark, campusId))
+    if (campusChanged) {
+      map.setMaxBounds(campusMaxBounds(campusId))
+      prevSelectedIdRef.current = null
+      map.jumpTo(overviewCamera(map, campusId, props.viewMode, bottomPadRef.current))
+    }
     const reapply = () => {
       if (selectedIdRef.current) {
         applySelectionState(map, null, selectedIdRef.current)
         prevSelectedIdRef.current = selectedIdRef.current
       }
+      layoutLabels(map, markersRef.current, props.alwaysShowLabels, bottomPadRef.current)
     }
     map.once('styledata', reapply)
     return () => { map.off('styledata', reapply) }
-  }, [dark, mapReady])
+  }, [dark, campusId, mapReady])
 
   // 视角切换（2.5D / 3D / 2D）
   useEffect(() => {
@@ -455,21 +597,21 @@ export function KaiyuanMap(props: {
     map.easeTo({ pitch, bearing, duration: 400 })
   }, [props.viewMode, mapReady])
 
-  // 重置视角（显式坐标 + 缩放，确保 100% 稳定飞回开元校区总览）
+  // 重置视角（显式坐标 + 缩放，确保 100% 稳定飞回当前校区总览）
   useEffect(() => {
     if (!props.resetSeq) return
     const map = mapRef.current
     if (!map || !mapReady) return
-    const cam = overviewCamera(map, props.viewMode, bottomPadRef.current)
+    const cam = overviewCamera(map, campusId, props.viewMode, bottomPadRef.current)
     map.flyTo({
-      center: KAIYUAN_CAMPUS.center,
+      center: CAMPUS_DATA_MAP[campusId].center,
       zoom: cam.zoom,
       pitch: cam.pitch,
       bearing: cam.bearing,
       padding: cam.padding,
       duration: 520
     })
-  }, [props.resetSeq, mapReady])
+  }, [props.resetSeq, campusId, mapReady])
 
   // 实时 GPS 蓝色「我的位置」圆点与飞向动画
   useEffect(() => {
@@ -639,6 +781,47 @@ export function KaiyuanMap(props: {
     }
   }, [props.places, props.alwaysShowLabels, props.showBadges, mapReady])
 
+  // 离线中文路名标签层（放大后显示主干道与校内路名，零字体 PBF 依赖、不拦截点击）
+  useEffect(() => {
+    const map = mapRef.current
+    const maplibregl = maplibreModuleRef.current
+    if (!map || !mapReady || !maplibregl) return
+
+    roadMarkersRef.current.forEach(({ marker }) => marker.remove())
+    roadMarkersRef.current = []
+
+    const { roadLabels } = getCampusMapDetails(campusId, CAMPUS_DATA_MAP[campusId])
+    for (const r of roadLabels) {
+      const el = document.createElement('span')
+      el.className = `cm-road-label${r.major ? ' is-major' : ''}`
+      el.textContent = r.name
+      el.style.display = 'none'
+      const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat(r.center)
+        .addTo(map)
+      roadMarkersRef.current.push({ marker, major: !!r.major, visible: false })
+    }
+
+    const syncRoadLabels = () => {
+      if (pausedRef.current) return
+      const z = map.getZoom()
+      for (const item of roadMarkersRef.current) {
+        const show = item.major ? z >= 15.1 : z >= 16.0
+        if (item.visible !== show) {
+          item.visible = show
+          item.marker.getElement().style.display = show ? 'inline-block' : 'none'
+        }
+      }
+    }
+    syncRoadLabels()
+    map.on('zoomend', syncRoadLabels)
+    return () => {
+      map.off('zoomend', syncRoadLabels)
+      roadMarkersRef.current.forEach(({ marker }) => marker.remove())
+      roadMarkersRef.current = []
+    }
+  }, [campusId, mapReady])
+
   // 抽屉高度切换或恢复可见时同步刷新标签可见边界
   useEffect(() => {
     const map = mapRef.current
@@ -649,7 +832,7 @@ export function KaiyuanMap(props: {
   return (
     <div className="km-stage">
       <div ref={containerRef} className="km-canvas" />
-      {!mapReady && !mapError && <div className="km-loading">正在加载开元校区离线地图…</div>}
+      {!mapReady && !mapError && <div className="km-loading">正在加载{CAMPUS_SHORT_LABEL[campusId]}校区离线地图…</div>}
       {mapError && <div className="km-loading">{mapError}</div>}
     </div>
   )

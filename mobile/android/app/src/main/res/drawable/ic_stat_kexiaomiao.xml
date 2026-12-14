@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 1:1 复刻科小喵桌面图标：微倾探头的圆润白猫轮廓 + 镂空双眼与小鼻点 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4.2,21.5 C3.4,17.8 3.3,13.6 4.1,10.2 L4.4,5.4 C4.5,3.8 6.4,3.1 7.6,4.2 L10.3,6.8 C11.7,6.5 13.4,6.6 14.8,7.1 L17.9,5.0 C19.2,4.1 21.0,5.1 20.8,6.7 L20.1,11.6 C20.8,14.5 20.6,18.2 19.6,21.5 Z M8.8,14.3 A1.15,1.15 0 1,0 8.8,16.6 A1.15,1.15 0 1,0 8.8,14.3 Z M14.9,14.9 A1.15,1.15 0 1,0 14.9,17.2 A1.15,1.15 0 1,0 14.9,14.9 Z M11.8,16.0 A0.75,0.75 0 1,0 11.8,17.5 A0.75,0.75 0 1,0 11.8,16.0 Z" />
+</vector>

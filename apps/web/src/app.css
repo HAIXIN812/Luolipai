@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
    科小喵 · 校园助手 —— Iris Keepsake（克制靛蓝校准版）
    设计令牌统一由 ./styles/tokens.css 提供，此处为布局与组件样式。
    ============================================================================ */
@@ -2837,6 +2837,32 @@ b, strong { font-weight: 650; }
 }
 .cm-map-label.is-selected .cm-label-dot {
   background: currentColor;
+}
+.cm-road-label {
+  pointer-events: none;
+  user-select: none;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(51, 65, 85, 0.86);
+  background: rgba(255, 255, 255, 0.72);
+  padding: 1px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+.cm-road-label.is-major {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(30, 41, 59, 0.92);
+}
+[data-theme="dark"] .cm-road-label {
+  color: rgba(186, 212, 238, 0.84);
+  background: rgba(17, 27, 40, 0.72);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+[data-theme="dark"] .cm-road-label.is-major {
+  color: rgba(219, 234, 254, 0.92);
 }
 .cm-selected-desc {
   margin-top: 6px;

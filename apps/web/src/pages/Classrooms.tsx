@@ -17,7 +17,7 @@ import {
   readCachedClassroomDay,
   readCachedClassroomMeta
 } from '../android/lib/classrooms'
-import { matchRoomToBuilding } from '../campus-map'
+import { matchRoomToCampusBuilding } from '../campus-map'
 import type { ClassroomMeta, ClassroomQueryResult, ClassroomSlotItem } from '../types'
 import './classrooms.css'
 
@@ -39,12 +39,14 @@ function buildDateChoices(): { date: string; label: string; weekdayLabel: string
 
 export function ClassroomsPage({
   initialBuilding,
+  initialCampus,
   loggedIn,
   onBack,
   onLogin,
   onLocateBuilding
 }: {
   initialBuilding?: string
+  initialCampus?: string
   loggedIn: boolean
   onBack: () => void
   onLogin: () => void
@@ -57,7 +59,7 @@ export function ClassroomsPage({
   const [pickerOpen, setPickerOpen] = useState(false)
 
   // SWR 秒开：优先同步读本地缓存
-  const cachedInitMeta = useMemo(() => readCachedClassroomMeta(), [])
+  const cachedInitMeta = useMemo(() => readCachedClassroomMeta(initialCampus), [initialCampus])
   const initialSelectedBuilding = useMemo(() => {
     if (!cachedInitMeta?.buildings?.length) return ''
     if (initialBuilding) {
@@ -134,7 +136,7 @@ export function ClassroomsPage({
   }, [initialBuilding])
 
   useEffect(() => {
-    void loadMeta()
+    void loadMeta(initialCampus)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const weekInfo = useMemo(() => {
@@ -391,9 +393,10 @@ export function ClassroomsPage({
                     {group.items.map(({ room, run }) => {
                       const displayName = compactClassroomName(room.building, room.classroom) || room.classroom
                       const metaText = [room.roomType, room.seat > 0 ? `${room.seat} 座` : ''].filter(Boolean).join(' · ')
+                      const preferredCampus = campus.includes('西苑') ? 'xiyuan' : 'kaiyuan'
                       const mapTarget =
-                        matchRoomToBuilding(`${room.building}${room.classroom}`) ||
-                        matchRoomToBuilding(room.building)
+                        matchRoomToCampusBuilding(`${campus} ${room.building}${room.classroom}`, preferredCampus) ||
+                        matchRoomToCampusBuilding(`${campus} ${room.building}`, preferredCampus)
                       return (
                         <button
                           key={`${room.building}-${room.classroom}`}
@@ -402,7 +405,7 @@ export function ClassroomsPage({
                           onClick={() => {
                             if (mapTarget && onLocateBuilding) {
                               haptic('light')
-                              onLocateBuilding(`${room.building} ${room.classroom}`)
+                              onLocateBuilding(`${campus} ${room.building} ${room.classroom}`.trim())
                             }
                           }}
                         >
@@ -448,9 +451,10 @@ export function ClassroomsPage({
                     {busyRooms.map(({ room, otherLabel }) => {
                       const displayName = compactClassroomName(room.building, room.classroom) || room.classroom
                       const metaText = [room.roomType, room.seat > 0 ? `${room.seat} 座` : ''].filter(Boolean).join(' · ')
+                      const preferredCampus = campus.includes('西苑') ? 'xiyuan' : 'kaiyuan'
                       const mapTarget =
-                        matchRoomToBuilding(`${room.building}${room.classroom}`) ||
-                        matchRoomToBuilding(room.building)
+                        matchRoomToCampusBuilding(`${campus} ${room.building}${room.classroom}`, preferredCampus) ||
+                        matchRoomToCampusBuilding(`${campus} ${room.building}`, preferredCampus)
                       return (
                         <button
                           key={`busy-${room.building}-${room.classroom}`}
@@ -459,7 +463,7 @@ export function ClassroomsPage({
                           onClick={() => {
                             if (mapTarget && onLocateBuilding) {
                               haptic('light')
-                              onLocateBuilding(`${room.building} ${room.classroom}`)
+                              onLocateBuilding(`${campus} ${room.building} ${room.classroom}`.trim())
                             }
                           }}
                         >

@@ -13,5 +13,9 @@ export function createCloudPaymentSession(
     status: number
     data: unknown
     mode?: string
-  }>
-): (url: string | URL) => Promise<{ status: number; data: unknown }>
+  }>,
+  storage?: {
+    read: () => { cookies: string; activatedAt: number } | null
+    write: (value: { cookies: string; activatedAt: number } | null) => void
+  }
+): ((url: string | URL) => Promise<{ status: number; data: unknown }>) & { reset?: () => void }

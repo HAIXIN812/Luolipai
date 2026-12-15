@@ -1,5 +1,6 @@
-packages:
+﻿packages:
   - 'apps/*'
+  - '!apps/hekehui'
   - 'packages/*'
 
 onlyBuiltDependencies:

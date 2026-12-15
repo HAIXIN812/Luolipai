@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "published": true,
-  "updatedAt": "2026-12-09T01:31:37Z",
+  "updatedAt": "2026-12-15T10:20:22Z",
   "title": "感谢你的投喂喵～",
   "subtitle": "未来也会持续更新优化！",
   "entries": [
@@ -32,6 +32,12 @@
       "amount": 10,
       "date": "2026-12-09",
       "note": "软件做的好耶😘"
+    },
+    {
+      "name": "匿名同学",
+      "amount": 4,
+      "date": "2026-12-15",
+      "note": "请大佬喝可乐 / 请老大吃辣条"
     }
   ]
 }

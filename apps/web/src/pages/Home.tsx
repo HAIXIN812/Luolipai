@@ -25,6 +25,7 @@ import {
 import { distanceLabel, haversineMeters, resolveStationCoord, walkingHint } from '../android/lib/charge-core'
 import { trackChargeEvent } from '../android/lib/charge-track'
 import { KaiyuanMap, MAP_VIEW_CAMERA, type MapViewMode } from '../components/KaiyuanMap'
+import { FastCodeModal } from '../components/FastCodeModal'
 import { haptic } from '../haptics'
 import type { Exam, NoticeItem } from '../types'
 import type { AirconElectricityResult, AirconRoom } from '../types/aircon-electricity'
@@ -51,6 +52,7 @@ type HomeProps = {
   onConsumeFocus?: () => void
   onOpenExternal?: (url: string) => Promise<boolean> | void
   onOpenGuide?: () => void
+  onOpenHekehui?: () => void
   refreshing: boolean
   syncMessage?: string
   initialSkeleton?: boolean
@@ -81,6 +83,7 @@ type HomeProps = {
   onOpenSchedule: () => void
   onExam: () => void
   onLogin: () => void
+  onToast?: (msg: string) => void
 }
 
 type Group = { start: string; end: string; sessions: Sess[] }
@@ -301,6 +304,7 @@ export function Home(props: HomeProps) {
     [userLocation, campusId]
   )
   const [mapFilter, setMapFilter] = useState<MapPoiFilter>('all')
+  const [fastCodeOpen, setFastCodeOpen] = useState(false)
   const [mapQuery, setMapQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [expandedPoi, setExpandedPoi] = useState<Exclude<MapPoiFilter, 'all'> | null>(null)
@@ -971,6 +975,22 @@ export function Home(props: HomeProps) {
             <div className="home-map-actions">
               <button
                 type="button"
+                className="iconbtn home-notices-btn"
+                aria-label={props.noticeUnread > 0 ? `校园通知，${props.noticeUnread} 条未读` : '校园通知'}
+                onClick={() => {
+                  haptic('light')
+                  props.onOpenNotices()
+                }}
+              >
+                <Icon name="bell" />
+                {props.noticeUnread > 0 ? (
+                  <span className="home-notices-dot" aria-hidden="true">
+                    {props.noticeUnread > 99 ? '99+' : props.noticeUnread}
+                  </span>
+                ) : null}
+              </button>
+              <button
+                type="button"
                 className={`iconbtn refresh${props.refreshing ? ' spin' : ''}`}
                 aria-label={props.refreshing ? '正在刷新' : '刷新校园数据'}
                 disabled={props.refreshing}
@@ -1142,6 +1162,23 @@ export function Home(props: HomeProps) {
               data-fade="none"
               onScroll={(e) => syncScrollFade(e.currentTarget)}
             >
+              <button
+                type="button"
+                className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
+                onClick={() => {
+                  haptic('light')
+                  setFastCodeOpen(true)
+                }}
+                aria-label="打开取件快码"
+              >
+                <div className="hpc-trigger">
+                  <span className="fp-icon fp-apricot" aria-hidden="true">
+                    <Icon name="qr" />
+                  </span>
+                  <span className="hpc-label">取件</span>
+                </div>
+              </button>
+
               {(
                 [
                   { key: 'express' as const, label: '快递', icon: 'pin', tone: 'fp-apricot', items: expressPois },
@@ -1155,10 +1192,10 @@ export function Home(props: HomeProps) {
                     items: chargerPois
                   }
                 ]
-              ).filter((group) => group.items.length > 0).map((group) => {
+              ).filter((group) => group.items.length > 0).flatMap((group) => {
                 const isOpen = expandedPoi === group.key
                 const isCollapsedAway = expandedPoi !== null && !isOpen
-                return (
+                const capsule = (
                   <div
                     key={group.key}
                     className={`home-poi-capsule${isOpen ? ' is-open' : ''}${isCollapsedAway ? ' is-away' : ''}`}
@@ -1234,9 +1271,32 @@ export function Home(props: HomeProps) {
                     </div>
                   </div>
                 )
+                if (group.key === 'charger' && props.onOpenClassrooms) {
+                  return [
+                    <button
+                      key="classrooms"
+                      type="button"
+                      className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
+                      onClick={() => {
+                        haptic('light')
+                        props.onOpenClassrooms?.(undefined, campusId)
+                      }}
+                      aria-label="查询空闲教室"
+                    >
+                      <div className="hpc-trigger">
+                        <span className="fp-icon fp-cyan" aria-hidden="true">
+                          <Icon name="grid" />
+                        </span>
+                        <span className="hpc-label">空教室</span>
+                      </div>
+                    </button>,
+                    capsule
+                  ]
+                }
+                return [capsule]
               })}
 
-              {props.onOpenClassrooms ? (
+              {chargerPois.length === 0 && props.onOpenClassrooms ? (
                 <button
                   type="button"
                   className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
@@ -1759,6 +1819,25 @@ export function Home(props: HomeProps) {
                       </button>
                     ) : null}
 
+                    {props.onOpenHekehui ? (
+                      <button
+                        type="button"
+                        className="notice-card home-guide-card"
+                        onClick={() => {
+                          haptic('light')
+                          props.onOpenHekehui?.()
+                        }}
+                      >
+                        <span className="tile-icon hue-indigo">
+                          <Icon name="sparkles" />
+                        </span>
+                        <span className="notice-copy">
+                          <b>河科汇 · 学习资料库</b>
+                          <small>9 大学科讲义 PDF/DOCX 预览 · AI 专区 · GPA 计算</small>
+                        </span>
+                        <Icon name="arrow" />
+                      </button>
+                    ) : null}
                     {props.onOpenGuide ? (
                       <button
                         type="button"
@@ -1785,6 +1864,12 @@ export function Home(props: HomeProps) {
           </div>
         </div>
       </section>
+      <FastCodeModal
+        open={fastCodeOpen}
+        onClose={() => setFastCodeOpen(false)}
+        onOpenExternal={props.onOpenExternal}
+        onToast={props.onToast}
+      />
     </div>
   )
 }

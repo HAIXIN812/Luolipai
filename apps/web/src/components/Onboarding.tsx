@@ -1,8 +1,11 @@
 ﻿import './onboarding-oobe.css'
-import { useLayoutEffect, useRef, useState, type TouchEvent, type TouchList } from 'react'
+import { useState, type TouchEvent } from 'react'
 import {
-  COLLEGES, MAX_SUBSCRIBED_COLLEGES, getSubscribedCollegeSources,
-  readSubscribedColleges, sanitizeCollegeIds, writeSubscribedColleges
+  COLLEGES,
+  MAX_SUBSCRIBED_COLLEGES,
+  readSubscribedColleges,
+  sanitizeCollegeIds,
+  writeSubscribedColleges
 } from '../college-notices'
 import { haptic } from '../haptics'
 import { Icon } from '../icons'
@@ -21,12 +24,26 @@ export type OnboardingProps = {
   onChangeSubscribedColleges?: (ids: string[]) => void
 }
 
+const MAP_CAMPUS_KEY = 'haust-map-campus'
+const QQ_GROUP_NUMBER = '1091433495'
+
 const STEPS = [
-  { title: '你好，科小喵', description: '河科大开元校区校园助手，先挑一个顺眼的外观。' },
-  { title: '开元校区，一图尽览', description: '纯离线 2.5D 校园地图，点点下方胶囊查快递、澡堂与实时充电桩。' },
-  { title: '课表与学习通，一屏掌握', description: '切换「日 / 周」看课表，左滑示例旧课体验一键收纳。' },
-  { title: '订阅你的学院通知', description: '选好所属学院，全校与学院重要通知第一时间送达。' },
-  { title: '开启有条不紊的校园生活', description: '绑定校园账号同步真实数据，也可以先用示例数据逛逛。' }
+  {
+    title: '你好，科小喵',
+    description: '河南科技大学校园助手，先挑一个顺眼的外观和常驻校区。'
+  },
+  {
+    title: '校园日常，一屏搞定',
+    description: '从查课表、找充电桩到下复习资料、取快递，全都就手好用。'
+  },
+  {
+    title: '订阅你的学院通知',
+    description: '勾选所属学院（最多 3 个），全校与学院重要通知第一时间直达。'
+  },
+  {
+    title: '开启有条不紊的校园生活',
+    description: '绑定校园账号同步真实课表、电费与成绩，也可以先体验示例数据。'
+  }
 ] as const
 
 const THEMES = [
@@ -35,500 +52,374 @@ const THEMES = [
   { value: 'system', label: '跟随系统', icon: 'monitor' }
 ] as const
 
-const TODAY = [
-  { time: '08:00', title: '高等数学', detail: '公教 1-203', current: true },
-  { time: '10:15', title: '大学英语', detail: '公教 2-305' },
-  { time: '14:30', title: '程序设计', detail: '实验楼 402' }
-]
-
-const WEEK = [
-  { day: '周一', courses: ['高数', '', '英语'] },
-  { day: '周二', courses: ['高数', '英语', '程序设计'] },
-  { day: '周三', courses: ['', '线代', '体育'] },
-  { day: '周四', courses: ['英语', '高数', ''] },
-  { day: '周五', courses: ['线代', '', '程序设计'] }
-]
-
-const FEATURES = [
-  { icon: 'card', title: '电费与校园卡', description: '空调 / 宿舍双电费与校园卡余额一屏直查。' },
-  { icon: 'map', title: '离线地图 + 高德直连', description: '98 栋建筑与生活设施离线可查，一键拉起高德 App 步行导航。' },
-  { icon: 'storage', title: '凭据本机加密', description: 'Android Keystore 加密保存凭据，数据不经过第三方服务器。' },
-  { icon: 'book', title: '河科大生存指北', description: '内置免梯子校园百科入口，宿舍/水电/选课/体测随时翻阅。' }
-] as const
-
-const MAP_DEMOS = [
+const CAMPUSES = [
   {
-    id: 'express',
-    label: '快递',
-    icon: 'pin',
-    title: '乾园商业街快递点',
-    detail: '圆通 · 中通 · 韵达 · 京东 · 顺丰',
-    x: 74,
-    y: 48
+    id: 'kaiyuan' as const,
+    name: '开元校区',
+    sub: '公教 / 图书馆 / 乾嘉菁德生活区'
   },
   {
-    id: 'bath',
-    label: '澡堂',
-    icon: 'sun',
-    title: '乾园浴池 / 嘉园浴池',
-    detail: '营业 10:00–21:00 · 可自带吹风机',
-    x: 26,
-    y: 36
-  },
-  {
-    id: 'charger',
-    label: '充电桩',
-    icon: 'bolt',
-    title: '开元实时充电桩',
-    detail: '嘉园 · 菁园 · 乾园空闲桩数实时同步',
-    x: 42,
-    y: 68
+    id: 'xiyuan' as const,
+    name: '西苑校区',
+    sub: '1–11 号楼 / 天桥操场 / 南北苑'
   }
 ] as const
 
-function MiniMapShowcase() {
-  const [activeId, setActiveId] = useState<(typeof MAP_DEMOS)[number]['id']>('express')
-  const current = MAP_DEMOS.find((d) => d.id === activeId) ?? MAP_DEMOS[0]
+const CORE_CARDS = [
+  {
+    icon: 'map',
+    tone: 'indigo',
+    title: '双校区 3D 地图 + 取件快码',
+    desc: '离线查建筑、空教室、快递点与澡堂；淘宝/拼多多/京东等驿站一键亮身份码。'
+  },
+  {
+    icon: 'bolt',
+    tone: 'teal',
+    title: '四平台充电桩 + 灵动岛',
+    desc: '聚合双新/乐摇摇/大功率快充实时插口明细、步行测距、后台空闲提醒与实况胶囊。'
+  },
+  {
+    icon: 'book',
+    tone: 'sky',
+    title: '学习通 + 河科汇资料库',
+    desc: '作业考试提醒合一，内置 9 大学科 PDF/DOCX 在线预览、AI 专区与 GPA 计算器。'
+  },
+  {
+    icon: 'bell',
+    tone: 'amber',
+    title: '原生课程实况窗与推送',
+    desc: '课前倒计时、上课实时进度条、自动勿扰与每日 12:00 校园通知汇总。'
+  }
+] as const
 
-  return (
-    <section className="oobe-panel oobe-map-card" aria-label="开元校区地图互动示例">
-      <div className="oobe-map-stage">
-        <svg className="oobe-map-svg" viewBox="0 0 320 156" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect width="320" height="156" fill="#eef2f6" />
-          <path d="M-6 112 Q78 88 148 122 T326 116 L326 164 L-6 164 Z" fill="#d3ebd8" />
-          <rect x="218" y="18" width="58" height="32" rx="16" fill="#d7ead9" />
-          <rect x="225" y="24" width="44" height="20" rx="10" fill="none" stroke="#df9d90" strokeWidth="3" />
-          <path d="M112 78 C134 56 178 56 198 74 C212 88 192 108 164 106 C134 104 98 92 112 78 Z" fill="#9bd1f7" />
-          <path d="M-8 62 Q108 48 206 58 T328 50" fill="none" stroke="#ffffff" strokeWidth="6.5" strokeLinecap="round" />
-          <path d="M90 -8 Q102 64 96 164" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="round" />
-          <path d="M210 -8 Q216 66 206 164" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" />
-          <rect x="134" y="20" width="42" height="22" rx="5" fill="#cfe2f7" />
-          <rect x="34" y="72" width="44" height="20" rx="4" fill="#dce4fa" />
-          <rect x="230" y="74" width="48" height="22" rx="4" fill="#fae6cb" />
-          <rect x="24" y="24" width="46" height="18" rx="4" fill="#efede8" />
-        </svg>
+const TRUST_NOTES = [
+  { icon: 'storage', title: '凭据本机加密', desc: '使用 Android Keystore 硬件加密存储，随时可一键清除。' },
+  { icon: 'card', title: '双电费与校园卡', desc: '空调/宿舍电费、校园卡余额与低电预警一屏掌握。' },
+  { icon: 'sparkles', title: '零广告纯净体验', desc: '本地离线优先，弱网或断网时依旧秒开课表与地图。' }
+] as const
 
-        <div className="oobe-map-pin" style={{ left: `${current.x}%`, top: `${current.y}%` }} aria-hidden="true">
-          <span className="oobe-map-pulse" />
-          <span className="oobe-map-drop" />
-        </div>
-
-        <div className="oobe-map-float" role="status">
-          <strong>{current.title}</strong>
-          <small>{current.detail}</small>
-        </div>
-      </div>
-
-      <div className="oobe-map-pills" role="group" aria-label="切换地图生活设施示例">
-        {MAP_DEMOS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={activeId === item.id ? 'is-active' : ''}
-            aria-pressed={activeId === item.id}
-            onClick={() => {
-              if (activeId === item.id) return
-              haptic('light')
-              setActiveId(item.id)
-            }}
-          >
-            <Icon name={item.icon} />
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </div>
-      <p className="oobe-map-tip">底部上滑即可 120fps 拉出全屏首页卡片，支持实时 GPS 与高德 App 直连导航</p>
-    </section>
-  )
-}
-
-type TouchOrigin = { x: number; y: number; id: number }
-
-function startTouch(event: TouchEvent): TouchOrigin | null {
-  const touch = event.touches[0]
-  return event.touches.length === 1 && touch
-    ? { x: touch.clientX, y: touch.clientY, id: touch.identifier }
-    : null
-}
-
-function horizontalDistance(origin: TouchOrigin | null, touches: TouchList) {
-  if (!origin) return 0
-  const touch = Array.from(touches).find(({ identifier }) => identifier === origin.id)
-  if (!touch) return 0
-  const dx = touch.clientX - origin.x
-  return Math.abs(dx) > 1.25 * Math.abs(touch.clientY - origin.y) ? dx : 0
-}
-
-function ThemePicker({ value, onSelect }: { value: Theme; onSelect: (value: Theme) => void }) {
-  return (
-    <div className="oobe-themes" role="group" aria-label="选择外观">
-      {THEMES.map(({ value: option, label, icon }) => (
-        <button className="oobe-theme" key={option} type="button" aria-pressed={value === option} onClick={() => onSelect(option)}>
-          <span className="oobe-phone" data-preview={option} aria-hidden="true">
-            <span className="oobe-phone-screen"><i /><i /><i /><i /></span>
-            <span className="oobe-phone-check"><Icon name="check" /></span>
-          </span>
-          <span className="oobe-theme-label"><Icon name={icon} />{label}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function MiniSchedule() {
-  const [view, setView] = useState<'日' | '周'>('日')
-
-  return (
-    <section className="oobe-panel oobe-schedule" aria-label="课表示例">
-      <div className="oobe-panel-head">
-        <span className="oobe-panel-label"><Icon name="calendar" /> 课程表</span>
-        <div className="oobe-segments" role="group" aria-label="课表视图">
-          {(['日', '周'] as const).map((option) => (
-            <button key={option} type="button" aria-pressed={view === option} onClick={() => {
-              if (option === view) return
-              haptic('light')
-              setView(option)
-            }}>{option}</button>
-          ))}
-        </div>
-      </div>
-      <div className="oobe-schedule-view" key={view}>
-        {view === '日' ? (
-          <ol className="oobe-timeline" aria-label="周二课程">
-            {TODAY.map(({ time, title, detail, current }) => (
-              <li key={time}>
-                <time>{time}</time>
-                <span className="oobe-timeline-dot" data-current={current} aria-hidden="true" />
-                <span className="oobe-lesson"><strong>{title}</strong><small>{detail}</small></span>
-                {current && <span className="oobe-now">上课中</span>}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <div className="oobe-week" role="group" aria-label="本周课程">
-            {WEEK.map(({ day, courses }) => (
-              <div key={day} className="oobe-week-day">
-                <strong>{day}</strong>
-                {courses.map((course, slot) => (
-                  <span key={slot} className={course ? 'oobe-week-lesson' : undefined} aria-hidden={!course}>{course}</span>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="oobe-schedule-task"><Icon name="task" /><span>今日待办</span><small>英语作业 · 22:00 前</small></div>
-    </section>
-  )
-}
-
-function CourseSandbox() {
-  const [phase, setPhase] = useState<'idle' | 'open' | 'confirm' | 'done'>('idle')
-  const [drag, setDrag] = useState<number | null>(null)
-  const gesture = useRef<TouchOrigin | null>(null)
-  const action = useRef<HTMLButtonElement>(null)
-  const retry = useRef<HTMLButtonElement>(null)
-  const restoreFocus = useRef(false)
-  const done = phase === 'done'
-
-  useLayoutEffect(() => {
-    if (!restoreFocus.current) return
-    restoreFocus.current = false
-    const target = done ? retry : action
-    target.current?.focus({ preventScroll: true })
-  }, [done])
-
-  return (
-    <div
-      className="oobe-sandbox"
-      onTouchStart={(event) => {
-        event.stopPropagation()
-        gesture.current = startTouch(event)
-      }}
-      onTouchMove={(event) => {
-        event.stopPropagation()
-        if (event.touches.length !== 1) gesture.current = null
-        if (done || phase === 'confirm' || !gesture.current) return
-        const dx = horizontalDistance(gesture.current, event.touches)
-        setDrag(dx < 0 && phase === 'idle' ? Math.min(60, -dx * 0.65) : null)
-      }}
-      onTouchEnd={(event) => {
-        event.stopPropagation()
-        const dx = horizontalDistance(gesture.current, event.changedTouches)
-        gesture.current = null
-        setDrag(null)
-        if (done || phase === 'confirm') return
-        if (dx < -38 && phase === 'idle') {
-          haptic('light')
-          setPhase('open')
-        } else if (dx > 38 && phase === 'open') {
-          setPhase('idle')
-        }
-      }}
-      onTouchCancel={(event) => {
-        event.stopPropagation()
-        gesture.current = null
-        setDrag(null)
-      }}
-    >
-      <div className="oobe-course-collapse" data-done={done} aria-hidden={done || undefined}>
-        <div className="oobe-course-clip">
-          <div className="oobe-course" data-phase={phase} data-dragging={drag !== null}>
-            <div className="oobe-course-copy" style={drag === null ? undefined : { right: 68 + drag }}>
-              <small>2025-2026-1</small>
-              <strong>大学英语（上）</strong>
-              <div className="oobe-course-meter">
-                <span role="progressbar" aria-label="示例课程进度" aria-valuenow={100} />
-                <b>100%</b>
-              </div>
-            </div>
-            <button
-              className="oobe-ignore"
-              ref={action}
-              type="button"
-              disabled={done}
-              style={drag === null ? undefined : { width: 68 + drag }}
-              onClick={(event) => {
-                if (phase === 'confirm') {
-                  restoreFocus.current = event.detail === 0
-                  haptic('success')
-                  setPhase('done')
-                } else {
-                  haptic('light')
-                  setPhase('confirm')
-                }
-              }}
-            >
-              {phase === 'confirm' ? '确认忽略' : '忽略'}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="oobe-course-feedback">
-        <div role="status">
-          {done ? (
-            <p className="oobe-achievement"><Icon name="check" /><strong>太棒了！你已掌握快速忽略旧学期课程</strong></p>
-          ) : (
-            <p className="oobe-swipe-hint">
-              {phase === 'idle' && <span aria-hidden="true">←</span>}
-              {phase === 'idle' ? '向左滑动试试忽略' : phase === 'open' ? '点「忽略」继续' : '再次点击「确认忽略」收起课程'}
-            </p>
-          )}
-        </div>
-        {done && (
-          <button className="oobe-retry" ref={retry} type="button" onClick={(event) => {
-            restoreFocus.current = event.detail === 0
-            setPhase('idle')
-          }}>再试一次</button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-const QUICK_COLLEGES = ['jd', 'cl', 'dx', 'rj', 'tmgc', 'sxy', 'yxb', 'wy']
-
-function CollegePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
-  const [search, setSearch] = useState('')
-  const [showAll, setShowAll] = useState(false)
-  const query = search.trim().toLowerCase()
-  const matching = COLLEGES.filter(({ id, shortName, fullName, group }) => query
-    ? [id, shortName, fullName, group].some((value) => value.includes(query))
-    : showAll || ids.includes(id) || QUICK_COLLEGES.includes(id))
-  const full = ids.length >= MAX_SUBSCRIBED_COLLEGES
-
-  return (
-    <section className="oobe-panel oobe-colleges" aria-label="订阅学院">
-      <label className="oobe-search">
-        <Icon name="search" />
-        <input type="search" value={search} placeholder="搜索学院名称" aria-label="搜索学院名称" onChange={(event) => setSearch(event.target.value)} />
-      </label>
-      <div className="oobe-college-head">
-        {!query && (
-          <button className="oobe-college-toggle" type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-            {showAll ? '收起学院' : '查看全部学院'}
-          </button>
-        )}
-        <span role="status">已选 {ids.length} / {MAX_SUBSCRIBED_COLLEGES}</span>
-      </div>
-      <div className="oobe-college-list" role="group" aria-label={query ? '搜索结果' : '可订阅学院'}>
-        {matching.map(({ id, shortName, fullName }) => {
-          const selected = ids.includes(id)
-          return (
-            <button
-              key={id}
-              type="button"
-              title={fullName}
-              aria-label={fullName}
-              aria-pressed={selected}
-              disabled={full && !selected}
-              onClick={() => {
-                if (full && !selected) return
-                haptic('light')
-                onChange(selected ? ids.filter((item) => item !== id) : [...ids, id])
-              }}
-            >
-              {selected && <Icon name="check" />}{shortName}
-            </button>
-          )
-        })}
-        {matching.length === 0 && <p className="oobe-no-colleges" role="status">没有匹配的学院，换个关键词试试。</p>}
-      </div>
-    </section>
-  )
-}
-
-function SetupSummary({ theme, ids }: { theme: Theme; ids: string[] }) {
-  const appearance = THEMES.find(({ value }) => value === theme)
-  const colleges = getSubscribedCollegeSources(ids)
-
-  return (
-    <div className="oobe-summary">
-      <span><Icon name={appearance?.icon ?? 'monitor'} />{appearance?.label}</span>
-      {colleges.length ? colleges.map(({ id, fullName }) => (
-        <span key={id}><Icon name="bell" />{fullName}</span>
-      )) : <span><Icon name="bell" />暂未订阅学院</span>}
-    </div>
-  )
+function readInitialCampus(): 'kaiyuan' | 'xiyuan' {
+  try {
+    return localStorage.getItem(MAP_CAMPUS_KEY) === 'xiyuan' ? 'xiyuan' : 'kaiyuan'
+  } catch {
+    return 'kaiyuan'
+  }
 }
 
 export function Onboarding({
-  step, replayMode, onStepChange, onBindAccount, onStartDemo, onSkip,
-  theme, onChangeTheme, subscribedColleges, onChangeSubscribedColleges
+  step,
+  replayMode = false,
+  onStepChange,
+  onBindAccount,
+  onStartDemo,
+  onSkip,
+  theme,
+  onChangeTheme,
+  subscribedColleges,
+  onChangeSubscribedColleges
 }: OnboardingProps) {
-  const [localTheme, setLocalTheme] = useState<Theme | undefined>(() => theme === undefined ? readTheme() : undefined)
-  const [localColleges, setLocalColleges] = useState<string[] | undefined>(() => {
-    try {
-      return subscribedColleges === undefined ? readSubscribedColleges() : undefined
-    } catch {
-      return []
-    }
-  })
-  const currentTheme = (onChangeTheme && theme !== undefined ? theme : localTheme ?? theme) ?? 'system'
-  const collegeIds = sanitizeCollegeIds(
-    onChangeSubscribedColleges && subscribedColleges !== undefined ? subscribedColleges : localColleges ?? subscribedColleges
-  )
-  const current = Number.isFinite(step) ? Math.max(0, Math.min(STEPS.length - 1, Math.trunc(step))) : 0
-  const isLast = current === STEPS.length - 1
-  const origin = useRef<TouchOrigin | null>(null)
-  const previous = useRef(current)
-  const body = useRef<HTMLElement>(null)
-  const slide = useRef<HTMLDivElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const [localTheme, setLocalTheme] = useState<Theme>(readTheme)
+  const [campus, setCampus] = useState<'kaiyuan' | 'xiyuan'>(readInitialCampus)
+  const [localColleges, setLocalColleges] = useState<string[]>(readSubscribedColleges)
+  const [collegeQuery, setCollegeQuery] = useState('')
+  const [groupCopied, setGroupCopied] = useState(false)
+  const [swipeStart, setSwipeStart] = useState<{ x: number; y: number } | null>(null)
 
-  useLayoutEffect(() => {
-    if (current === previous.current) return
-    if (slide.current) slide.current.dataset.direction = current < previous.current ? 'back' : 'forward'
-    if (body.current) body.current.scrollTop = 0
-    heading.current?.focus({ preventScroll: true })
-    previous.current = current
-    origin.current = null
-    haptic('light')
-  }, [current])
+  const total = STEPS.length
+  const currentStep = Math.max(0, Math.min(total - 1, Math.floor(step) || 0))
+  const meta = STEPS[currentStep]
+  const activeTheme = theme ?? localTheme
+  const activeColleges = sanitizeCollegeIds(subscribedColleges ?? localColleges)
+  const isLast = currentStep === total - 1
 
-  function changeTheme(next: Theme) {
+  const chooseTheme = (next: Theme) => {
+    if (next === activeTheme) return
     haptic('light')
-    if (onChangeTheme) onChangeTheme(next)
-    else applyTheme(next)
-    if (!onChangeTheme || theme === undefined) setLocalTheme(next)
+    setLocalTheme(next)
+    applyTheme(next)
+    onChangeTheme?.(next)
   }
 
-  function changeColleges(next: string[]) {
-    if (onChangeSubscribedColleges) {
-      onChangeSubscribedColleges(next)
-      if (subscribedColleges === undefined) setLocalColleges(next)
-      return
-    }
+  const chooseCampus = (next: 'kaiyuan' | 'xiyuan') => {
+    if (next === campus) return
+    haptic('light')
+    setCampus(next)
     try {
-      setLocalColleges(writeSubscribedColleges(next))
+      localStorage.setItem(MAP_CAMPUS_KEY, next)
     } catch {
-      setLocalColleges(next)
+      // ignore storage errors
     }
   }
+
+  const toggleCollege = (id: string) => {
+    haptic('light')
+    let next: string[]
+    if (activeColleges.includes(id)) {
+      next = activeColleges.filter((c) => c !== id)
+    } else {
+      if (activeColleges.length >= MAX_SUBSCRIBED_COLLEGES) return
+      next = [...activeColleges, id]
+    }
+    const clean = writeSubscribedColleges(next)
+    setLocalColleges(clean)
+    onChangeSubscribedColleges?.(clean)
+  }
+
+  const goStep = (next: number) => {
+    const clamped = Math.max(0, Math.min(total - 1, next))
+    if (clamped === currentStep) return
+    haptic('light')
+    onStepChange(clamped)
+  }
+
+  const onTouchStart = (e: TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1) return
+    const t = e.touches[0]
+    setSwipeStart({ x: t.clientX, y: t.clientY })
+  }
+
+  const onTouchEnd = (e: TouchEvent<HTMLElement>) => {
+    if (!swipeStart) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - swipeStart.x
+    const dy = t.clientY - swipeStart.y
+    setSwipeStart(null)
+    if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.4) return
+    if (dx < 0 && currentStep < total - 1) goStep(currentStep + 1)
+    else if (dx > 0 && currentStep > 0) goStep(currentStep - 1)
+  }
+
+  const filteredColleges = collegeQuery.trim()
+    ? COLLEGES.filter(
+        (c) =>
+          c.shortName.includes(collegeQuery.trim()) ||
+          c.id.toLowerCase().includes(collegeQuery.trim().toLowerCase())
+      )
+    : COLLEGES
 
   return (
-    <div className="oobe" role="region" aria-label="新手引导">
+    <div className="oobe" role="region" aria-label="欢迎使用科小喵">
       <header className="oobe-top">
-        <div className="oobe-brand"><span><Icon name="cat" /></span><strong>科小喵</strong></div>
-        <div
-          className="oobe-progress"
-          role="progressbar"
-          aria-label="引导进度"
-          aria-valuemin={0}
-          aria-valuemax={STEPS.length}
-          aria-valuenow={current + 1}
-          aria-valuetext={`第 ${current + 1} / ${STEPS.length} 步`}
-        >
-          <span>第 {current + 1} / {STEPS.length} 步</span>
-          <span className="oobe-progress-track"><i style={{ width: `${(current + 1) * 100 / STEPS.length}%` }} /></span>
+        <div className="oobe-brand">
+          <span aria-hidden="true">
+            <Icon name="cat" />
+          </span>
+          <b>科小喵</b>
         </div>
-        <button className="oobe-skip" type="button" onClick={onSkip}>{replayMode ? '关闭' : '跳过'}</button>
+
+        <div className="oobe-progress" aria-label={`第 ${currentStep + 1} 步，共 ${total} 步`}>
+          <span className="oobe-progress-track" aria-hidden="true">
+            <i style={{ width: `${((currentStep + 1) / total) * 100}%` }} />
+          </span>
+          <span>
+            {currentStep + 1} / {total}
+          </span>
+        </div>
+
+        <button type="button" className="oobe-skip" onClick={onSkip}>
+          {replayMode ? '关闭' : '跳过'}
+        </button>
       </header>
 
-      <main
-        className="oobe-body"
-        ref={body}
-        onTouchStart={(event) => { origin.current = startTouch(event) }}
-        onTouchEnd={(event) => {
-          const dx = horizontalDistance(origin.current, event.changedTouches)
-          origin.current = null
-          if (dx < -48 && !isLast) onStepChange(current + 1)
-          else if (dx > 48 && current > 0) onStepChange(current - 1)
-        }}
-        onTouchCancel={() => { origin.current = null }}
-      >
-        <div className="oobe-slide" key={current} ref={slide}>
-          <div className="oobe-intro">
-            {(current === 0 || isLast) && (
-              <span className="oobe-emblem"><Icon name={isLast ? 'check' : 'cat'} /></span>
-            )}
-            <h1 ref={heading} tabIndex={-1}>{STEPS[current].title}</h1>
-            <p>{isLast && replayMode ? '你的偏好已就绪，可以返回主页或切换账号。' : STEPS[current].description}</p>
+      <main className="oobe-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="oobe-slide oobe-v2-slide" key={currentStep}>
+          <div className="oobe-head">
+            <h1>{meta.title}</h1>
+            <p>{meta.description}</p>
           </div>
 
-          {current === 0 && <ThemePicker value={currentTheme} onSelect={changeTheme} />}
-          {current === 1 && <MiniMapShowcase />}
-          {current === 2 && (
-            <div className="oobe-study-combo">
-              <MiniSchedule />
-              <CourseSandbox />
+          {currentStep === 0 ? (
+            <div className="oobe-v2-stack">
+              <section className="oobe-panel oobe-v2-card" aria-label="外观模式">
+                <div className="oobe-v2-label">外观主题</div>
+                <div className="oobe-v2-theme-grid">
+                  {THEMES.map((item) => {
+                    const active = activeTheme === item.value
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        className={`oobe-v2-choice${active ? ' is-active' : ''}`}
+                        aria-pressed={active}
+                        onClick={() => chooseTheme(item.value)}
+                      >
+                        <Icon name={item.icon} />
+                        <span>{item.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+
+              <section className="oobe-panel oobe-v2-card" aria-label="默认校区">
+                <div className="oobe-v2-label">常驻校区（首页 3D 地图默认定位）</div>
+                <div className="oobe-v2-campus-grid">
+                  {CAMPUSES.map((item) => {
+                    const active = campus === item.id
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`oobe-v2-campus${active ? ' is-active' : ''}`}
+                        aria-pressed={active}
+                        onClick={() => chooseCampus(item.id)}
+                      >
+                        <div className="oobe-v2-campus-top">
+                          <Icon name="map" />
+                          <strong>{item.name}</strong>
+                        </div>
+                        <small>{item.sub}</small>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
             </div>
-          )}
-          {current === 3 && <CollegePicker ids={collegeIds} onChange={changeColleges} />}
-          {isLast && (
-            <>
-              <div className="oobe-features">
-                {FEATURES.map(({ icon, title, description }) => (
-                  <article className="oobe-panel oobe-feature" key={title}>
-                    <span className="oobe-feature-icon"><Icon name={icon} /></span>
-                    <h2>{title}</h2>
-                    <p>{description}</p>
-                  </article>
-                ))}
+          ) : null}
+
+          {currentStep === 1 ? (
+            <div className="oobe-v2-feature-list">
+              {CORE_CARDS.map((card) => (
+                <div key={card.title} className="oobe-panel oobe-v2-feature">
+                  <span className={`oobe-v2-ficon is-${card.tone}`} aria-hidden="true">
+                    <Icon name={card.icon} />
+                  </span>
+                  <div className="oobe-v2-fcopy">
+                    <strong>{card.title}</strong>
+                    <p>{card.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {currentStep === 2 ? (
+            <section className="oobe-panel oobe-v2-card oobe-v2-colleges" aria-label="选择订阅学院">
+              <div className="oobe-v2-college-head">
+                <span className="oobe-v2-label">
+                  已选 {activeColleges.length} / {MAX_SUBSCRIBED_COLLEGES} 个学院
+                </span>
+                {activeColleges.length > 0 ? (
+                  <button
+                    type="button"
+                    className="oobe-v2-clear"
+                    onClick={() => {
+                      const clean = writeSubscribedColleges([])
+                      setLocalColleges(clean)
+                      onChangeSubscribedColleges?.(clean)
+                    }}
+                  >
+                    清空
+                  </button>
+                ) : null}
               </div>
-              <SetupSummary theme={currentTheme} ids={collegeIds} />
-            </>
-          )}
+
+              <div className="oobe-v2-search">
+                <Icon name="search" />
+                <input
+                  type="search"
+                  value={collegeQuery}
+                  onChange={(e) => setCollegeQuery(e.target.value)}
+                  placeholder="搜索学院名称（可跳过，稍后随时修改）…"
+                  aria-label="搜索学院"
+                />
+              </div>
+
+              <div className="oobe-v2-college-grid">
+                {filteredColleges.map((c) => {
+                  const selected = activeColleges.includes(c.id)
+                  const disabled = !selected && activeColleges.length >= MAX_SUBSCRIBED_COLLEGES
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`oobe-v2-college-chip${selected ? ' is-active' : ''}`}
+                      disabled={disabled}
+                      aria-pressed={selected}
+                      onClick={() => toggleCollege(c.id)}
+                    >
+                      {c.shortName}
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {currentStep === 3 ? (
+            <div className="oobe-v2-feature-list">
+              {TRUST_NOTES.map((item) => (
+                <div key={item.title} className="oobe-panel oobe-v2-feature">
+                  <span className="oobe-v2-ficon is-indigo" aria-hidden="true">
+                    <Icon name={item.icon} />
+                  </span>
+                  <div className="oobe-v2-fcopy">
+                    <strong>{item.title}</strong>
+                    <p>{item.desc}</p>
+                  </div>
+                </div>
+              ))}
+              <div className="oobe-panel oobe-v2-thanks">
+                <div className="oobe-v2-thanks-head">
+                  <span className="oobe-v2-ficon is-amber" aria-hidden="true">
+                    <Icon name="heart" />
+                  </span>
+                  <div className="oobe-v2-fcopy">
+                    <strong>致谢所有赞助支持与社区贡献者</strong>
+                    <p>感谢每一位赞赏支持科小喵的同学，也欢迎加入交流群反馈建议与新需求。</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="softbtn oobe-v2-copy-btn"
+                  onClick={async () => {
+                    haptic('light')
+                    try {
+                      if (navigator.clipboard?.writeText) {
+                        await navigator.clipboard.writeText(QQ_GROUP_NUMBER)
+                      }
+                    } catch {
+                      // ignore
+                    }
+                    setGroupCopied(true)
+                    window.setTimeout(() => setGroupCopied(false), 2400)
+                  }}
+                >
+                  <Icon name="copy" /> {groupCopied ? `已复制 QQ 群号 ${QQ_GROUP_NUMBER}` : `一键复制 QQ 交流群：${QQ_GROUP_NUMBER}`}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </main>
 
       <footer className="oobe-footer">
-        <div className="oobe-actions" data-first={current === 0}>
-          {current > 0 && (
-            <button className="oobe-back" type="button" onClick={() => onStepChange(current - 1)}>
-              <Icon name="left" />上一步
+        <div className="oobe-v2-actions">
+          {currentStep > 0 ? (
+            <button type="button" className="softbtn oobe-v2-back" onClick={() => goStep(currentStep - 1)}>
+              上一步
             </button>
+          ) : null}
+
+          {!isLast ? (
+            <button type="button" className="primary oobe-v2-next" onClick={() => goStep(currentStep + 1)}>
+              下一步
+            </button>
+          ) : replayMode ? (
+            <button type="button" className="primary oobe-v2-next" onClick={onSkip}>
+              进入新版科小喵
+            </button>
+          ) : (
+            <div className="oobe-v2-final">
+              <button type="button" className="primary" onClick={onBindAccount}>
+                绑定校园账号
+              </button>
+              <button type="button" className="softbtn" onClick={onStartDemo}>
+                先用示例数据逛逛
+              </button>
+            </div>
           )}
-          <button className="oobe-primary" type="button" onClick={isLast ? onBindAccount : () => onStepChange(current + 1)}>
-            {isLast ? (replayMode ? '去登录 / 切换账号' : '立即绑定校园账号') : '下一步'}
-            {!isLast && <Icon name="arrow" />}
-          </button>
         </div>
-        {isLast && (
-          <button className="oobe-secondary" type="button" onClick={onStartDemo}>
-            {replayMode ? '返回主页' : '先用示例数据逛逛'}
-          </button>
-        )}
       </footer>
     </div>
   )

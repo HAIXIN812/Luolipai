@@ -6,10 +6,10 @@ import type { CardInfo, ChaoxingDashboard, ChargerData, CourseTable, Exam, Notic
 import type { AirconElectricityResult, AirconRoom } from './types/aircon-electricity'
 import type { DormElectricityResult, DormRoom } from './types/dorm-electricity'
 
-export type AppTab = 'home' | 'dashboard' | 'notices' | 'profile'
+export type AppTab = 'home' | 'dashboard' | 'resources' | 'chargers' | 'profile'
 export type CardKey = 'focus' | 'exam' | 'notices' | 'aircon' | 'dorm' | 'chargers' | 'card'
 
-export const ONBOARDING_VERSION_KEY = 'haust:onboarding_v2'
+export const ONBOARDING_VERSION_KEY = 'haust:onboarding_v3'
 export const DEMO_MODE_KEY = 'haust:demo_mode'
 export const DEMO_TIP_KEY = 'haust:demo_tip_v1'
 export const UI_STATE_KEY = 'haust:ui_state_v1'
@@ -52,7 +52,7 @@ export type BootState = {
   snapshot: HomeSnapshot | null
 }
 
-const VALID_TABS: AppTab[] = ['home', 'dashboard', 'notices', 'profile']
+const VALID_TABS: AppTab[] = ['home', 'dashboard', 'resources', 'chargers', 'profile']
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
@@ -137,6 +137,7 @@ export function readChaoxingSnapshot(): ChaoxingDashboard | null {
 export function readSavedTab(): AppTab {
   const ui = safeReadJson<{ tab?: string } | null>(UI_STATE_KEY, null)
   if (ui?.tab === 'schedule') return 'dashboard'
+  if (ui?.tab === 'notices') return 'home'
   if (ui?.tab && VALID_TABS.includes(ui.tab as AppTab)) return ui.tab as AppTab
   return 'home'
 }

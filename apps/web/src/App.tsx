@@ -26,6 +26,8 @@ import { DormBinding } from './components/DormBinding'
 import { DormElecBinding } from './components/DormElecBinding'
 import { ImmersiveUpdateView } from './components/ImmersiveUpdateView'
 import { Onboarding } from './components/Onboarding'
+import { HekehuiHub } from './components/HekehuiHub'
+import { readDauEnabled, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { Dashboard, useChaoxingCourseData } from './pages/Dashboard'
 import {
   CHAOXING_EXAM_SAFE_EVENT,
@@ -118,7 +120,7 @@ import type { AirconRoom, AirconElectricityResult } from './types/aircon-electri
 import type { DormRoom, DormElectricityResult } from './types/dorm-electricity'
 
 type Tab = AppTab
-type Sub = null | 'schedule' | 'chargers' | 'card' | 'exam' | 'classrooms'
+type Sub = null | 'schedule' | 'notices' | 'card' | 'exam' | 'classrooms'
 
 const READ_KEY = 'haust-kxm-read-v1'
 const VIEW_KEY = 'haust-kxm-sched-view'
@@ -131,8 +133,9 @@ const DEFAULT_ANCHOR: WeekAnchor = { week: 10, monday: '2026-11-02' }
 
 const NAV: Array<[Tab, string, string]> = [
   ['home', '首页', 'home'],
-  ['dashboard', '学习', 'book'],
-  ['notices', '通知', 'bell'],
+  ['dashboard', '学习通', 'book'],
+  ['resources', '资料', 'folder'],
+  ['chargers', '充电桩', 'bolt'],
   ['profile', '我的', 'user']
 ]
 
@@ -646,6 +649,30 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [onboardingOpen, runUpdateCheck, updateSettings])
 
+  const [dauEnabled, setDauEnabled] = useState<boolean>(() => readDauEnabled())
+  useEffect(() => subscribeDauEnabled(setDauEnabled), [])
+
+  useEffect(() => {
+    if (onboardingOpen || !dauEnabled) return
+    return startDailyActiveReporter(appVersion.versionName)
+  }, [onboardingOpen, appVersion.versionName, dauEnabled])
+
+  useEffect(() => {
+    if (onboardingOpen || !dauEnabled) return
+    if (sub === 'schedule') trackAppEvent('open_schedule')
+    else if (sub === 'classrooms') trackAppEvent('open_classrooms')
+    else if (sub === 'notices') trackAppEvent('open_notices')
+    else if (sub === 'exam') trackAppEvent('open_exam')
+    else if (sub === 'card') trackAppEvent('open_card')
+    else if (!sub) {
+      if (tab === 'home') trackAppEvent('tab_home')
+      else if (tab === 'dashboard') trackAppEvent('tab_dashboard')
+      else if (tab === 'resources') trackAppEvent('tab_resources')
+      else if (tab === 'chargers') trackAppEvent('tab_chargers')
+      else if (tab === 'profile') trackAppEvent('tab_profile')
+    }
+  }, [tab, sub, onboardingOpen, dauEnabled])
+
   /* ---------------- 退出状态保留：持久化当前激活 Tab ---------------- */
   useEffect(() => {
     if (!onboardingOpen) writeSavedTab(tab)
@@ -801,11 +828,11 @@ export default function App() {
         setSub(null)
         setTab('dashboard')
       } else if (route === 'notices') {
-        setSub(null)
-        setTab('notices')
-      } else if (route === 'chargers') {
         setTab('home')
-        setSub('chargers')
+        setSub('notices')
+      } else if (route === 'chargers') {
+        setSub(null)
+        setTab('chargers')
       } else {
         setSub(null)
         setTab('home')
@@ -1107,7 +1134,7 @@ export default function App() {
       setModal(modal.kind === 'schoolLogin' && modal.returnToNotice ? { kind: 'notice', item: modal.returnToNotice } : null)
       return true
     }
-    if (sub === 'chargers') {
+    if (!sub && tab === 'chargers') {
       if (chargerBackRef.current?.()) return true
       if (chargerOpenKey) {
         setChargerOpenKey(null)
@@ -1215,9 +1242,13 @@ export default function App() {
     return () => poller.dispose()
   }, [onboardingOpen])
 
-  /* ---------------- 充电行为埋点（/api/v1/events，无 PII） ---------------- */
+  /* ---------------- 充电行为埋点（/api/v1/events，无 PII，受隐私开关统一控制） ---------------- */
   useEffect(() => {
-    if (onboardingOpen) return
+    if (onboardingOpen || !dauEnabled) {
+      setChargeTracker(null)
+      if (!dauEnabled) clearChargeTrackerQueue()
+      return
+    }
     if (!isNativePlatform() || !supportsChargeBackend()) return
     const tracker = createChargeTracker({
       send: (payload) => data.chargeTrackEvents(payload),
@@ -1236,7 +1267,7 @@ export default function App() {
       setChargeTracker(null)
       tracker.dispose()
     }
-  }, [onboardingOpen])
+  }, [onboardingOpen, dauEnabled])
 
   /* ---------------- 充电匿名设备状态与操作 ---------------- */
   const chargeRevision = useRef(0)
@@ -1598,12 +1629,6 @@ export default function App() {
     lastPos: number
     suppressClickUntil: number
   }>({ startX: 0, startY: 0, startIdx: 0, moved: false, lastPos: 0, suppressClickUntil: 0 })
-  const pageSwipeRef = useRef<{
-    startX: number
-    startY: number
-    startTime: number
-    active: boolean
-  }>({ startX: 0, startY: 0, startTime: 0, active: false })
 
   const go = (t: Tab, dir?: 'left' | 'right' | null) => {
     const curIdx = NAV.findIndex(([k]) => k === tab)
@@ -1618,79 +1643,6 @@ export default function App() {
     setSub(null)
     setTab(t)
     window.scrollTo({ top: 0 })
-  }
-
-  const hasHorizontalScrollParent = (target: EventTarget | null, boundary: HTMLElement | null): boolean => {
-    let el = target instanceof HTMLElement ? target : null
-    while (el && el !== boundary) {
-      if (
-        el.tagName === 'INPUT' ||
-        el.tagName === 'TEXTAREA' ||
-        el.tagName === 'SELECT' ||
-        el.hasAttribute('data-no-tab-swipe')
-      ) {
-        return true
-      }
-      if (el.scrollWidth > el.clientWidth + 4) {
-        const ox = window.getComputedStyle(el).overflowX
-        if (ox === 'auto' || ox === 'scroll') return true
-      }
-      el = el.parentElement
-    }
-    return false
-  }
-
-  const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (
-      e.touches.length !== 1 ||
-      modal ||
-      sub ||
-      (tab === 'profile' && profileSubPage !== 'root') ||
-      onboardingOpen ||
-      immersiveUpdateOpen ||
-      releaseWelcomeOpen
-    ) {
-      pageSwipeRef.current.active = false
-      return
-    }
-    const target = e.target as HTMLElement | null
-    // 首页地图态保留 3D 地图拖拽；仅在上滑打开卡片抽屉时允许左右滑切页
-    if (tab === 'home' && !target?.closest('.home-sheet-wrap.is-open')) {
-      pageSwipeRef.current.active = false
-      return
-    }
-    if (hasHorizontalScrollParent(target, e.currentTarget)) {
-      pageSwipeRef.current.active = false
-      return
-    }
-    const t = e.touches[0]
-    pageSwipeRef.current = {
-      startX: t.clientX,
-      startY: t.clientY,
-      startTime: Date.now(),
-      active: true
-    }
-  }
-
-  const handleMainTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
-    const st = pageSwipeRef.current
-    if (!st.active) return
-    st.active = false
-    const t = e.changedTouches[0]
-    if (!t) return
-    const dx = t.clientX - st.startX
-    const dy = t.clientY - st.startY
-    const dt = Date.now() - st.startTime
-    if (Math.abs(dx) < 56) return
-    if (Math.abs(dx) <= Math.abs(dy) * 1.45) return
-    if (dt > 650 && Math.abs(dx) < 96) return
-
-    const curIdx = NAV.findIndex(([k]) => k === tab)
-    if (curIdx < 0) return
-    const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1
-    if (nextIdx < 0 || nextIdx >= NAV.length) return
-    haptic('light')
-    go(NAV[nextIdx][0], dx < 0 ? 'left' : 'right')
   }
 
   const handleNavTouchStart = (e: React.TouchEvent<HTMLElement>) => {
@@ -2045,6 +1997,7 @@ export default function App() {
 
   const handleOnboardingBind = useCallback(() => {
     markOnboardingCompleted()
+    markReleaseWelcomeSeen()
     const isReplay = onboardingReplay
     setOnboardingOpen(false)
     setOnboardingReplay(false)
@@ -2061,6 +2014,7 @@ export default function App() {
 
   const handleOnboardingDemo = useCallback(() => {
     markOnboardingCompleted()
+    markReleaseWelcomeSeen()
     const isReplay = onboardingReplay
     setOnboardingOpen(false)
     setOnboardingReplay(false)
@@ -2077,6 +2031,7 @@ export default function App() {
   const handleOnboardingSkip = useCallback(() => {
     if (onboardingReplay) {
       markOnboardingCompleted()
+      markReleaseWelcomeSeen()
       setOnboardingOpen(false)
       setOnboardingReplay(false)
       return
@@ -2444,8 +2399,8 @@ export default function App() {
               className={notifOk && (!isApi36 || promotedOk) ? 'primary' : 'softbtn'}
               onClick={() => {
                 setModal(null)
-                setTab('home')
-                setSub('chargers')
+                setSub(null)
+                setTab('chargers')
               }}
             >
               去充电桩挑选插口
@@ -2546,7 +2501,7 @@ export default function App() {
   ))
 
   const body = (() => {
-    if (tab === 'notices' && !sub)
+    if (sub === 'notices')
       return (
         <NoticesPage
           items={visibleNotices}
@@ -2557,19 +2512,31 @@ export default function App() {
           subscribedColleges={subscribedColleges}
           onChangeSubscribedColleges={handleChangeSubscribedColleges}
           onRefresh={manualRefresh}
-          onBack={() => go('home')}
+          onBack={() => setSub(null)}
           onOpen={openNotice}
           onMarkAllRead={markAllNoticesRead}
           onLogin={onLoginTap}
         />
       )
-    if (sub === 'chargers')
+    if (!sub && tab === 'resources')
+      return (
+        <div className="dashboard">
+          <PageHeader
+            title="资料"
+            sub="河科汇 · 9 大学科资料库、AI 专区与 GPA 计算"
+            eyebrow="HEKEHUI HUB"
+            refreshing={refreshing}
+            onRefresh={manualRefresh}
+          />
+          <HekehuiHub onToast={toast} />
+        </div>
+      )
+    if (!sub && tab === 'chargers')
       return chView ? (
         <ChargersPage
           view={chView}
           refreshing={refreshing}
           onRefresh={manualRefresh}
-          onBack={() => setSub(null)}
           toast={toast}
           openKey={chargerOpenKey}
           onOpenKey={setChargerOpenKey}
@@ -2587,7 +2554,6 @@ export default function App() {
             eyebrow="CHARGING PILES"
             refreshing={refreshing}
             onRefresh={manualRefresh}
-            onBack={() => setSub(null)}
           />
           <Empty title="暂无充电桩数据" sub={chargeError || '请检查网络连接后点击刷新重试。'} icon="bolt">
             <button className="softbtn" style={{ marginTop: 14 }} onClick={manualRefresh} disabled={refreshing}>
@@ -2700,9 +2666,10 @@ export default function App() {
           swrCards={swrCards}
           ripples={ripples}
           onRefresh={manualRefresh}
-          onOpenNotices={() => go('notices')}
+          onOpenNotices={() => setSub('notices')}
           onOpenDashboard={() => go('dashboard')}
           onOpenNotice={openNotice}
+          onToast={toast}
           unreadNotices={unreadNotices}
           noticeTitles={latestNoticeTitles}
           chaoxingTodoCount={chaoxingTodoCount}
@@ -2720,10 +2687,17 @@ export default function App() {
               if (!ok) void data.openExternal(HAUST_GUIDE_URL)
             })
           }}
-          onOpenChargers={() => setSub('chargers')}
+          onOpenHekehui={() => {
+            go('resources')
+          }}
+          onOpenChargers={() => {
+            setSub(null)
+            setTab('chargers')
+          }}
           onOpenChargerDetail={(rowKey) => {
             setChargerOpenKey(rowKey)
-            setSub('chargers')
+            setSub(null)
+            setTab('chargers')
           }}
           userLocation={userLocation}
           locateSeq={locateSeq}
@@ -2933,11 +2907,6 @@ export default function App() {
         <main
           className={`content${sub === 'schedule' ? ' schedule-page' : ''}${!sub && tab === 'home' ? ' home-map-mode' : ''}`}
           id="content"
-          onTouchStart={handleMainTouchStart}
-          onTouchEnd={handleMainTouchEnd}
-          onTouchCancel={() => {
-            pageSwipeRef.current.active = false
-          }}
         >
           <PullToRefresh
             disabled={!!modal || !!sub || tab === 'profile' || tab === 'home'}

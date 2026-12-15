@@ -1,0 +1,10 @@
+name = "kexiaomiao-dau"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# 1. 运行 `npx wrangler kv namespace create DAU_KV` 获取 id 后填到下面
+[[kv_namespaces]]
+binding = "DAU_KV"
+id = "bf4ac0fa58a242e3b813b800ecffc21c"
+
+# 2. 部署前运行 `npx wrangler secret put STATS_KEY` 设置你的看板访问密码

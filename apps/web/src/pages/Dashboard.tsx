@@ -735,7 +735,7 @@ export function Dashboard(props: {
   return (
     <div className="dashboard">
       <PageHeader
-        title="学习"
+        title="学习通"
         sub={subtitle}
         refreshing={props.loading || courseLoading}
         onRefresh={() => courseSection && canLoad ? void load(courseSection, ignored, true) : props.onRefresh()}
@@ -748,7 +748,7 @@ export function Dashboard(props: {
             )}
             {props.supported && (
               <button className="mark-all-btn" type="button" onClick={props.onLaunchApp}>
-                学习通
+                打开 App
               </button>
             )}
           </div>

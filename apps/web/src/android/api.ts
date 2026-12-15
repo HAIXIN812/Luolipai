@@ -2308,7 +2308,7 @@ export const androidApi = {
   },
 
   openExternal: async (url: string) => {
-    if (!/^(https?:\/\/|androidamap:\/\/|baidumap:\/\/|geo:)/.test(url || '') &&
+    if (!/^(https?:\/\/|androidamap:\/\/|baidumap:\/\/|geo:|taobao:\/\/|tbopen:\/\/|pinduoduo:\/\/|openjd:\/\/|openapp\.jdmobile:\/\/|snssdk1128:\/\/|snssdk2329:\/\/|kwai:\/\/|ksnebula:\/\/|dewuapp:\/\/)/i.test(url || '') &&
         !/^weixin:\/\/dl\/business\/\?appid=wx[a-zA-Z0-9]{16}$/.test(url || '')) return false
     try {
       await browser.openExternal({ url })

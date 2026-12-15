@@ -943,7 +943,7 @@ export function ChargersPage(props: {
   view: NonNullable<ReturnType<typeof chargerView>>
   refreshing: boolean
   onRefresh: () => void
-  onBack: () => void
+  onBack?: () => void
   toast: (message: string) => void
   openKey: string | null
   onOpenKey: (key: string | null) => void

@@ -3,6 +3,7 @@ import type { Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
+import { readDauEnabled, writeDauEnabled } from '../lib/dau'
 import { data, supportsSaveImageToGallery } from '../api'
 import { PushSettingsView } from '../components/PushSettingsView'
 import { AppGlassButton, AppHeader } from '../components/AppGlassKit'
@@ -189,7 +190,11 @@ const privacySections = [
     body: '应用不申请通讯录、短信、通话记录、定位或后台常驻权限。仅在你主动点击「保存图片到相册」或「应用内安装更新」时，按系统规范申请对应的相册写入或未知来源安装权限。'
   },
   {
-    title: '5. 随时可控与彻底清除',
+    title: '5. 匿名活跃与功能热度统计（可一键关闭）',
+    body: '为帮助作者了解每日使用人数与常用功能以便优先维护，应用默认仅发送本机随机生成的匿名 ID、版本号与页面热度计数，绝不采集学号、姓名、Cookie、IP、定位或设备硬件号。你可以在下方随时一键关闭。'
+  },
+  {
+    title: '6. 随时可控与彻底清除',
     body: '你可以随时在「设置 → 退出学习通」单独清除学习通会话与缓存，或在「设置 → 清除登录凭据」一键彻底销毁本机所有已保存凭据、Cookie 与账号缓存。项目全部源代码以 MIT 协议公开，欢迎随时审计。'
   }
 ]
@@ -207,6 +212,7 @@ export function Profile(props: ProfileProps) {
   const [savingGroupQr, setSavingGroupQr] = useState(false)
   const [groupQrSaved, setGroupQrSaved] = useState(false)
   const [groupCopied, setGroupCopied] = useState(false)
+  const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(() => readDauEnabled())
   const [sponsorsState, setSponsorsState] = useState<{
     manifest: SponsorsManifest
     hasCache: boolean
@@ -602,6 +608,27 @@ export function Profile(props: ProfileProps) {
             </article>
           ))}
         </div>
+
+        <section className="pf-card" style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14.5, fontWeight: 650 }}>匿名使用统计</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+              仅统计日活与功能热度，不含个人信息；关闭后停止一切匿名上报
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="匿名使用统计开关"
+            checked={analyticsEnabled}
+            onChange={(e) => {
+              const next = e.target.checked
+              haptic('light')
+              setAnalyticsEnabled(next)
+              writeDauEnabled(next)
+            }}
+          />
+        </section>
 
         <p className="pf-privacy-foot">
           本项目遵循 MIT 开源许可协议 · 代码托管于 GitHub ({repository})

@@ -2317,12 +2317,27 @@ public class SchoolBrowserPlugin extends Plugin {
         });
     }
 
-    /** 用系统浏览器或外部 App 打开链接（通知原文、高德/百度地图 App 导航等） */
+    private static final String[] ALLOWED_EXTERNAL_SCHEMES = new String[] {
+            "http://", "https://", "androidamap://", "baidumap://", "geo:",
+            "taobao://", "tbopen://", "pinduoduo://", "openjd://", "openapp.jdmobile://",
+            "snssdk1128://", "snssdk2329://", "kwai://", "ksnebula://", "dewuapp://"
+    };
+
+    private static boolean isAllowedExternalUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String lower = url.toLowerCase();
+        for (String prefix : ALLOWED_EXTERNAL_SCHEMES) {
+            if (lower.startsWith(prefix)) return true;
+        }
+        return false;
+    }
+
+    /** 用系统浏览器或外部 App 打开链接（通知原文、高德/百度地图导航、微信小程序、电商取件快码等） */
     @PluginMethod
     public void openExternal(PluginCall call) {
         String url = call.getString("url");
         boolean miniProgram = url != null && url.matches("weixin://dl/business/\\?appid=wx[a-zA-Z0-9]{16}");
-        if (url == null || !(miniProgram || url.startsWith("http://") || url.startsWith("https://") || url.startsWith("androidamap://") || url.startsWith("baidumap://") || url.startsWith("geo:"))) {
+        if (url == null || !(miniProgram || isAllowedExternalUrl(url))) {
             call.reject("bad url");
             return;
         }

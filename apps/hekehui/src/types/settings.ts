@@ -1,0 +1,34 @@
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+export type AccentColorKey = 'blue' | 'indigo' | 'celadon' | 'amber' | 'violet';
+
+export type FontFamilyKey = 'system' | 'kai' | 'mono';
+
+export type TextSizeKey = 'compact' | 'standard' | 'comfortable';
+
+export interface UserPreferences {
+  theme: ThemeMode;
+  accent: AccentColorKey;
+  font: FontFamilyKey;
+  textSize: TextSizeKey;
+  notificationsEnabled: boolean;
+}
+
+export type FavoriteTargetType = 'resource' | 'ai';
+
+export interface FavoriteEntry {
+  id: string;
+  type: FavoriteTargetType;
+  savedAt: string;
+}
+
+export type GpaScale = '5.0' | '4.0';
+
+export interface GpaCourse {
+  id: string;
+  name: string;
+  credits: number;
+  score: number; // 0 - 100
+}
+
+export type TabKey = 'home' | 'resources' | 'ai' | 'profile';

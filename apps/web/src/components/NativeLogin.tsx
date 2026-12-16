@@ -284,7 +284,21 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
               无法扫码？改用网页手动登录
             </button>
           )}
-          {error && !overlay && <p className="native-login-error" role="alert">{error}</p>}
+          {error && !overlay && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p className="native-login-error" role="alert">{error}</p>
+              {onManualLogin && (
+                <button
+                  className="softbtn"
+                  type="button"
+                  onClick={() => { cancel(); onManualLogin() }}
+                  style={{ fontWeight: 600 }}
+                >
+                  自动登录受阻？改用网页手动登录 →
+                </button>
+              )}
+            </div>
+          )}
         </fieldset>
       </div>
       {overlay && <AuthMorphOverlay state={overlay} onCancel={cancel} onDismiss={dismissError} />}

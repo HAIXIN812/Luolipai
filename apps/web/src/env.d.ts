@@ -30,6 +30,7 @@ declare global {
       airconElectricity?: import('./types').AirconElectricityService
       airconRequest?: (url: string) => Promise<{ status: number; data: unknown }>
       dormElectricity?: import('./types/dorm-electricity').DormElectricityService
+      authorizeDormElectricity?: () => Promise<boolean>
       status: () => Promise<import('./types').SessionStatus>
       login: (schoolLogin?: import('./types').SchoolLogin) => Promise<import('./types').SessionStatus>
       refreshCourses: () => Promise<import('./types').CourseTable>

@@ -386,20 +386,20 @@ public final class ChargeLiveIslandController {
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setUsesChronometer(false)
-                .setCategory(progressPercent != null ? Notification.CATEGORY_PROGRESS : Notification.CATEGORY_STATUS);
+                .setCategory(Notification.CATEGORY_PROGRESS);
 
-        if (progressPercent != null) {
-            if (Build.VERSION.SDK_INT >= 36) {
-                Notification.ProgressStyle style = new Notification.ProgressStyle()
-                        .setProgressTrackerIcon(Icon.createWithResource(ctx, R.drawable.ic_live_dot))
-                        .setProgressSegments(Collections.singletonList(new Notification.ProgressStyle.Segment(100)))
-                        .setProgress(progressPercent);
-                builder.setStyle(style);
-            } else {
-                builder.setProgress(100, progressPercent, false);
-                builder.setStyle(new Notification.BigTextStyle().bigText(expanded.toString()));
-            }
+        int resolvedProgress = progressPercent != null
+                ? progressPercent
+                : ("AVAILABLE".equals(target.status) ? 100 : 12);
+
+        if (Build.VERSION.SDK_INT >= 36) {
+            Notification.ProgressStyle style = new Notification.ProgressStyle()
+                    .setProgressTrackerIcon(Icon.createWithResource(ctx, R.drawable.ic_live_dot))
+                    .setProgressSegments(Collections.singletonList(new Notification.ProgressStyle.Segment(100)))
+                    .setProgress(resolvedProgress);
+            builder.setStyle(style);
         } else {
+            builder.setProgress(100, resolvedProgress, false);
             builder.setStyle(new Notification.BigTextStyle().bigText(expanded.toString()));
         }
 
@@ -417,6 +417,17 @@ public final class ChargeLiveIslandController {
         }
         builder.getExtras().putBoolean("android.requestPromotedOngoing", true);
         builder.getExtras().putCharSequence("android.shortCriticalText", shortChip);
+
+        XiaomiFocusIslandHelper.attachFocusParams(
+                ctx,
+                builder,
+                "kexiaomiao_charge",
+                title,
+                subtitle,
+                shortChip,
+                resolvedProgress,
+                charging ? "#FF9500" : "#34C759"
+        );
 
         return builder.build();
     }

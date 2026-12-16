@@ -37,7 +37,9 @@ export const KEY_LANDMARK_ORDER = [
 const KEY_LANDMARK_NAMES = new Set(KEY_LANDMARK_ORDER)
 
 const DETAIL_ZOOM = 16.2
-const BUILDING_LAYERS = ['buildings-3d', 'building-roofs']
+const BUILDING_LAYERS = ['buildings-hit', 'buildings-3d', 'building-roofs']
+const EXTRUDED_BUILDING_LAYERS = ['buildings-3d', 'building-roofs', 'elevated-3d'] as const
+const KAIYUAN_3D_LAYER_ID = 'kaiyuan-v12-3d-models'
 const BUILDINGS_BY_CAMPUS: Record<MapCampusId, Map<string, CampusBuilding>> = {
   kaiyuan: new Map(KAIYUAN_BUILDINGS.map((b) => [b.id, b])),
   xiyuan: new Map(XIYUAN_BUILDINGS.map((b) => [b.id, b]))
@@ -70,7 +72,7 @@ function overviewCamera(map: MapLibreMap, campusId: MapCampusId, mode: MapViewMo
   }
 }
 
-function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecification {
+function buildOfflineStyle(dark: boolean, campusId: MapCampusId, fine3D = false): StyleSpecification {
   const campus = CAMPUS_DATA_MAP[campusId]
   const details = getCampusMapDetails(campusId, campus)
   const selected: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false]
@@ -78,6 +80,7 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecifica
   const dormFill = dark ? '#2a384d' : '#efede8'
   const selectedWall = dark ? '#7e76f7' : '#635be2'
   const selectedRoof = dark ? '#a6a0ff' : '#8a83f5'
+  const useGptPalette = fine3D && campusId === 'kaiyuan'
 
   const roofColor: ExpressionSpecification = [
     'match', ['get', 'category'],
@@ -104,21 +107,27 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecifica
   ]
 
   const roadLayers: LayerSpecification[] = []
-  const roadWidths = [
-    { kind: 'path', wide: 1.0, near: 2.6, color: dark ? '#213044' : '#f8f9fb' },
-    { kind: 'campus', wide: 2.2, near: 7.2, color: dark ? '#26384f' : '#ffffff' },
-    { kind: 'major', wide: 4.5, near: 14.0, color: dark ? '#2e435e' : '#ffffff' }
-  ]
+  const roadWidths = useGptPalette
+    ? [
+        { kind: 'path', wide: 1.1, near: 2.8, color: dark ? '#324852' : '#eceae2' },
+        { kind: 'campus', wide: 2.3, near: 7.2, color: dark ? '#384e58' : '#e4e6e1' },
+        { kind: 'major', wide: 4.5, near: 14.0, color: dark ? '#3f5662' : '#d2d8d9' }
+      ]
+    : [
+        { kind: 'path', wide: 1.0, near: 2.6, color: dark ? '#213044' : '#f8f9fb' },
+        { kind: 'campus', wide: 2.2, near: 7.2, color: dark ? '#26384f' : '#ffffff' },
+        { kind: 'major', wide: 4.5, near: 14.0, color: dark ? '#2e435e' : '#ffffff' }
+      ]
   for (const { kind, wide, near, color } of roadWidths) {
     for (const casing of [true, false]) {
-      const edge = casing ? 1.2 : 0
+      const edge = casing ? (useGptPalette ? 0.6 : 1.2) : 0
       roadLayers.push({
         id: casing ? 'roads-' + kind + '-casing' : 'roads-' + kind,
         type: 'line', source: 'roads',
         filter: ['==', ['get', 'kind'], kind],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': casing ? (dark ? '#0d1520' : '#cfd8e3') : color,
+          'line-color': casing ? (useGptPalette ? (dark ? '#23363f' : '#c6d1c8') : (dark ? '#0d1520' : '#cfd8e3')) : color,
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, wide + edge, 18, near + edge * 2]
         }
       })
@@ -156,18 +165,18 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecifica
       roofs: { type: 'geojson', data: campus.roofs, promoteId: 'id' }
     },
     layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': dark ? '#111b28' : '#edf2f7' } },
-      { id: 'campus-ground', type: 'fill', source: 'campus', paint: { 'fill-color': dark ? '#192738' : '#f1f5f9' } },
-      { id: 'campus-outline', type: 'line', source: 'campus', paint: { 'line-color': dark ? '#314763' : '#c4d0df', 'line-width': 1.4 } },
+      { id: 'bg', type: 'background', paint: { 'background-color': useGptPalette ? (dark ? '#172a32' : '#dbe6de') : (dark ? '#111b28' : '#edf2f7') } },
+      { id: 'campus-ground', type: 'fill', source: 'campus', paint: { 'fill-color': useGptPalette ? (dark ? '#243e44' : '#cde0cb') : (dark ? '#192738' : '#f1f5f9') } },
+      { id: 'campus-outline', type: 'line', source: 'campus', paint: { 'line-color': useGptPalette ? (dark ? '#34535c' : '#b2c8b4') : (dark ? '#314763' : '#c4d0df'), 'line-width': 1.2 } },
       {
         id: 'paved-areas', type: 'fill', source: 'surfaces',
         filter: ['!=', ['get', 'kind'], 'bridge'],
         paint: {
           'fill-color': ['match', ['get', 'kind'],
-            'parking', dark ? '#203044' : '#e4e8ee',
-            'residential', dark ? '#1b2839' : '#eaedf2',
-            dark ? '#223146' : '#e9e6df'],
-          'fill-outline-color': dark ? '#30435c' : '#d8dde6'
+            'parking', useGptPalette ? (dark ? '#2c414a' : '#dfe2db') : (dark ? '#203044' : '#e4e8ee'),
+            'residential', useGptPalette ? (dark ? '#283d44' : '#e2e5de') : (dark ? '#1b2839' : '#eaedf2'),
+            useGptPalette ? (dark ? '#31464f' : '#e7e3da') : (dark ? '#223146' : '#e9e6df')],
+          'fill-outline-color': useGptPalette ? (dark ? '#3b535e' : '#d5d2c8') : (dark ? '#30435c' : '#d8dde6')
         }
       },
       // 西苑南院操场补全外圈跑道底面（置于绿地与球场下方）
@@ -188,8 +197,8 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecifica
             'pitch', dark ? '#1b474d' : '#9ed8b8',
             'stadium', dark ? '#362e3a' : '#d7e3dc',
             'bleachers', dark ? '#2c3d52' : '#dfe4ec',
-            'island', dark ? '#16453c' : '#bce0b6',
-            dark ? '#113c34' : '#ccead4']
+            'island', useGptPalette ? (dark ? '#254444' : '#c6dec3') : (dark ? '#16453c' : '#bce0b6'),
+            useGptPalette ? (dark ? '#214242' : '#bcd7b8') : (dark ? '#113c34' : '#ccead4')]
         }
       },
       // 独立篮球场 / 网球排球场内场底面（高德同款青蓝底色）
@@ -247,17 +256,18 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecifica
           'line-width': ['interpolate', ['linear'], ['zoom'], 15.0, 0.6, 18, 1.2]
         }
       },
-      { id: 'water-areas', type: 'fill', source: 'water', paint: { 'fill-color': dark ? '#113357' : '#96cef7' } },
-      { id: 'shoreline', type: 'line', source: 'water', paint: { 'line-color': dark ? '#2d5c8a' : '#6db3e6', 'line-width': 1.1 } },
+      { id: 'water-areas', type: 'fill', source: 'water', paint: { 'fill-color': useGptPalette ? (dark ? '#174969' : '#55aacb') : (dark ? '#113357' : '#96cef7') } },
+      { id: 'shoreline', type: 'line', source: 'water', paint: { 'line-color': useGptPalette ? (dark ? '#255f7e' : '#b7d0cb') : (dark ? '#2d5c8a' : '#6db3e6'), 'line-width': 1.0 } },
       ...roadLayers,
       {
         id: 'bridge-decks', type: 'fill', source: 'surfaces',
         filter: ['==', ['get', 'kind'], 'bridge'],
+        layout: { visibility: useGptPalette ? 'none' : 'visible' },
         paint: { 'fill-color': dark ? '#3e5370' : '#ece4d5', 'fill-outline-color': dark ? '#6883a8' : '#b9ac96' }
       },
       {
         id: 'building-contact-shadow', type: 'fill', source: 'buildings',
-        paint: { 'fill-color': dark ? '#050a12' : '#6b7285', 'fill-opacity': dark ? 0.34 : 0.12, 'fill-translate': [1.6, 2.2] }
+        paint: { 'fill-color': useGptPalette ? (dark ? '#0c1820' : '#6a7c70') : (dark ? '#050a12' : '#6b7285'), 'fill-opacity': useGptPalette ? (dark ? 0.3 : 0.16) : (dark ? 0.34 : 0.12), 'fill-translate': [2.2, 2.8] }
       },
       {
         id: 'building-selected-halo', type: 'line', source: 'buildings',
@@ -277,6 +287,18 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId): StyleSpecifica
           'line-color': dark ? '#d2ceff' : '#ffffff',
           'line-width': 1.8,
           'line-opacity': 0.95
+        }
+      },
+      {
+        id: 'buildings-hit',
+        type: 'fill-extrusion',
+        source: 'buildings',
+        filter: ['!=', ['get', 'id'], 'gongjiao-corridor'],
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-color': '#000000',
+          'fill-extrusion-height': ['number', ['get', 'height']],
+          'fill-extrusion-opacity': 0.001
         }
       },
       {
@@ -415,12 +437,14 @@ export function KaiyuanMap(props: {
 }) {
   const campusId: MapCampusId = props.campusId ?? 'kaiyuan'
   const [mapReady, setMapReady] = useState(false)
+  const [styleSeq, setStyleSeq] = useState(0)
   const [mapError, setMapError] = useState('')
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const maplibreModuleRef = useRef<typeof import('maplibre-gl') | null>(null)
+  const kaiyuan3dHandleRef = useRef<{ setDark: (dark: boolean) => void; dispose: () => void } | null>(null)
   const markersRef = useRef<CampusMarker[]>([])
   const roadMarkersRef = useRef<Array<{ marker: MapLibreMarker; major: boolean; visible: boolean }>>([])
   const focusPinRef = useRef<MapLibreMarker | null>(null)
@@ -480,9 +504,10 @@ export function KaiyuanMap(props: {
         const initialCampus = campusIdRef.current
         const campus = CAMPUS_DATA_MAP[initialCampus]
         appliedCampusRef.current = initialCampus
+        const initialFine3D = initialCampus === 'kaiyuan' && props.viewMode === '3d'
         const map = new maplibregl.Map({
           container: containerRef.current,
-          style: buildOfflineStyle(dark, initialCampus),
+          style: buildOfflineStyle(dark, initialCampus, initialFine3D),
           center: campus.center as [number, number],
           zoom: initialCampus === 'xiyuan' ? 15.8 : 15.4,
           minZoom: 14.2,
@@ -566,13 +591,14 @@ export function KaiyuanMap(props: {
     }
   }, [])
 
-  // 深/浅色切换 或 开元/西苑校区切换重绘
+  // 深/浅色切换、开元/西苑校区切换 或 开元精细 3D 配色切换重绘
+  const wantGptStyle = campusId === 'kaiyuan' && props.viewMode === '3d'
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
     const campusChanged = appliedCampusRef.current !== campusId
     appliedCampusRef.current = campusId
-    map.setStyle(buildOfflineStyle(dark, campusId))
+    map.setStyle(buildOfflineStyle(dark, campusId, wantGptStyle))
     if (campusChanged) {
       map.setMaxBounds(campusMaxBounds(campusId))
       prevSelectedIdRef.current = null
@@ -584,10 +610,79 @@ export function KaiyuanMap(props: {
         prevSelectedIdRef.current = selectedIdRef.current
       }
       layoutLabels(map, markersRef.current, props.alwaysShowLabels, bottomPadRef.current)
+      setStyleSeq((n) => n + 1)
     }
     map.once('styledata', reapply)
     return () => { map.off('styledata', reapply) }
-  }, [dark, campusId, mapReady])
+  }, [dark, campusId, wantGptStyle, mapReady])
+
+  // 开元校区 3D 模式按需挂载 V12 精细 Three.js GLB 模型层（2D / 2.5D / 西苑 / 加载失败自动回退原挤出）
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+
+    const setExtrudedVisible = (visible: boolean) => {
+      const value = visible ? 'visible' : 'none'
+      for (const layerId of EXTRUDED_BUILDING_LAYERS) {
+        if (map.getLayer(layerId)) {
+          try { map.setLayoutProperty(layerId, 'visibility', value) } catch {}
+        }
+      }
+      // 原挤出隐藏时开启透明 3D 命中层，保证点屋顶或墙面任意处都能精准选楼
+      if (map.getLayer('buildings-hit')) {
+        try { map.setLayoutProperty('buildings-hit', 'visibility', visible ? 'none' : 'visible') } catch {}
+      }
+    }
+
+    const cleanupCustomLayer = () => {
+      kaiyuan3dHandleRef.current?.dispose()
+      kaiyuan3dHandleRef.current = null
+      if (map.getLayer(KAIYUAN_3D_LAYER_ID)) {
+        try { map.removeLayer(KAIYUAN_3D_LAYER_ID) } catch {}
+      }
+      setExtrudedVisible(true)
+    }
+
+    const wantFine3D = campusId === 'kaiyuan' && props.viewMode === '3d'
+    if (!wantFine3D) {
+      cleanupCustomLayer()
+      return
+    }
+
+    let cancelled = false
+    ;(async () => {
+      try {
+        const mod = await import('./kaiyuan-3d-models')
+        if (cancelled || mapRef.current !== map) return
+        cleanupCustomLayer()
+        const handle = mod.createKaiyuan3DLayer({
+          dark,
+          onBuildingsReady: () => {
+            if (cancelled || mapRef.current !== map) return
+            // 核心楼体就绪后隐藏原挤出楼体避免重影，同时保留透明 buildings-hit 点击选楼与标签
+            setExtrudedVisible(false)
+          },
+          onFallbackError: () => {
+            if (cancelled || mapRef.current !== map) return
+            cleanupCustomLayer()
+          }
+        })
+        kaiyuan3dHandleRef.current = handle
+        if (!map.getLayer(mod.KAIYUAN_3D_LAYER_ID)) {
+          // 置于透明 3D 命中层 buildings-hit 之前渲染，避免 buildings-hit 的深度缓冲裁切真实 GLB 屋顶
+          map.addLayer(handle.layer, map.getLayer('buildings-hit') ? 'buildings-hit' : undefined)
+        }
+      } catch (err) {
+        console.warn('[KaiyuanMap] failed to load 3D model module, keeping fallback extrusions:', err)
+        if (!cancelled) cleanupCustomLayer()
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      cleanupCustomLayer()
+    }
+  }, [campusId, props.viewMode, mapReady, dark, styleSeq])
 
   // 视角切换（2.5D / 3D / 2D）
   useEffect(() => {

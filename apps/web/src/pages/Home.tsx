@@ -1660,7 +1660,7 @@ export function Home(props: HomeProps) {
                                     onClick={() => selectPowerTab('aircon')}
                                   >
                                     <Icon name="air" />
-                                    空调
+                                    空调电
                                     {isDorm && low ? <i className="power-seg-dot" aria-label="空调电量偏低" /> : null}
                                   </button>
                                   <button
@@ -1671,8 +1671,8 @@ export function Home(props: HomeProps) {
                                     onClick={() => selectPowerTab('dorm')}
                                   >
                                     <Icon name="bolt" />
-                                    宿舍
-                                    {!isDorm && dormLow ? <i className="power-seg-dot" aria-label="宿舍电量偏低" /> : null}
+                                    照明电
+                                    {!isDorm && dormLow ? <i className="power-seg-dot" aria-label="照明电量偏低" /> : null}
                                   </button>
                                 </div>
                               ) : (
@@ -1700,7 +1700,7 @@ export function Home(props: HomeProps) {
                               {isDorm ? (
                                 !dormRoom ? (
                                   <span className="power-cta">
-                                    绑定宿舍（乾园/西苑/嘉园/菁园），查看照明电量 <Icon name="arrow" />
+                                    绑定宿舍照明/插座电表（乾园/西苑/嘉园/菁园） <Icon name="arrow" />
                                   </span>
                                 ) : dormReading ? (
                                   <>
@@ -1710,7 +1710,8 @@ export function Home(props: HomeProps) {
                                       {dormLow ? <span className="power-flag">电量偏低</span> : null}
                                     </span>
                                     <span className="power-foot">
-                                      {dormReading.usedKwh != null ? <span>累计已用 {fmtNum(dormReading.usedKwh)} 度</span> : null}
+                                      <span>照明/插座电表</span>
+                                      {dormReading.usedKwh != null ? <span>已用 {fmtNum(dormReading.usedKwh)} 度</span> : null}
                                       {dormNote ? <span>{dormNote}</span> : null}
                                       {hasDormSupport ? (
                                         <span className="power-dots" aria-hidden="true">
@@ -1723,12 +1724,12 @@ export function Home(props: HomeProps) {
                                 ) : (
                                   <span className="power-state">
                                     <b>{dormNote || '暂无读数'}</b>
-                                    <small>刷新重试，或点此检查宿舍绑定</small>
+                                    <small>照明/插座电表 · 刷新重试或点此检查绑定</small>
                                   </span>
                                 )
                               ) : !room ? (
                                 <span className="power-cta">
-                                  绑定宿舍，随时查看剩余空调电量 <Icon name="arrow" />
+                                  绑定空调专用电表（与照明电分开计费） <Icon name="arrow" />
                                 </span>
                               ) : reading ? (
                                 <>
@@ -1738,6 +1739,7 @@ export function Home(props: HomeProps) {
                                     {low ? <span className="power-flag">电量偏低</span> : null}
                                   </span>
                                   <span className="power-foot">
+                                    <span>空调专用电表</span>
                                     {reading.balanceYuan != null ? <span>余额 ¥{fmtNum(reading.balanceYuan)}</span> : null}
                                     {electricNote ? <span>{electricNote}</span> : null}
                                     {hasDormSupport ? (

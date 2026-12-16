@@ -47,6 +47,8 @@ const EVENT_META: Record<AppEventName, { url: string; title: string; customEvent
 
 const DAU_LAST_DAY_KEY = 'haust:dau_last_day_v2'
 const DAU_ENABLED_KEY = 'haust:dau_enabled_v1'
+const DAU_EVENTS_DAY_KEY = 'haust:dau_events_day_v1'
+const DAU_CACHE_TOKEN_KEY = 'haust:dau_umami_cache_v1'
 const RETRY_COOLDOWN_MS = 60 * 1000
 const REQUEST_TIMEOUT_MS = 8000
 
@@ -55,11 +57,82 @@ const MOBILE_UA =
 
 let activeVersion = 'unknown'
 let umamiCacheToken = ''
+let umamiCacheDay = ''
 let inFlightPing: Promise<boolean> | null = null
 let lastPingAttemptAt = 0
 let trackedEventsDay = ''
 const trackedEventsInSession = new Set<AppEventName>()
 const enabledListeners = new Set<(enabled: boolean) => void>()
+
+export function setDauAppVersion(version: string): void {
+  const clean = String(version || '').trim()
+  if (clean && clean !== 'unknown') activeVersion = clean
+}
+
+function readDailyCacheToken(day: string): string {
+  if (umamiCacheToken && umamiCacheDay === day) return umamiCacheToken
+  try {
+    if (typeof localStorage === 'undefined') return ''
+    const raw = localStorage.getItem(DAU_CACHE_TOKEN_KEY)
+    if (!raw) return ''
+    const parsed = JSON.parse(raw) as { day?: string; token?: string } | null
+    if (parsed?.day === day && typeof parsed.token === 'string' && parsed.token) {
+      umamiCacheDay = day
+      umamiCacheToken = parsed.token
+      return parsed.token
+    }
+    localStorage.removeItem(DAU_CACHE_TOKEN_KEY)
+  } catch {
+    // ignore
+  }
+  umamiCacheDay = day
+  umamiCacheToken = ''
+  return ''
+}
+
+function writeDailyCacheToken(day: string, token: string): void {
+  if (!token) return
+  umamiCacheDay = day
+  umamiCacheToken = token
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(DAU_CACHE_TOKEN_KEY, JSON.stringify({ day, token }))
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function readDailyTrackedEvents(day: string): Set<AppEventName> {
+  const out = new Set<AppEventName>()
+  try {
+    if (typeof localStorage === 'undefined') return out
+    const raw = localStorage.getItem(DAU_EVENTS_DAY_KEY)
+    if (!raw) return out
+    const parsed = JSON.parse(raw) as { day?: string; events?: string[] } | null
+    if (parsed?.day === day && Array.isArray(parsed.events)) {
+      for (const item of parsed.events) {
+        if (item in EVENT_META) out.add(item as AppEventName)
+      }
+      return out
+    }
+    localStorage.removeItem(DAU_EVENTS_DAY_KEY)
+  } catch {
+    // ignore
+  }
+  return out
+}
+
+function persistDailyTrackedEvent(day: string, name: AppEventName): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const current = readDailyTrackedEvents(day)
+    current.add(name)
+    localStorage.setItem(DAU_EVENTS_DAY_KEY, JSON.stringify({ day, events: [...current] }))
+  } catch {
+    // ignore
+  }
+}
 
 function todayLocal(): string {
   const d = new Date()
@@ -91,6 +164,13 @@ export function readDauEnabled(): boolean {
 export function writeDauEnabled(enabled: boolean): void {
   try {
     localStorage.setItem(DAU_ENABLED_KEY, enabled ? '1' : '0')
+    if (!enabled) {
+      localStorage.removeItem(DAU_CACHE_TOKEN_KEY)
+      localStorage.removeItem(DAU_EVENTS_DAY_KEY)
+      umamiCacheToken = ''
+      umamiCacheDay = ''
+      trackedEventsInSession.clear()
+    }
   } catch {
     // ignore
   }
@@ -116,6 +196,8 @@ async function sendUmami(payload: {
   name?: string
 }): Promise<boolean> {
   if (!UMAMI_WEBSITE_ID || !readDauEnabled()) return false
+  const day = todayLocal()
+  const cacheToken = readDailyCacheToken(day)
 
   const body = {
     type: 'event',
@@ -139,7 +221,7 @@ async function sendUmami(payload: {
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': ua,
-          ...(umamiCacheToken ? { 'x-umami-cache': umamiCacheToken } : {})
+          ...(cacheToken ? { 'x-umami-cache': cacheToken } : {})
         },
         data: body,
         connectTimeout: REQUEST_TIMEOUT_MS,
@@ -147,7 +229,7 @@ async function sendUmami(payload: {
       })
       if (res.status >= 200 && res.status < 300) {
         const d = typeof res.data === 'string' ? (() => { try { return JSON.parse(res.data) } catch { return null } })() : res.data
-        if (d && typeof d.cache === 'string' && d.cache) umamiCacheToken = d.cache
+        if (d && typeof d.cache === 'string' && d.cache) writeDailyCacheToken(day, d.cache)
         return true
       }
       return false
@@ -159,14 +241,14 @@ async function sendUmami(payload: {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(umamiCacheToken ? { 'x-umami-cache': umamiCacheToken } : {})
+          ...(cacheToken ? { 'x-umami-cache': cacheToken } : {})
         },
         body: JSON.stringify(body),
         signal: ctrl.signal
       })
       if (res.ok) {
         const d = await res.json().catch(() => null)
-        if (d && typeof d.cache === 'string' && d.cache) umamiCacheToken = d.cache
+        if (d && typeof d.cache === 'string' && d.cache) writeDailyCacheToken(day, d.cache)
         return true
       }
       return false
@@ -178,7 +260,7 @@ async function sendUmami(payload: {
   }
 }
 
-/** 记录一次白名单页面浏览或功能点击（单次会话内按日每功能去重 1 次，省额度且保日活/渗透率准确，失败静默忽略） */
+/** 记录一次白名单页面浏览或功能点击（按日持久化去重，冷重启不重复消耗额度，失败自动释放允许重试） */
 export function trackAppEvent(name: AppEventName): void {
   if (!readDauEnabled()) return
   const meta = EVENT_META[name]
@@ -187,6 +269,9 @@ export function trackAppEvent(name: AppEventName): void {
   if (trackedEventsDay !== day) {
     trackedEventsDay = day
     trackedEventsInSession.clear()
+    for (const item of readDailyTrackedEvents(day)) {
+      trackedEventsInSession.add(item)
+    }
   }
   if (trackedEventsInSession.has(name)) return
   trackedEventsInSession.add(name)
@@ -194,6 +279,9 @@ export function trackAppEvent(name: AppEventName): void {
     url: meta.url,
     title: meta.title,
     name: meta.customEvent
+  }).then((ok) => {
+    if (ok) persistDailyTrackedEvent(day, name)
+    else trackedEventsInSession.delete(name)
   })
 }
 

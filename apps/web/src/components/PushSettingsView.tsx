@@ -511,6 +511,39 @@ export function PushSettingsView({
               label="课间提醒"
             />
           </div>
+          {supported && status && status.sdkInt >= 36 && (
+            <button
+              type="button"
+              className="sd-row"
+              onClick={() => {
+                haptic('light')
+                void nativePush.openNativeNotificationSettings(true)
+              }}
+            >
+              <span className="sd-row-copy">
+                <span className="sd-row-title">超级岛 / 实时更新权限</span>
+                <span className="sd-row-desc">
+                  {status.liveUpdatesAllowed
+                    ? '已开启，课程倒计时与上课进度可直接上岛显示'
+                    : '未开启时将退化为普通通知，点此去系统设置开启「实时更新 / 焦点通知」'}
+                </span>
+              </span>
+              <span className="sd-row-trailing">
+                <span>{status.liveUpdatesAllowed ? '已开启' : '去开启'}</span>
+                <Icon name="arrow" />
+              </span>
+            </button>
+          )}
+          {supported && status && status.sdkInt > 0 && status.sdkInt < 36 && status.isXiaomiDevice && (
+            <div className="sd-row">
+              <span className="sd-row-copy">
+                <span className="sd-row-title">小米低版本焦点通知说明</span>
+                <span className="sd-row-desc">
+                  当前为 Android 15 及以下，小米私有焦点通知需企业白名单；已附带兼容参数并自动降级为常驻进度通知
+                </span>
+              </span>
+            </div>
+          )}
         </div>
       </section>
 

@@ -87,7 +87,7 @@ export const engine = {
     while (Date.now() < deadline) {
       try {
         last = await engine.run(js)
-        if (last) return last
+        if (last && last !== 'false' && last !== 'null' && last !== 'undefined') return last
       } catch (_) {}
       await new Promise((r) => setTimeout(r, intervalMs))
     }

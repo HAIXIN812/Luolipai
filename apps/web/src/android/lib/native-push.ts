@@ -67,6 +67,8 @@ export interface NativePushStatus {
   liveSessionCount: number
   scheduledCount: number
   sdkInt: number
+  isXiaomiDevice?: boolean
+  manufacturer?: string
 }
 
 export interface NativePushSyncInput {
@@ -83,7 +85,7 @@ export interface NativePushSyncInput {
 type NativePushPluginContract = {
   getStatus(): Promise<NativePushStatus>
   requestPermission(): Promise<NativePushStatus>
-  openNotificationSettings(): Promise<{ opened: boolean }>
+  openNotificationSettings(opts?: { promoted?: boolean }): Promise<{ opened: boolean }>
   openExactAlarmSettings(): Promise<{ opened: boolean }>
   openDndSettings(): Promise<{ opened: boolean }>
   openBatterySettings(): Promise<{ opened: boolean }>
@@ -677,10 +679,10 @@ export async function requestNativePushPermission(): Promise<NativePushStatus> {
   return NativePush.requestPermission()
 }
 
-export async function openNativeNotificationSettings(): Promise<boolean> {
+export async function openNativeNotificationSettings(promoted = false): Promise<boolean> {
   if (!isAndroidNativePushSupported()) return false
   try {
-    return Boolean((await NativePush.openNotificationSettings()).opened)
+    return Boolean((await NativePush.openNotificationSettings({ promoted })).opened)
   } catch {
     return false
   }

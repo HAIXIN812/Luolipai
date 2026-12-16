@@ -70,6 +70,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceAuthPlugin.class);
         registerPlugin(NativePushPlugin.class);
         registerPlugin(CampusLiveIslandPlugin.class);
+        registerPlugin(CampusWidgetPlugin.class);
         super.onCreate(savedInstanceState);
         applyLaunchColors();
         NativePushPlugin.captureIntent(getIntent());

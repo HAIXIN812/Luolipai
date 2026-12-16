@@ -102,6 +102,7 @@ export const data = {
     return guard(() => haust()?.dormElectricity?.listRooms(query, opts) ?? Promise.resolve(fallback), fallback)
   },
   dormElectricity: () => guard<DormElectricityResult | null>(() => haust()?.dormElectricity?.query() ?? Promise.resolve(null), null),
+  authorizeDormElectricity: () => guard(() => haust()?.authorizeDormElectricity?.() ?? Promise.resolve(false), false),
   status: () => guard<SessionStatus | null>(haust()?.status, null),
   login: (schoolLogin?: SchoolLogin) => guard<SessionStatus | null>(() => haust()?.login?.(schoolLogin) ?? Promise.resolve(null), null),
   courses: () => guard<CourseTable | null>(haust()?.refreshCourses, null),

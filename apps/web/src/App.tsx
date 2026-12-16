@@ -27,7 +27,9 @@ import { DormElecBinding } from './components/DormElecBinding'
 import { ImmersiveUpdateView } from './components/ImmersiveUpdateView'
 import { Onboarding } from './components/Onboarding'
 import { HekehuiHub } from './components/HekehuiHub'
-import { readDauEnabled, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
+import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
+import { clearDiagnosticLogs } from './lib/diagnostics'
+import { buildWidgetSnapshot, syncCampusWidgetSnapshot } from './android/lib/campus-widget'
 import { Dashboard, useChaoxingCourseData } from './pages/Dashboard'
 import {
   CHAOXING_EXAM_SAFE_EVENT,
@@ -666,7 +668,8 @@ export default function App() {
   }, [onboardingOpen, appVersion.versionName, dauEnabled])
 
   useEffect(() => {
-    if (onboardingOpen || !dauEnabled) return
+    if (onboardingOpen || !dauEnabled || !appVersion.versionName) return
+    setDauAppVersion(appVersion.versionName)
     if (sub === 'schedule') trackAppEvent('open_schedule')
     else if (sub === 'classrooms') trackAppEvent('open_classrooms')
     else if (sub === 'notices') trackAppEvent('open_notices')
@@ -679,7 +682,7 @@ export default function App() {
       else if (tab === 'chargers') trackAppEvent('tab_chargers')
       else if (tab === 'profile') trackAppEvent('tab_profile')
     }
-  }, [tab, sub, onboardingOpen, dauEnabled])
+  }, [tab, sub, onboardingOpen, dauEnabled, appVersion.versionName])
 
   /* ---------------- 退出状态保留：持久化当前激活 Tab ---------------- */
   useEffect(() => {
@@ -1394,6 +1397,7 @@ export default function App() {
 
   /* ---------------- 真实模式冷启动初始化与会话监听 ---------------- */
   const didInitReal = useRef(false)
+  const suppressInitRefreshRef = useRef(false)
   useEffect(() => {
     if (onboardingOpen || demoMode) return
     if (didInitReal.current) return
@@ -1413,6 +1417,10 @@ export default function App() {
         if (now - times.notices >= SWR_FAST_TTL_MS || now - times.academic >= SWR_SLOW_TTL_MS) {
           void refreshAll({ force: false })
         }
+        return
+      }
+      if (suppressInitRefreshRef.current) {
+        suppressInitRefreshRef.current = false
         return
       }
       await refreshAll({ force: true })
@@ -1925,8 +1933,9 @@ export default function App() {
   /* ---------------- 登录（首页提示条 / 课表空状态 / 我的页共用同一套） ---------------- */
   const loginRunning = useRef(false)
   const nativeAttempt = useRef<AbortSignal | null>(null)
-  const loginSchool = useCallback(async (options?: SchoolLogin) => {
-    if (loginRunning.current) return undefined
+  const loginSchool = useCallback(async (options?: SchoolLogin, forceManual = false) => {
+    // 从原生登录页切换至手动网页登录时，可能上一轮刚 abort 的 nativeAuth 尚未落完 finally，此处强制接管
+    if (loginRunning.current && !forceManual) return undefined
     loginRunning.current = true
     setSyncStage('logging_in')
     const wasDemo = demoModeRef.current
@@ -1955,7 +1964,7 @@ export default function App() {
         return st
       }
       setSyncStage('')
-      if (st && !wasDemo) setStatus(st)
+      if (st && !wasDemo && st.verified) setStatus(st)
       const where = (/url=(\S+)/.exec(st?.hint || '') || [])[1] || ''
       const host = where ? where.replace(/^https?:\/\//, '').split(/[/?#]/)[0] : ''
       toast(host ? `还没登录成功（停在 ${host}），请再试一次` : '登录未完成或已取消，请再试一次')
@@ -2034,6 +2043,7 @@ export default function App() {
     }
     setTab('home')
     setSub(null)
+    suppressInitRefreshRef.current = true
     onLoginTap()
   }, [onboardingReplay, onLoginTap])
 
@@ -2080,6 +2090,37 @@ export default function App() {
     modal?.kind === 'conflict' && modal.id
       ? sessions.filter((s) => s.id === modal.id || s.conflictIds.includes(modal.id as string))
       : null
+
+  // 同步安卓桌面小组件快照（课表 / 考试 / 学习通待办 / 宿舍电费）
+  const widgetSnapshot = useMemo(() => {
+    void chaoxingFilterTick
+    let todoCount = -1
+    if (chaoxingDash?.loggedIn) {
+      const ignoredCourses = readChaoxingIgnoredCourses()
+      const manualDone = readChaoxingManualDone()
+      const works = filterByIgnoredCourses(chaoxingDash.works || [], ignoredCourses, (w) => w.course)
+      const cxExams = filterByIgnoredCourses(chaoxingDash.exams || [], ignoredCourses, (e) => e.course)
+      todoCount =
+        works.filter((w) => w.uncommitted && !isChaoxingWorkExpired(w) && !manualDone[getChaoxingWorkKey(w)]).length +
+        cxExams.filter((e) => !e.finished && !isChaoxingExamExpired(e) && !manualDone[getChaoxingExamKey(e)]).length
+    }
+    const dormLabel = (status?.loggedIn || dormResult) && dormRoom
+      ? [dormRoom.buildName, dormRoom.roomName].filter(Boolean).join(' ')
+      : ''
+    return buildWidgetSnapshot({
+      table,
+      currentWeek,
+      exams,
+      chaoxingTodoCount: todoCount,
+      dormElectricity: dormResult,
+      dormRoomLabel: dormLabel
+    })
+  }, [status?.loggedIn, table, currentWeek, exams, chaoxingDash, chaoxingFilterTick, dormResult, dormRoom])
+
+  useEffect(() => {
+    if (demoMode) return
+    void syncCampusWidgetSnapshot(widgetSnapshot)
+  }, [widgetSnapshot, demoMode])
 
   const renderModal = () => {
     if (!modal) return null
@@ -2158,7 +2199,9 @@ export default function App() {
         <Modal title={dormRoom ? '更改宿舍电费房间' : '绑定宿舍电费房间'} onClose={() => setModal(null)}>
           <DormElecBinding
             room={dormRoom}
+            schoolLoggedIn={Boolean(status?.loggedIn)}
             onSave={saveDormBinding}
+            onAuthorizeDorm={() => data.authorizeDormElectricity()}
             onLogin={() => {
               setModal(null)
               onLoginTap()
@@ -2192,7 +2235,7 @@ export default function App() {
           }}
           onManualLogin={school ? () => {
             close()
-            void loginSchool().then((session) => { if (notice && session?.loggedIn) void openNotice(notice) })
+            void loginSchool(undefined, true).then((session) => { if (notice && session?.loggedIn) void openNotice(notice) })
           } : () => {
             close()
             void loginChaoxing({ manual: true })
@@ -2659,15 +2702,17 @@ export default function App() {
       !demoMode && !syncStage && refreshing && !status?.loggedIn && !table && !notices.length && !chargers && !card && !airconRoom
 
     const syncBannerText =
-      syncStage === 'logging_in'
-        ? '正在验证校园账号登录…'
-        : syncStage === 'academic'
-          ? `已登录${status?.studentName ? `（${status.studentName}）` : ''} · 正在同步课表与考试…`
-          : syncStage === 'notices'
-            ? '已登录 · 正在同步校园通知…'
-            : syncStage === 'services'
-              ? '已登录 · 正在同步校园卡与充电桩…'
-              : ''
+      modal?.kind === 'schoolLogin'
+        ? ''
+        : syncStage === 'logging_in'
+          ? '正在验证校园账号登录…'
+          : syncStage === 'academic'
+            ? `${status?.loggedIn ? `已登录${status?.studentName ? `（${status.studentName}）` : ''} · ` : ''}正在同步课表与考试…`
+            : syncStage === 'notices'
+              ? `${status?.loggedIn ? '已登录 · ' : ''}正在同步校园通知…`
+              : syncStage === 'services'
+                ? `${status?.loggedIn ? '已登录 · ' : ''}正在同步校园卡与充电桩…`
+                : ''
 
     const chaoxingTodoCount = (() => {
       void chaoxingFilterTick
@@ -2836,6 +2881,7 @@ export default function App() {
         onClearCache={async () => {
           await data.clearCache()
           clearChaoxingState()
+          clearDiagnosticLogs()
           clearHomeSnapshot()
           if (!demoMode) {
             setTable(null)
@@ -2859,6 +2905,7 @@ export default function App() {
           setPushScheduledCount(0)
           setPushNextItem(null)
           clearChaoxingState()
+          clearDiagnosticLogs()
           clearHomeSnapshot()
           setTable(null)
           setExams([])
@@ -2879,6 +2926,7 @@ export default function App() {
         pushScheduledCount={pushScheduledCount}
         pushNextItem={pushNextItem}
         hasCourses={Boolean(table?.courses?.length)}
+        widgetSnapshot={widgetSnapshot}
         onChangePushPrefs={handleChangePushPrefs}
         onForceSyncPush={() => syncPushSchedulesNow()}
         onOpenUpdateSettings={() => {

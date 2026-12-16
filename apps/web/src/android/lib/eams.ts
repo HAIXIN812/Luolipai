@@ -349,8 +349,9 @@ export function classifySchoolPage(url: string): 'eams' | 'expired' | 'network' 
   if (url === 'load-cancelled:') return 'cancelled'
   try {
     const { hostname, pathname, protocol } = new URL(url)
-    if (protocol !== 'https:') return 'unexpected'
-    if (/^cas(?:-haust-edu-cn-s)?\.haust\.edu\.cn$/.test(hostname) && /^\/cas\/login\/?$/i.test(pathname)) return 'expired'
+    if (protocol !== 'https:' && protocol !== 'http:') return 'unexpected'
+    if (/^cas(?:-haust-edu-cn-s)?\.haust\.edu\.cn$/.test(hostname) &&
+        /^\/(?:cas|authserver)\/login(?:;[^/]*)?\/?$/i.test(pathname)) return 'expired'
     if (/^(?:vpn|webvpn)\.haust\.edu\.cn$/.test(hostname) &&
         /^\/(?:auth\.htm|login(?:\.html?)?)?\/?$/i.test(pathname)) return 'expired'
     if (hostname === 'jwgl-haust-edu-cn-s.haust.edu.cn' && pathname.startsWith('/eams/')) {

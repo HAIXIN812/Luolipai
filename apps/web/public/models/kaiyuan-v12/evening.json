@@ -1,0 +1,28 @@
+{
+  "requires": [
+    "buildings",
+    "facades",
+    "outdoor"
+  ],
+  "navigation_source": false,
+  "origin": [
+    112.4152,
+    34.6032
+  ],
+  "axes": [
+    "east",
+    "up",
+    "south"
+  ],
+  "units": "m",
+  "source_sha256": "38eb90351e4a86c94eca54ffbe589e2764576ceec365165e1110e9f1e4a40ba3",
+  "sha256": "90e3b5a07f909e9bf408ac4417754ea80c904aca28f2139a4855c554ca6329a3",
+  "bytes": 711828,
+  "faces": {
+    "warm": 2776,
+    "cool": 843,
+    "lamp": 2945
+  },
+  "lamps": 589,
+  "triangles": 13128
+}

@@ -26,6 +26,7 @@ import { browser, engine, overlay } from './engine'
 import { CapacitorHttp, ExceptionCode, registerPlugin } from '@capacitor/core'
 import { retireStudyData } from './retired-study-data'
 import { createEngineQueue, canOpenInAppOverlay, type EnginePriority } from './lib/engine-queue'
+import { diagError, diagLog, sanitizeDiagnosticUrl } from '../lib/diagnostics'
 import { createAirconElectricityService } from './lib/aircon-electricity'
 import { CWPAY_APP_REFERER, CWPAY_CAS_LOGIN_URL, CWPAY_ORIGIN, createDormElectricityService } from './lib/dorm-electricity'
 import type { NoticeHttpClient } from './lib/notices'
@@ -178,7 +179,7 @@ const OPEN_PORTAL_JS = `location.replace(${JSON.stringify(notices.PORTAL_URL)})`
 
 async function hasNoticePortalCookie(): Promise<boolean> {
   const cookies = await readNoticeCookies(notices.PORTAL_URL)
-  return /(?:^|;\s*)wengine_vpn_ticket=[^;\s]+/i.test(cookies)
+  return cookies.trim().length > 0
 }
 
 const isEams = (url: string) => EAMS_RE.test(url || '') && !/loginExt/.test(url || '')
@@ -222,7 +223,7 @@ const LANDING_CLICK_JS = `(() => {
 })()`
 
 const isEamsLanding = (url: string) => /\/eams\/(loginExt|.*login[^/]*\.action)/i.test(url || '')
-const CAS_LOGIN = /^https:\/\/cas(?:-haust-edu-cn-s)?\.haust\.edu\.cn\/cas\/login(?:[?#]|$)/
+const CAS_LOGIN = /^https?:\/\/cas(?:-haust-edu-cn-s)?\.haust\.edu\.cn\/(?:cas|authserver)\/login(?:;[^/?#]*)?(?:[?#]|$)/i
 const isCasPage = (url: string) => CAS_LOGIN.test(url)
 
 /* ---------------- 串行优先级锁 ---------------- */
@@ -285,6 +286,7 @@ function keys(): string[] {
 /** 清理与当前教务账号绑定的缓存（课表/考试/校园卡/会话/空调认证令牌与内存会话/宿舍支付CSRF/教务元数据），保留宿舍房间绑定配置 */
 function clearAccountCache() {
   noticeSessionVersion += 1
+  cwpayPreferWebView = false
   dormElectricityService?.resetSession?.()
   resetClassroomCache()
   eams.clearCachedEamsMeta()
@@ -496,12 +498,45 @@ function casPageKey(url: string): string {
   }
 }
 
-/** 自动登录熔断与冷却：后台自动续登 60 秒内最多 1 次（手动刷新/立即重试可绕过），触发锁定/密码错误/验证码立即熔断 */
+/** 自动登录熔断与冷却：后台自动续登 60 秒内最多 1 次，触发锁定/密码错误/验证码立即进入 5 分钟全局 CAS 防锁号保护 */
 const AUTO_LOGIN_COOLDOWN_MS = 60 * 1000
+const CAS_LOCK_FUSE_MS = 5 * 60 * 1000
 const AUTO_LOGIN_TS_KEY = 'haust.autologin.lastAt'
 const PORTAL_AUTO_LOGIN_TS_KEY = 'haust.portal.autologin.lastAt'
 const CHAOXING_AUTO_LOGIN_TS_KEY = 'haust.cx.autologin.lastAt'
+const CAS_LOCK_UNTIL_KEY = 'haust.cas.lockUntil'
 const RUNTIME_VERSION_KEY = 'haust.runtime.lastVersion'
+
+function readCasLockUntil(): number {
+  try {
+    return Number(localStorage.getItem(CAS_LOCK_UNTIL_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+function isCasLockActive(): boolean {
+  return Date.now() < readCasLockUntil()
+}
+
+function tripCasLockFuse(reason: string) {
+  autoLoginTripped = true
+  try {
+    localStorage.setItem(CAS_LOCK_UNTIL_KEY, String(Date.now() + CAS_LOCK_FUSE_MS))
+  } catch {
+    // ignore
+  }
+  diagLog('auth:cas', `global 5m lock fuse tripped reason=${reason}`, 'warn')
+}
+
+function clearCasLockFuse() {
+  autoLoginTripped = false
+  try {
+    localStorage.removeItem(CAS_LOCK_UNTIL_KEY)
+  } catch {
+    // ignore
+  }
+}
 const appUpdater = registerPlugin<{ getAppVersion(): Promise<{ versionCode: number }> }>('AppUpdater')
 
 /**
@@ -521,7 +556,7 @@ export const chargeBackend = createChargeBackend({
   store: deviceStore,
   platform: 'android',
   deviceModel: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 120) : 'unknown',
-  appVersion: '0.3.4',
+  appVersion: '0.3.7',
   clientSource: 'kexiaomiao-android',
   visitorId: chargeVisitorId
 })
@@ -613,7 +648,7 @@ async function statusNow(
           const result = await overlay.run(fillJs(credential))
           if (result === 'abort-risk' || result === 'abort-captcha') {
             fillDisabled = true
-            autoLoginTripped = true
+            tripCasLockFuse('overlay_' + result)
             log('auto-fill aborted:', result)
           } else if (result === 'filled' || result === 'filled+clicked') {
             filledHosts.add(pageKey)
@@ -645,16 +680,20 @@ async function statusNow(
   if (ok && info.name && prevSession?.studentName && info.name !== prevSession.studentName) {
     clearAccountCache()
   }
+  const confirmedExpired = !ok && (last === 'kind=expired' || isCasPage(url))
   const st: SessionStatus = {
     loggedIn: ok,
-    verified: true,
+    verified: ok || confirmedExpired,
     url,
     checkedAt: new Date().toISOString(),
     studentName: info.name,
     currentWeek: info.week,
     hint: ok ? '' : last
   }
-  if (ok || !deferFailureBroadcast) {
+  if (ok) {
+    clearCasLockFuse()
+  }
+  if (ok || (!deferFailureBroadcast && confirmedExpired)) {
     write('session', st)
   }
   if (ok && interactive) {
@@ -663,7 +702,7 @@ async function statusNow(
       else localStorage.removeItem(SCHOOL_IDENTITY_KEY)
     } catch (_) {}
   }
-  if (ok || !deferFailureBroadcast) {
+  if (ok || (!deferFailureBroadcast && confirmedExpired)) {
     emitSession(st)
   }
   if (ok && credential && credentialUsed && remember !== undefined) {
@@ -687,21 +726,31 @@ type SchoolAuthResult = { session: SessionStatus; portalReady: boolean }
 async function driveSchoolAuth(credential: Credential, options: AuthOptions, background = false, verifyPortal = true): Promise<SchoolAuthResult> {
   const { signal, onProgress } = options
   let session: SessionStatus | undefined
+  diagLog('auth:school', `start background=${background} verifyPortal=${verifyPortal}`)
   // driveAuth initially opens the WebView with silent: true.
   return driveAuth(browser, overlay.run, options, HOME, '教务系统统一认证', async ({ execute, readUrl, setRisk }) => {
     const submitted = new Set<string>()
     const retriedCaptcha = new Set<string>()
     let landing = ''
     let riskUrl = ''
+    let manualReveal = false
+    let lastLoggedUrl = ''
+    let lastSubmitAt = 0
     let deadline = Date.now() + (background ? 70_000 : 5 * 60_000)
     while (Date.now() < deadline) {
       const url = await readUrl()
+      const safeUrl = sanitizeDiagnosticUrl(url)
+      if (safeUrl && safeUrl !== lastLoggedUrl) {
+        lastLoggedUrl = safeUrl
+        diagLog('auth:school', `url=${safeUrl}`)
+      }
       if (riskUrl && riskUrl !== url) {
         await setRisk(false)
         riskUrl = ''
       }
       if (session) {
         if ((await execute(PORTAL_READY_JS)) === 'ready' && await hasNoticePortalCookie()) {
+          diagLog('auth:school', 'portal ready')
           return { session, portalReady: true }
         }
         if (!isCasPage(url)) {
@@ -719,6 +768,7 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
             loggedIn: true, verified: true, checkedAt: new Date().toISOString(), url,
             studentName: name, currentWeek: week
           }
+          diagLog('auth:school', `eams logged in week=${week ?? 'null'}`)
           if (!verifyPortal) return { session, portalReady: false }
           // Reuse the same CookieManager session and close the WebView after portal navigation.
           deadline = Date.now() + PORTAL_TIMEOUT_MS
@@ -735,16 +785,20 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
         const key = casPageKey(url)
         if ((background || session) && risk !== 'none') failAuth('captcha', '统一身份认证需要人工验证')
         const retryCaptcha = submitted.has(key) && failure?.reason === 'captcha' && risk === 'image' && !retriedCaptcha.has(key)
-        if (failure && !retryCaptcha) throw new AuthFlowError(failure)
+        if (failure && !retryCaptcha) {
+          diagLog('auth:school', `failure reason=${failure.reason} msg=${failure.message}`, 'warn')
+          throw new AuthFlowError(failure)
+        }
         if (risk === 'complex' || (risk === 'image' && !page.dataUrl)) {
+          if (riskUrl !== url) diagLog('auth:school', `reveal risk=${risk} url=${safeUrl}`, 'warn')
           await setRisk(true)
           riskUrl = url
         } else {
-          if (riskUrl) {
+          if (riskUrl && !manualReveal) {
             await setRisk(false)
             riskUrl = ''
           }
-          if (isCasPage(url) && (retryCaptcha || (!submitted.has(key) && submitted.size < (session ? 1 : 2)))) {
+          if (isCasPage(url) && !manualReveal && (retryCaptcha || (!submitted.has(key) && submitted.size < (session ? 1 : 2)))) {
             let code: string | undefined
             if (risk === 'image' && page.dataUrl) {
               const answer = await waitForAuthInput<CaptchaAnswer>(signal, (respond) => {
@@ -762,9 +816,17 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
             }))) === 'submitted') {
               if (retryCaptcha) retriedCaptcha.add(key)
               submitted.add(key)
+              lastSubmitAt = Date.now()
+              diagLog('auth:school', `submitted count=${submitted.size} captcha=${Boolean(code)}`)
               if (!session) onProgress({ type: 'stage', message: '正在校验教务会话…' })
               await authDelay(1100, signal)
             }
+          } else if (!background && !session && !riskUrl && !manualReveal && lastSubmitAt > 0 && Date.now() - lastSubmitAt > 12_000) {
+            // 提交后超过 12 秒仍未跳转进教务，自动显露网页让用户直接完成人工验证或改密提示
+            diagLog('auth:school', `stuck after submit, auto reveal url=${safeUrl}`, 'warn')
+            manualReveal = true
+            await setRisk(true)
+            riskUrl = url
           }
         }
       }
@@ -772,6 +834,7 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
     }
     return failAuth('timeout', '统一身份认证登录超时，请重试')
   }).catch((error: unknown) => {
+    diagError('auth:school', background ? 'silent fail' : 'login fail', error)
     if (!session || signal.aborted) throw error
     log(background ? 'silentReloginSchool fail' : 'notice portal warmup fail', authFailureReason(error))
     return { session, portalReady: false }
@@ -784,6 +847,7 @@ async function loginSchoolSilently(request: SchoolLogin, options: AuthOptions): 
   let identityCleared = false
   if (previous !== request.username) {
     if (!(await clearSchoolCookies())) failAuth('verification', '无法清除原教务会话，请重试')
+    await engine.load('about:blank', 3000).catch(() => {})
     clearAccountCache()
     localStorage.removeItem(SCHOOL_IDENTITY_KEY)
     identityCleared = true
@@ -810,15 +874,17 @@ async function loginSchoolSilently(request: SchoolLogin, options: AuthOptions): 
     }
     localStorage.setItem(SCHOOL_IDENTITY_KEY, request.username)
     write('session', status)
-    autoLoginTripped = false
+    clearCasLockFuse()
     writeLastAutoLoginAt(0)
     emitSession(status)
     return status
   } catch (error) {
     if (identityCleared) await clearSchoolCookies().catch(() => false)
-    // 取消、网络抖动或超时不是凭据/风控错误，复位熔断与冷却避免永久阻塞后续自动续登
+    // 取消、网络抖动或超时不是凭据/风控错误，复位熔断与冷却避免永久阻塞后续自动续登；锁定/密码错立即触发全局 5 分钟防锁号保护
     const reason = authFailureReason(error)
-    if (!eams.blocksSchoolAutoLogin(reason)) {
+    if (eams.blocksSchoolAutoLogin(reason)) {
+      tripCasLockFuse(reason)
+    } else {
       autoLoginTripped = false
       writeLastAutoLoginAt(0)
     }
@@ -857,58 +923,66 @@ async function ensureSession(
   { forceRelogin = false, verifyPortal = false }: { forceRelogin?: boolean; verifyPortal?: boolean } = {}
 ): Promise<SessionStatus & { portalReady?: boolean }> {
   await checkRuntimeVersion()
-  const previousName = read<SessionStatus>('session')?.studentName
+  const previousSession = read<SessionStatus>('session')
+  const previousName = previousSession?.studentName
   const portalReady = verifyPortal && !forceRelogin && await hasNoticePortalCookie().catch(() => false)
   const probedDirect = !(forceRelogin || (verifyPortal && !portalReady))
   const st = probedDirect
     ? await statusNow(false, 10 * 60 * 1000, null, undefined, true)
     : { loggedIn: false, checkedAt: new Date().toISOString() }
-  const finalizeLoggedOut = () => {
-    if (probedDirect) {
+  /**
+   * 仅当确认服务端认证失效（verified=true 或明确凭据/锁号错误）时才广播未登录；
+   * 网络抖动、超时或防锁号冷却期间保留原已登录态，避免“刷新几次把账号顶成未登录”。
+   */
+  const finalizeLoggedOut = (confirmedAuthExpired = false) => {
+    if (!confirmedAuthExpired && previousSession?.loggedIn) {
+      return previousSession
+    }
+    if (probedDirect || confirmedAuthExpired) {
       write('session', st)
       emitSession(st)
     }
     return st
   }
   if (st.loggedIn) {
-    autoLoginTripped = false
+    clearCasLockFuse()
     return verifyPortal ? { ...st, portalReady } : st
   }
-  if (autoLoginTripped) {
+  if (autoLoginTripped || isCasLockActive()) {
     log('auto login skipped: fuse tripped')
-    return finalizeLoggedOut()
+    return finalizeLoggedOut(false)
   }
   const now = Date.now()
   const cooldownKey = verifyPortal && !portalReady ? PORTAL_AUTO_LOGIN_TS_KEY : AUTO_LOGIN_TS_KEY
   if (now - readLastAutoLoginAt(cooldownKey) < AUTO_LOGIN_COOLDOWN_MS) {
     log('auto login skipped: cooldown active')
-    return finalizeLoggedOut()
+    return finalizeLoggedOut(false)
   }
   const credential = await readCred().catch((error: unknown) => {
     log('silentReloginSchool fail', authFailureReason(error))
     return null
   })
   const account = localStorage.getItem(SCHOOL_IDENTITY_KEY)
-  if (!credential || (account && account !== credential.username)) return finalizeLoggedOut()
+  if (!credential || (account && account !== credential.username)) return finalizeLoggedOut(Boolean(st.verified))
   writeLastAutoLoginAt(now, cooldownKey)
   try {
     const { session, portalReady } = await silentReloginSchool(credential, verifyPortal)
     if (previousName && session.studentName && previousName !== session.studentName) clearAccountCache()
     localStorage.setItem(SCHOOL_IDENTITY_KEY, credential.username)
     write('session', session)
-    autoLoginTripped = false
+    clearCasLockFuse()
     if (portalReady) writeLastAutoLoginAt(0, PORTAL_AUTO_LOGIN_TS_KEY)
     emitSession(session)
     return verifyPortal ? { ...session, portalReady } : session
   } catch (error) {
     const reason = authFailureReason(error)
     if (eams.blocksSchoolAutoLogin(reason)) {
-      autoLoginTripped = true
-    } else {
-      // 网络抖动或超时不触发进程级熔断且清除 5 分钟冷却，联网恢复后即可自动重试
-      writeLastAutoLoginAt(0, cooldownKey)
+      tripCasLockFuse(reason)
+      return finalizeLoggedOut(reason === 'credentials')
     }
-    return finalizeLoggedOut()
+    // 保留冷却时间戳，不再清零，防止网络抖动或超时导致连续轰炸 CAS 触发 5 分钟锁号
+    diagLog('auth:school', `silent relogin transient fail reason=${reason}, keeping cooldown`, 'warn')
+    return finalizeLoggedOut(false)
   }
 }
 
@@ -1012,9 +1086,11 @@ function refreshSchoolDataFast<T extends { fetchedAt: string; error?: string }>(
 function refreshSchoolData<T extends { fetchedAt: string; error?: string }>(
   key: string,
   fetchData: () => Promise<T>,
-  priority: EnginePriority
+  priority: EnginePriority,
+  opts?: { verifyPortal?: boolean }
 ) {
   const version = noticeSessionVersion
+  const verifyPortal = Boolean(opts?.verifyPortal)
   return single(key + ':' + version, () => withEngine(async () => {
     checkSchoolSession(version)
     const fallback = (error?: string, authRequired = false) => {
@@ -1027,7 +1103,12 @@ function refreshSchoolData<T extends { fetchedAt: string; error?: string }>(
         data = await fetchData()
       } catch (error) {
         checkSchoolSession(version)
-        if ((error as { code?: string })?.code !== 'NO_SESSION' || !(await recoverSession())) throw error
+        const isNoSession = (error as { code?: string })?.code === 'NO_SESSION'
+        if (!isNoSession) throw error
+        const recovered = verifyPortal
+          ? (await ensureSession({ forceRelogin: true, verifyPortal: true })).portalReady === true
+          : await recoverSession()
+        if (!recovered) throw error
         checkSchoolSession(version)
         data = await fetchData()
       }
@@ -1035,6 +1116,7 @@ function refreshSchoolData<T extends { fetchedAt: string; error?: string }>(
       return data.error ? fallback(data.error) || data : write(key, data)
     } catch (error) {
       checkSchoolSession(version)
+      diagError(key, 'refresh failed', error)
       const authRequired = (error as { code?: string })?.code === 'NO_SESSION'
       const cached = fallback(error instanceof Error ? error.message : String(error), authRequired)
       if (cached) return cached
@@ -1057,16 +1139,29 @@ function classroomTransport(version: number): ClassroomTransport {
             return await acquire()
           } catch (error) {
             checkSchoolSession(version)
-            if ((error as { code?: string })?.code !== 'NO_SESSION' || !(await recoverSession())) throw error
+            if ((error as { code?: string })?.code !== 'NO_SESSION' || autoLoginTripped || isCasLockActive() || !(await recoverSession())) {
+              diagError('classroom', 'acquire token via webview failed', error)
+              throw error
+            }
             checkSchoolSession(version)
             return acquire()
           }
         }, 'high'))
-      if (force) return viaWebView()
+      if (force) {
+        return single('classroom:token:force:' + version, async () => {
+          const { token } = await fetchAirconIdToken()
+          checkSchoolSession(version)
+          if (token && token !== rejectedToken) return token
+          return viaWebView()
+        })
+      }
       return single('classroom:token:direct:' + version, async () => {
+        const cachedTok = readCachedClassroomToken()
+        if (cachedTok && cachedTok !== rejectedToken) return cachedTok
         const { token } = await fetchAirconIdToken()
         checkSchoolSession(version)
-        return readCachedClassroomToken() || token || viaWebView()
+        if (token && token !== rejectedToken) return token
+        return viaWebView()
       })
     },
     httpGet: async (url, headers) => {
@@ -1111,24 +1206,31 @@ function parseJwtExp(jwt: string): number {
   }
 }
 
-/** 复用本机 Keystore 凭据，通过公开 RSA 公钥加密换取 30 天 idToken（合并并发请求，单次失败冷却 10 分钟，软续期失败优先保留未过期令牌） */
+/** 复用本机 Keystore 凭据换取 30 天 idToken：不强依赖教务登录态，并与全局 CAS 防锁号熔断共享保护 */
 async function fetchAirconIdToken(): Promise<{ token: string; error?: string }> {
   const version = noticeSessionVersion
   const noSession = { token: '', error: 'ACCOUNT_MISMATCH' }
-  if (!isSchoolSessionCurrent(version)) return noSession
-  const cred = await readCred().catch(() => null)
-  if (!isSchoolSessionCurrent(version)) return noSession
-  if (!cred?.username || !cred?.password) {
-    return { token: '', error: 'NO_SAVED_CREDENTIAL' }
+  const activeAccount = localStorage.getItem(SCHOOL_IDENTITY_KEY) || ''
+  const cached = read<{ token: string; exp: number; username: string }>('aircon.jwt')
+  const cachedValid = Boolean(
+    cached?.token &&
+    (!activeAccount || !cached.username || cached.username === activeAccount) &&
+    cached.exp * 1000 - Date.now() > 60_000
+  )
+  if (cachedValid && cached!.exp * 1000 - Date.now() > 24 * 60 * 60 * 1000) {
+    return { token: cached!.token }
   }
-  const activeAccount = localStorage.getItem(SCHOOL_IDENTITY_KEY)
+  const cred = await readCred().catch(() => null)
+  if (!isSchoolSessionCurrent(version)) return cachedValid ? { token: cached!.token } : noSession
+  if (!cred?.username || !cred?.password) {
+    return cachedValid ? { token: cached!.token } : { token: '', error: 'NO_SAVED_CREDENTIAL' }
+  }
   if (activeAccount && activeAccount !== cred.username) {
     return { token: '', error: 'ACCOUNT_MISMATCH' }
   }
-  const cached = read<{ token: string; exp: number; username: string }>('aircon.jwt')
-  const cachedValid = Boolean(cached?.token && cached.username === cred.username && cached.exp * 1000 - Date.now() > 60_000)
-  if (cachedValid && cached!.exp * 1000 - Date.now() > 24 * 60 * 60 * 1000) {
-    return { token: cached!.token }
+  if (autoLoginTripped || isCasLockActive()) {
+    if (cachedValid) return { token: cached!.token }
+    return { token: '', error: 'CAS_TOKEN_ERROR:统一身份认证防锁号保护中，请 5 分钟后再试' }
   }
   return single('aircon:idtoken:' + version + ':' + cred.username, async () => {
     try {
@@ -1145,7 +1247,7 @@ async function fetchAirconIdToken(): Promise<{ token: string; error?: string }> 
         password: cred.password,
         deviceId: getAirconDeviceId()
       })
-      if (!isSchoolSessionCurrent(version)) return noSession
+      if (!isSchoolSessionCurrent(version)) return cachedValid ? { token: cached!.token } : noSession
       const payload = typeof res.data === 'string' && res.data ? JSON.parse(res.data) : {}
       const token = String(payload?.data?.idToken || payload?.idToken || '')
       if (res.status === 200 && token) {
@@ -1155,11 +1257,14 @@ async function fetchAirconIdToken(): Promise<{ token: string; error?: string }> 
         return { token }
       }
       try { localStorage.setItem(AIRCON_FAIL_TS_KEY, String(Date.now())) } catch (_) {}
+      const msg = String(payload?.message || payload?.msg || `HTTP ${res.status}`)
+      if (/被锁住|已锁定|账户锁定|密码错误|用户名或密码|账号或密码/.test(msg)) {
+        tripCasLockFuse('cas_token_rejected')
+      }
       if (cachedValid) return { token: cached!.token }
-      const msg = payload?.message || payload?.msg || `HTTP ${res.status}`
       return { token: '', error: `CAS_TOKEN_ERROR:统一身份认证换取电费令牌失败（${msg}）` }
     } catch (e: any) {
-      if (!isSchoolSessionCurrent(version)) return noSession
+      if (!isSchoolSessionCurrent(version)) return cachedValid ? { token: cached!.token } : noSession
       try { localStorage.setItem(AIRCON_FAIL_TS_KEY, String(Date.now())) } catch (_) {}
       if (cachedValid) return { token: cached!.token }
       return { token: '', error: `CAS_TOKEN_NETWORK:统一身份认证网络异常（${e?.message || 'network'}）` }
@@ -1231,12 +1336,12 @@ async function ensureCwpayInHiddenWebView(): Promise<boolean> {
   let landed = await engine.load(CWPAY_CAS_LOGIN_URL, 15_000)
   if (isCwpayReadyUrl(landed)) return true
   if (isCasPage(landed)) {
-    if (autoLoginTripped) return false
+    if (autoLoginTripped || isCasLockActive()) return false
     const cred = await readCred().catch(() => null)
     if (!cred?.username || !cred?.password) return false
     const fillRes = await engine.run(fillJs(cred)).catch(() => 'error')
     if (fillRes === 'abort-risk' || fillRes === 'abort-captcha') {
-      autoLoginTripped = true
+      tripCasLockFuse('cwpay_' + fillRes)
       return false
     }
     if (fillRes === 'filled' || fillRes === 'filled+clicked') {
@@ -1254,6 +1359,7 @@ async function ensureCwpayInHiddenWebView(): Promise<boolean> {
 }
 
 let cwpayFetchSeq = 0
+let cwpayPreferWebView = false
 
 async function cwpayWebViewPost(url: string, body: unknown, headers: Record<string, string>) {
   const cur = (await browser.currentUrl().catch(() => ({ url: '' }))) as { url?: string; hiddenUrl?: string }
@@ -1340,9 +1446,16 @@ async function cwpayWebViewPost(url: string, body: unknown, headers: Record<stri
 }
 
 async function cwpayDirectPost(url: string, body: unknown, headers: Record<string, string>) {
-  const cookie = (await browser.cookies({ url: CWPAY_ORIGIN + '/xysf/' }).catch(() => ({ cookies: '' }))).cookies || ''
+  if (cwpayPreferWebView) {
+    return withEngine(() => cwpayWebViewPost(url, body, headers), 'high')
+  }
+  const cookie =
+    (await browser.cookies({ url }).catch(() => ({ cookies: '' }))).cookies ||
+    (await browser.cookies({ url: CWPAY_ORIGIN + '/xysf/' }).catch(() => ({ cookies: '' }))).cookies ||
+    ''
   if (!cookie.trim()) {
-    return { status: 401, url, data: '', error: 'auth' as const }
+    cwpayPreferWebView = true
+    return withEngine(() => cwpayWebViewPost(url, body, headers), 'high')
   }
   const reqHeaders: Record<string, string> = {
     'User-Agent': NOTICE_UA,
@@ -1371,14 +1484,24 @@ async function cwpayDirectPost(url: string, body: unknown, headers: Record<strin
     const location = locKey ? String(resHeaders[locKey] || '') : ''
     const landed = location || res.url || url
     const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
-    if (status === 401 || status === 403 || (status >= 300 && status < 400)) {
-      return { status, url: landed, data: text, error: 'auth' as const }
+    const authBounce =
+      status === 401 ||
+      status === 403 ||
+      (status >= 300 && status < 400) ||
+      /login\.aspx|CasLogin\.aspx|cas\.haust\.edu\.cn/i.test(landed) ||
+      /"RetCode"\s*:\s*"N"|login\.aspx|统一身份认证|Object moved/i.test(text)
+    if (authBounce) {
+      // CapacitorHttp 不回写 ASP.NET Set-Cookie（如 CSRF 校验 Cookie），遇鉴权反弹无缝切回 WebView 同源 fetch
+      cwpayPreferWebView = true
+      diagLog('auth:cwpay', `direct post auth bounce status=${status}, switching to webview`, 'warn')
+      return withEngine(() => cwpayWebViewPost(url, body, headers), 'high')
     }
     return { status, url: landed, data: text }
   } catch (err: any) {
     // 直连 HTTP 异常时再回退到隐藏 WebView 兜底
+    cwpayPreferWebView = true
     log('cwpayDirectPost fallback:', err?.message || String(err))
-    return withEngine(() => cwpayWebViewPost(url, body, headers), 'normal')
+    return withEngine(() => cwpayWebViewPost(url, body, headers), 'high')
   }
 }
 
@@ -1624,21 +1747,24 @@ async function silentReloginChaoxing(bypassCooldown = false): Promise<boolean> {
     log('silentReloginChaoxing fail', reason)
     if (reason === 'captcha' || reason === 'rate_limit') {
       chaoxingAutoLoginTripped = true
+      diagLog('auth:chaoxing', `silent relogin tripped reason=${reason}`, 'warn')
       lastChaoxingRecovery = {
         state: 'risk_required',
         message: '学习通触发安全验证，请手动完成校验'
       }
     } else if (reason === 'credentials' || reason === 'locked') {
       chaoxingAutoLoginTripped = true
+      diagLog('auth:chaoxing', `silent relogin blocked reason=${reason}`, 'warn')
       lastChaoxingRecovery = {
         state: 'manual_required',
         message: '学习通账号凭据失效或被锁定，请重新登录'
       }
     } else {
-      // 网络抖动或超时不触发进程熔断且清除冷却，联网后可直接重试
-      writeLastAutoLoginAt(0, CHAOXING_AUTO_LOGIN_TS_KEY)
+      // 保留 60 秒冷却时间戳，防止网络波动或切页连续拉起隐藏 WebView 撞出超星滑块风控
+      diagLog('auth:chaoxing', `silent relogin transient fail reason=${reason}, keeping cooldown`, 'warn')
       lastChaoxingRecovery = {
         state: 'retryable',
+        retryAt: now + AUTO_LOGIN_COOLDOWN_MS,
         message: '学习通网络波动，当前显示上次缓存'
       }
     }
@@ -1970,6 +2096,67 @@ export const androidApi = {
     return result
   }),
   dormElectricity: dormElectricityService,
+  /** 单独授权统一支付平台（cwpay.haust.edu.cn），不动教务会话也不触发教务重登 */
+  authorizeDormElectricity: () =>
+    withEngine(async () => {
+      authOverlayActive = true
+      cwpayPreferWebView = true
+      try {
+        // 先试一次静默续登并实测 CSRF 接口可用，避免假阳性空转
+        if (await ensureCwpayInHiddenWebView().catch(() => false)) {
+          const probe = await cwpayWebViewPost(`${CWPAY_ORIGIN}/xysf/api/Token/Csrf`, {}, {}).catch(() => null)
+          if (probe && !probe.error && probe.status >= 200 && probe.status < 300 && probe.data && !/login\.aspx|统一身份认证|</i.test(probe.data)) {
+            dormElectricityService.resetSession?.()
+            diagLog('auth:cwpay', 'silent authorize verified via csrf')
+            return true
+          }
+        }
+        await browser.open({ url: CWPAY_CAS_LOGIN_URL, title: '授权统一支付平台（宿舍电费）' })
+        const deadline = Date.now() + 3 * 60 * 1000
+        const cred = !autoLoginTripped && !isCasLockActive() ? await readCred().catch(() => null) : null
+        let autoFilled = false
+        let authorized = false
+        while (Date.now() < deadline) {
+          await sleep(800)
+          let open = true
+          try {
+            open = (await browser.isOpen()).open
+          } catch (_) {}
+          if (!open) break
+          let cur = ''
+          try {
+            cur = (await browser.currentUrl()).url || ''
+          } catch (_) {}
+          if (isCwpayReadyUrl(cur)) {
+            authorized = true
+            break
+          }
+          if (cred && !autoFilled && isCasPage(cur) && !autoLoginTripped && !isCasLockActive()) {
+            try {
+              const res = await overlay.run(fillJs(cred))
+              if (res === 'abort-risk' || res === 'abort-captcha') {
+                tripCasLockFuse('cwpay_overlay_' + res)
+                autoFilled = true
+              } else if (res === 'filled' || res === 'filled+clicked') {
+                autoFilled = true
+              }
+            } catch (_) {}
+          }
+        }
+        await browser.close(authorized ? { successMessage: '✓ 统一支付平台授权成功，正在加载…' } : undefined).catch(() => undefined)
+        if (!authorized) {
+          const cookie = (await browser.cookies({ url: CWPAY_ORIGIN + '/xysf/' }).catch(() => ({ cookies: '' }))).cookies || ''
+          authorized = cookie.trim().length > 0
+        }
+        if (authorized) {
+          dormElectricityService.resetSession?.()
+          diagLog('auth:cwpay', 'interactive authorize ok')
+        }
+        return authorized
+      } finally {
+        authOverlayActive = false
+      }
+    }, 'high'),
   /* 状态判定也要排队：它同样会 load 隐藏 WebView，插队会把别人的页面顶掉 */
   status: async () => {
     await checkRuntimeVersion()
@@ -2002,6 +2189,7 @@ export const androidApi = {
           const account = localStorage.getItem(SCHOOL_IDENTITY_KEY) || prev?.username
           if (account !== options.username) {
             if (!(await clearSchoolCookies())) throw new Error('无法清除原教务会话，请重试')
+            await engine.load('about:blank', 3000).catch(() => {})
             clearAccountCache()
           }
         }
@@ -2121,7 +2309,7 @@ export const androidApi = {
 
   fetchNoticeImage: fetchNoticeImageDataUrl,
 
-  refreshCard: () => refreshSchoolData('card', () => card.fetchCard(engine), 'high'),
+  refreshCard: () => refreshSchoolData('card', () => card.fetchCard(engine), 'high', { verifyPortal: true }),
 
   classroomMeta: (campus?: string) => {
     const version = noticeSessionVersion
@@ -2254,6 +2442,7 @@ export const androidApi = {
       clearSchoolCookies(),
       browser.clearCookiesForHosts({ hosts: CHAOXING_HOSTS }).then(({ ok }) => ok)
     ])
+    await engine.load('about:blank', 3000).catch(() => {})
     clearAccountCache()
     clearChaoxingCache()
     localStorage.removeItem(SCHOOL_IDENTITY_KEY)

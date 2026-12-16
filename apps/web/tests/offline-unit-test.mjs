@@ -109,7 +109,7 @@ async function testRefreshAdapters() {
         return url
       },
       waitFor: async (script, timeout, interval) => {
-        assert.deepEqual([timeout, interval], [8000, 250])
+        assert.deepEqual([timeout, interval], [12000, 300])
         const run = (innerText) => vm.runInNewContext(script, { document: { body: { innerText } }, location: { href: desktopCard.URL_INDEX } })
         assert.equal(run('校园卡余额 -元'), false)
         return run('校园卡余额 0.00元')
@@ -2822,6 +2822,85 @@ async function runTests() {
     const r3 = await dormSvc.listRooms({ stage: 'areas' }, { force: true })
     assert.equal(r3.status, 'ok')
     assert.ok(postCalls > callsAfterFirst, 'force=true 应绕过缓存重新拉取')
+  }
+
+  console.log('67. Testing diagnostic PII redaction & GitHub Issue builder...')
+  {
+    const { sanitizeDiagnosticText, sanitizeDiagnosticUrl, buildGitHubIssueUrl } = await import('../src/lib/diagnostics.ts')
+    const dirty = 'login fail user=202412345678 phone=13812345678 password=MySecret! cookie=JSESSIONID=abc123 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyMDI0MTIzNDU2NzgifQ.signaturePayload123 https://cas.haust.edu.cn/cas/login;jsessionid=XYZ?service=foo&ticket=ST-999'
+    const clean = sanitizeDiagnosticText(dirty)
+    assert.ok(!clean.includes('202412345678'), '学号必须被脱敏')
+    assert.ok(!clean.includes('13812345678'), '手机号必须被脱敏')
+    assert.ok(!clean.includes('MySecret!'), '密码必须被脱敏')
+    assert.ok(!clean.includes('signaturePayload123'), '裸 JWT 必须被脱敏')
+    assert.ok(clean.includes('[JWT]'), '裸 JWT 应替换为 [JWT]')
+    assert.ok(!clean.includes('XYZ'), 'jsessionid 必须被脱敏')
+    assert.ok(!clean.includes('ST-999'), 'URL ticket 参数必须被剥离')
+    assert.equal(
+      sanitizeDiagnosticUrl('https://cas.haust.edu.cn/cas/login;jsessionid=ABCDEF?service=http://jwgl.haust.edu.cn'),
+      'https://cas.haust.edu.cn/cas/login;jsessionid=[REDACTED]'
+    )
+    const issueUrl = buildGitHubIssueUrl('### test report')
+    assert.ok(issueUrl.startsWith('https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/issues/new?'))
+    assert.equal(
+      classifySchoolPage('https://cas-haust-edu-cn-s.haust.edu.cn/cas/login;jsessionid=ABCDEF?service=https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/'),
+      'expired',
+      '带 jsessionid 的 CAS 登录页必须识别为 expired'
+    )
+    assert.equal(
+      classifySchoolPage('https://cas.haust.edu.cn/authserver/login?service=https://jwgl.haust.edu.cn/'),
+      'expired',
+      'authserver 登录页必须识别为 expired'
+    )
+  }
+
+  console.log('68. Testing Umami DAU daily event deduplication & cache token persistence...')
+  {
+    const mem = new Map()
+    const origLS = globalThis.localStorage
+    const origFetch = globalThis.fetch
+    const origWindow = globalThis.window
+    const requests = []
+    globalThis.localStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k)
+    }
+    globalThis.window = {
+      screen: { width: 412, height: 915 },
+      setTimeout,
+      clearTimeout,
+      addEventListener() {},
+      removeEventListener() {}
+    }
+    globalThis.fetch = async (url, init) => {
+      requests.push({ url, headers: init?.headers || {}, body: JSON.parse(String(init?.body || '{}')) })
+      return { ok: true, status: 200, json: async () => ({ cache: 'umami-daily-token-1' }) }
+    }
+    try {
+      const dau = await import('../src/lib/dau.ts?t=' + Date.now())
+      dau.writeDauEnabled(true)
+      dau.setDauAppVersion('0.3.7')
+      dau.trackAppEvent('tab_home')
+      await new Promise((r) => setTimeout(r, 30))
+      assert.equal(requests.length, 1, '首次事件应发送 1 次')
+      assert.equal(requests[0].body.payload.tag, 'v0.3.7', '版本号 tag 应准确携带')
+      dau.trackAppEvent('tab_home')
+      await new Promise((r) => setTimeout(r, 30))
+      assert.equal(requests.length, 1, '同日重复事件必须去重')
+      dau.trackAppEvent('tab_dashboard')
+      await new Promise((r) => setTimeout(r, 30))
+      assert.equal(requests.length, 2, '不同功能应正常发送')
+      assert.equal(requests[1].headers['x-umami-cache'], 'umami-daily-token-1', '应复用持久化的 x-umami-cache')
+      // 模拟关闭统计时清理本地持久化缓存
+      dau.writeDauEnabled(false)
+      assert.equal(mem.get('haust:dau_umami_cache_v1'), undefined, '关闭统计应清除 x-umami-cache')
+      assert.equal(mem.get('haust:dau_events_day_v1'), undefined, '关闭统计应清除当日事件去重缓存')
+    } finally {
+      globalThis.localStorage = origLS
+      globalThis.fetch = origFetch
+      globalThis.window = origWindow
+    }
   }
 
   console.log('ALL OFFLINE UNIT TESTS PASSED')

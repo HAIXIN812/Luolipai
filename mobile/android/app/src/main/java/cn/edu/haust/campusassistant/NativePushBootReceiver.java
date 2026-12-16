@@ -24,6 +24,7 @@ public class NativePushBootReceiver extends BroadcastReceiver {
             LiveCourseController.refreshNow(context);
             LiveCourseController.scheduleBedtime(context);
             DailyNoticeDigestController.scheduleNext(context);
+            CampusWidgetStore.refreshAllWidgets(context);
         }
     }
 }

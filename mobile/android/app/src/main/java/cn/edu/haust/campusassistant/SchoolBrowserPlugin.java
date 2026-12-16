@@ -1439,6 +1439,9 @@ public class SchoolBrowserPlugin extends Plugin {
                 };
                 view.getSettings().setJavaScriptEnabled(true);
                 view.getSettings().setDomStorageEnabled(true);
+                view.getSettings().setAllowFileAccess(false);
+                view.getSettings().setAllowContentAccess(false);
+                view.getSettings().setSaveFormData(false);
                 view.getSettings().setUserAgentString(userAgent);
                 view.setWebViewClient(new WebViewClient() {
                     @Override
@@ -1607,6 +1610,9 @@ public class SchoolBrowserPlugin extends Plugin {
 
                 view.getSettings().setJavaScriptEnabled(true);
                 view.getSettings().setDomStorageEnabled(true);
+                view.getSettings().setAllowFileAccess(false);
+                view.getSettings().setAllowContentAccess(false);
+                view.getSettings().setSaveFormData(false);
                 view.getSettings().setUserAgentString(userAgent);
                 view.setWebViewClient(new WebViewClient() {
                     @Override
@@ -1921,6 +1927,9 @@ public class SchoolBrowserPlugin extends Plugin {
 
                 view.getSettings().setJavaScriptEnabled(true);
                 view.getSettings().setDomStorageEnabled(true);
+                view.getSettings().setAllowFileAccess(false);
+                view.getSettings().setAllowContentAccess(false);
+                view.getSettings().setSaveFormData(false);
                 view.getSettings().setLoadsImagesAutomatically(false);
                 view.getSettings().setBlockNetworkImage(true);
                 if (userAgent != null && !userAgent.isEmpty()) {
@@ -2448,7 +2457,7 @@ public class SchoolBrowserPlugin extends Plugin {
                 }
                 List<String[]> removals = new ArrayList<>();
                 Set<String> seenRemovals = new LinkedHashSet<>();
-                String[] haustPaths = {"/", "/xysf/", "/xysf/aAppPage/", "/xysf/api/", "/eams/", "/cas/"};
+                String[] haustPaths = {"/", "/xysf/", "/xysf/aAppPage/", "/xysf/api/", "/eams/", "/cas/", "/authserver/"};
                 String[] chaoxingPaths = {"/", "/work/", "/exam-ans/", "/v2/", "/widget/", "/mycourse/"};
                 for (String host : hosts) {
                     boolean isHaust = host.equals("haust.edu.cn") || host.endsWith(".haust.edu.cn");
@@ -2521,6 +2530,9 @@ public class SchoolBrowserPlugin extends Plugin {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSaveFormData(false);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setUserAgentString(UA);
@@ -2545,7 +2557,9 @@ public class SchoolBrowserPlugin extends Plugin {
     /** evaluateJavascript 返回的是 JSON 字面量：字符串会被引号+转义包住，这里还原 */
     private Object unquote(String v) {
         if (v == null) return null;
-        if ("null".equals(v)) return null;
+        if ("null".equals(v) || "undefined".equals(v)) return null;
+        if ("true".equals(v)) return Boolean.TRUE;
+        if ("false".equals(v)) return Boolean.FALSE;
         if (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"")) {
             try {
                 return new org.json.JSONTokener(v).nextValue();

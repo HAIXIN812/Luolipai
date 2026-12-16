@@ -31,6 +31,7 @@ public class NativePushReceiver extends BroadcastReceiver {
     public static final String KEY_SCHEDULES = "schedules_json";
 
     public static final String CHANNEL_COURSE = "haust_course";
+    public static final String CHANNEL_COURSE_LIVE = "haust_course_live";
     public static final String CHANNEL_EXAM = "haust_exam";
     public static final String CHANNEL_POWER = "haust_power";
     public static final String CHANNEL_DIGEST = "haust_digest";
@@ -96,9 +97,22 @@ public class NativePushReceiver extends BroadcastReceiver {
         if (nm == null) return;
 
         createChannel(nm, CHANNEL_COURSE, "上课提醒", "课前自动提醒课程名称、教室与开课时间", NotificationManager.IMPORTANCE_HIGH);
+        createSilentLiveChannel(nm, CHANNEL_COURSE_LIVE, "课程实时活动", "状态栏实况胶囊、超级岛与上课进度条（静音刷新）");
         createChannel(nm, CHANNEL_EXAM, "考试与作业截止", "教务考试倒计时与学习通作业截止提醒", NotificationManager.IMPORTANCE_HIGH);
         createChannel(nm, CHANNEL_POWER, "低电量预警", "宿舍电费或空调电费低于设定阈值时提醒", NotificationManager.IMPORTANCE_HIGH);
         createChannel(nm, CHANNEL_DIGEST, "每日早报", "每日定时汇总今日课程安排与近期考试", NotificationManager.IMPORTANCE_DEFAULT);
+    }
+
+    private static void createSilentLiveChannel(NotificationManager nm, String id, String name, String desc) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (nm.getNotificationChannel(id) != null) return;
+        // Android 16 / 澎湃 3 实况胶囊要求 IMPORTANCE_DEFAULT 及以上，关闭提示音与震动避免按分钟刷新打扰
+        NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(desc);
+        ch.setSound(null, null);
+        ch.enableVibration(false);
+        ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
     }
 
     private static void createChannel(NotificationManager nm, String id, String name, String desc, int importance) {

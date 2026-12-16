@@ -66,6 +66,18 @@ export function DormBinding({ room, onSave }: {
 
   return (
     <form className="dorm-binding school-login" onSubmit={save}>
+      <div
+        style={{
+          padding: '9px 12px',
+          borderRadius: 12,
+          background: 'rgba(85, 96, 245, 0.08)',
+          fontSize: 12,
+          lineHeight: 1.5,
+          color: 'var(--muted)'
+        }}
+      >
+        <strong style={{ color: 'var(--text)' }}>空调专用电表</strong>：仅管宿舍空调供电，与日常照明/插座电表分开计费、需分别绑定。
+      </div>
       <label>校区／园区<select value={areaId} disabled><option value={areaId}>{campus}</option></select></label>
       <label>楼栋
         <select value={selectedBuildId} disabled={saving || !buildings.options.length} required onChange={event => {

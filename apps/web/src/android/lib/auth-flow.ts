@@ -99,12 +99,13 @@ export function authPageScript(
   return `(() => {
     const school = ${school};
     const command = ${JSON.stringify(command)};
-    if (location.protocol !== 'https:' || !(school
-      ? /^(?:cas(?:-haust-edu-cn-s)?|webvpn|vpn|jwgl-haust-edu-cn-s)\\.haust\\.edu\\.cn$/.test(location.hostname)
+    const protoOk = school ? (location.protocol === 'https:' || location.protocol === 'http:') : location.protocol === 'https:';
+    if (!protoOk || !(school
+      ? /^(?:cas(?:-haust-edu-cn-s)?|webvpn|vpn|jwgl(?:-haust-edu-cn-s)?)\\.haust\\.edu\\.cn$/.test(location.hostname)
       : location.hostname === 'passport2.chaoxing.com')) return null;
     if (school && command === 'password' &&
         !(/^cas(?:-haust-edu-cn-s)?\\.haust\\.edu\\.cn$/.test(location.hostname) &&
-          /^\\/cas\\/login\\/?$/.test(location.pathname))) return 'wrong-page';
+          /^\\/(?:cas|authserver)\\/login(?:;[^/]*)?\\/?$/i.test(location.pathname))) return 'wrong-page';
     const fields = ${JSON.stringify(fields)};
     const visible = (el) => !!el && el.getClientRects().length > 0 &&
       getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden],[aria-hidden="true"]');
@@ -158,7 +159,8 @@ export function authPageScript(
         error: all('[role=alert],#msg,#errorMsg,#errMsg,#errorTip,#err-txt,#err-txt2,#phoneMsg,#pwdMsg,#vercodeMsg,.err-tip,.err-txt,.error,.error-msg,.errorMsg,.login-error,.layui-layer-content,.toast,.tips-error')
           .map(textOf).filter(Boolean).join('\\n'),
         complex: all('#captcha .cx_captcha_wrap,.cx_captcha_wrap,.cx_captcha_pop,.cx-captcha,.cx_captcha,.cxCaptcha,[class*="cx_captcha" i],.geetest_panel,.geetest_popup_wrap,.geetest_box,.geetest_holder,.geetest_slider,.captcha-box,.nc_wrapper,.slider-captcha,[id*="slider" i],[class*="drag-verify" i],iframe[src*="captcha" i],iframe[src*="geetest" i]')
-          .some((el) => el.clientHeight >= 25 && el.clientWidth >= 80),
+          .some((el) => el.clientHeight >= 25 && el.clientWidth >= 80) ||
+          /二次认证|二次验证|强制修改密码|请先修改密码|弱密码|安全验证|手机绑定|绑定手机|滑动完成拼图|向右滑动/.test(body),
         captcha: !!captcha,
         image: !!captchaImage,
         dataUrl: toImage(captchaImage),

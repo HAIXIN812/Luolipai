@@ -95,25 +95,41 @@ public class NativePushPlugin extends Plugin {
     @PluginMethod
     public void openNotificationSettings(PluginCall call) {
         Context ctx = getContext();
-        try {
-            Intent intent;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
-            } else {
-                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", ctx.getPackageName(), null));
-            }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(intent);
-            JSObject ret = new JSObject();
-            ret.put("opened", true);
-            call.resolve(ret);
-        } catch (Exception e) {
-            JSObject ret = new JSObject();
-            ret.put("opened", false);
-            call.resolve(ret);
+        boolean preferPromoted = Boolean.TRUE.equals(call.getBoolean("promoted", false));
+        String pkg = ctx.getPackageName();
+        boolean opened = false;
+        Intent[] candidates;
+        if (preferPromoted && Build.VERSION.SDK_INT >= 36) {
+            candidates = new Intent[]{
+                    new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS")
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
+                    new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
+                    new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
+            };
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            candidates = new Intent[]{
+                    new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
+                    new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
+            };
+        } else {
+            candidates = new Intent[]{
+                    new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
+            };
         }
+        for (Intent intent : candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+                break;
+            } catch (Exception ignored) {
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -396,6 +412,8 @@ public class NativePushPlugin extends Plugin {
         ret.put("liveSessionCount", liveCount);
         ret.put("scheduledCount", scheduledCount + liveCount + (LiveCourseController.isBedtimeEnabled(ctx) ? 1 : 0));
         ret.put("sdkInt", Build.VERSION.SDK_INT);
+        ret.put("isXiaomiDevice", XiaomiFocusIslandHelper.isXiaomiDevice());
+        ret.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
         return ret;
     }
 }

@@ -608,10 +608,13 @@ public final class LiveCourseController {
         int minutesLeft;
         String statusLine;
         String shortChip;
-        Integer progressPercent = null;
+        int progressPercent;
 
         if (phase == Phase.BEFORE_CLASS) {
             minutesLeft = (int) Math.max(0, Math.ceil((s.startAt - now) / 60_000.0));
+            long preWindow = Math.max(60_000L, s.startAt - s.remindAt);
+            long preElapsed = Math.max(0L, Math.min(preWindow, now - s.remindAt));
+            progressPercent = (int) (preElapsed * 100L / preWindow);
             statusLine = minutesLeft <= 0 ? "准备上课" : "还有 " + minutesLeft + " 分钟上课";
             if ("room".equals(chipMode) && !s.room.isEmpty()) {
                 shortChip = trimChip(s.room);
@@ -649,7 +652,7 @@ public final class LiveCourseController {
         );
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(ctx, NativePushReceiver.CHANNEL_COURSE)
+                ? new Notification.Builder(ctx, NativePushReceiver.CHANNEL_COURSE_LIVE)
                 : new Notification.Builder(ctx);
 
         builder.setSmallIcon(R.drawable.ic_stat_kexiaomiao)
@@ -661,23 +664,20 @@ public final class LiveCourseController {
                 .setDeleteIntent(mutePi)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                // 避免 ColorOS 等系统吞掉 Chronometer，使用前台服务按分钟精确刷新纯文本
+                // 避免 ColorOS / HyperOS 吞掉 Chronometer，使用前台服务按分钟精确刷新纯文本
                 .setShowWhen(false)
                 .setUsesChronometer(false)
-                .setCategory(progressPercent != null ? Notification.CATEGORY_PROGRESS : Notification.CATEGORY_EVENT);
+                .setCategory(Notification.CATEGORY_PROGRESS);
 
-        if (progressPercent != null) {
-            if (Build.VERSION.SDK_INT >= 36) {
-                Notification.ProgressStyle style = new Notification.ProgressStyle()
-                        .setProgressTrackerIcon(Icon.createWithResource(ctx, R.drawable.ic_live_dot))
-                        .setProgressSegments(Collections.singletonList(new Notification.ProgressStyle.Segment(100)))
-                        .setProgress(progressPercent);
-                builder.setStyle(style);
-            } else {
-                builder.setProgress(100, progressPercent, false);
-                builder.setStyle(new Notification.BigTextStyle().bigText(expanded));
-            }
+        // Android 16 / 澎湃 3 课前倒计时与上课中全程统一 ProgressStyle，提升超级岛/流体云晋升稳定性
+        if (Build.VERSION.SDK_INT >= 36) {
+            Notification.ProgressStyle style = new Notification.ProgressStyle()
+                    .setProgressTrackerIcon(Icon.createWithResource(ctx, R.drawable.ic_live_dot))
+                    .setProgressSegments(Collections.singletonList(new Notification.ProgressStyle.Segment(100)))
+                    .setProgress(progressPercent);
+            builder.setStyle(style);
         } else {
+            builder.setProgress(100, progressPercent, false);
             builder.setStyle(new Notification.BigTextStyle().bigText(expanded));
         }
 
@@ -712,12 +712,24 @@ public final class LiveCourseController {
         builder.getExtras().putBoolean("android.requestPromotedOngoing", true);
         builder.getExtras().putCharSequence("android.shortCriticalText", shortChip);
 
+        // 小米澎湃 OS 焦点通知 / 超级岛 param_v2 双轨兼容（非小米设备自动跳过）
+        XiaomiFocusIslandHelper.attachFocusParams(
+                ctx,
+                builder,
+                "kexiaomiao_course",
+                s.name,
+                s.room.isEmpty() ? statusLine : (statusLine + " · " + s.room),
+                shortChip,
+                progressPercent,
+                "#5560F5"
+        );
+
         return builder.build();
     }
 
     private static String trimChip(String raw) {
         String s = raw == null ? "" : raw.trim();
-        if (s.length() <= 7) return s;
-        return s.substring(0, 7);
+        if (s.length() <= 5) return s;
+        return s.substring(0, 5);
     }
 }

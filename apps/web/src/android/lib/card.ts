@@ -13,8 +13,9 @@ const EXTRACT_JS = String.raw`(() => {
   const url = location.href || '';
   const isLogin = /统一身份认证|统一认证|用户登录|忘记密码/.test(text) || /\/cas\/|loginExt|passport/i.test(url);
   const patterns = [
-    /校园卡[\s\S]{0,30}?余额[：:\s]*([\d]+(?:\.[\d]+)?)\s*元/,
-    /余额[：:\s]*([\d]+(?:\.[\d]+)?)\s*元/
+    /(?:校园卡|一卡通)[\s\S]{0,36}?余额[：:\s¥￥]*([\d]+(?:\.[\d]+)?)\s*元?/,
+    /余额[：:\s¥￥]*([\d]+(?:\.[\d]+)?)\s*元/,
+    /(?:校园卡|一卡通)[\s\S]{0,24}?[¥￥]\s*([\d]+(?:\.[\d]+)?)/
   ];
   let balance = null;
   for (const re of patterns) {
@@ -25,10 +26,13 @@ const EXTRACT_JS = String.raw`(() => {
     }
   }
   const i = text.indexOf('校园卡');
+  const hasDashYuan = /(?:校园卡|一卡通|余额)[\s\S]{0,20}[-—–]\s*元/.test(text);
   return JSON.stringify({
     balance: balance,
     isLogin: isLogin,
     url: url,
+    textLen: text.length,
+    hasDashYuan: hasDashYuan,
     context: i >= 0 ? norm(text.slice(i, i + 60)) : ''
   });
 })()`
@@ -53,14 +57,15 @@ async function fetchCard(engine) {
   assertSession(landed)
   const waitForBalance = "(() => { const raw = " + EXTRACT_JS + "; const data = JSON.parse(raw); " +
     'return data.isLogin || data.balance !== null ? raw : false; })()'
-  const raw = await engine.waitFor(waitForBalance, 8000, 250) || await engine.run(EXTRACT_JS)
+  const raw = await engine.waitFor(waitForBalance, 12000, 300) || await engine.run(EXTRACT_JS)
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw
   if (data?.url) assertSession(data.url)
   if (data?.isLogin) {
     throw Object.assign(new Error('校园卡登录已失效'), { code: 'NO_SESSION' })
   }
   if (data?.balance == null) {
-    throw Object.assign(new Error('校园卡页面未返回有效余额'), { code: 'CARD_DATA_UNAVAILABLE' })
+    const detail = `hasCard=${Boolean(data?.context)},dashYuan=${Boolean(data?.hasDashYuan)},len=${Number(data?.textLen) || 0}`
+    throw Object.assign(new Error(`校园卡页面未返回有效余额 (${detail})`), { code: 'CARD_DATA_UNAVAILABLE' })
   }
   return { fetchedAt: new Date().toISOString(), balance: data.balance, context: data.context || '' }
 }

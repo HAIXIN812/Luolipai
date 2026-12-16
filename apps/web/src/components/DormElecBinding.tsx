@@ -23,15 +23,18 @@ function useDormOptions(query: DormRoomListQuery | null) {
   }
 }
 
-export function DormElecBinding({ room, onSave, onLogin }: {
+export function DormElecBinding({ room, schoolLoggedIn, onSave, onLogin, onAuthorizeDorm }: {
   room: DormRoom | null
+  schoolLoggedIn?: boolean
   onSave: (room: DormRoom) => Promise<boolean>
   onLogin?: () => void
+  onAuthorizeDorm?: () => Promise<boolean>
 }) {
   const [areaId, setAreaId] = useState(room?.areaId || '')
   const [buildId, setBuildId] = useState(room?.buildId || '')
   const [roomId, setRoomId] = useState(room?.roomId || '')
   const [saving, setSaving] = useState(false)
+  const [authorizing, setAuthorizing] = useState(false)
   const [saveError, setSaveError] = useState('')
 
   const areasQuery = useMemo<DormRoomListQuery>(() => ({ stage: 'areas' }), [])
@@ -82,6 +85,18 @@ export function DormElecBinding({ room, onSave, onLogin }: {
 
   return (
     <form className="dorm-binding school-login" onSubmit={save}>
+      <div
+        style={{
+          padding: '9px 12px',
+          borderRadius: 12,
+          background: 'rgba(30, 155, 114, 0.09)',
+          fontSize: 12,
+          lineHeight: 1.5,
+          color: 'var(--muted)'
+        }}
+      >
+        <strong style={{ color: 'var(--text)' }}>宿舍照明电表</strong>：管日常照明与桌边插座用电，与空调专用电表分开计费、需分别绑定。
+      </div>
       <label>
         园区（乾园 / 西苑 / 嘉园 / 菁园）
         <select
@@ -134,12 +149,34 @@ export function DormElecBinding({ room, onSave, onLogin }: {
       {room?.displayName && !selectedRoom ? <small>当前绑定：{room.displayName}</small> : null}
       {failed ? (
         <>
-          <p role="alert" className="bodycopy">{failed.error}</p>
+          <p role="alert" className="bodycopy">
+            {failed.authRequired && schoolLoggedIn
+              ? '教务已登录，但统一支付平台（宿舍电费）会话未就绪。点击下方完成一次授权即可加载园区。'
+              : failed.error}
+          </p>
           <div style={{ display: 'flex', gap: 8 }}>
-            {failed.authRequired && onLogin ? (
+            {failed.authRequired && schoolLoggedIn && onAuthorizeDorm ? (
+              <button
+                type="button"
+                className="primary"
+                disabled={authorizing}
+                onClick={async () => {
+                  if (authorizing) return
+                  setAuthorizing(true)
+                  try {
+                    const ok = await onAuthorizeDorm()
+                    if (ok) failed.retry()
+                  } finally {
+                    setAuthorizing(false)
+                  }
+                }}
+              >
+                {authorizing ? '授权中…' : '授权支付平台'}
+              </button>
+            ) : failed.authRequired && !schoolLoggedIn && onLogin ? (
               <button type="button" className="primary" onClick={onLogin}>去登录教务</button>
             ) : null}
-            <button type="button" className="softbtn" onClick={failed.retry}>重新加载</button>
+            <button type="button" className="softbtn" disabled={authorizing} onClick={failed.retry}>重新加载</button>
           </div>
         </>
       ) : null}

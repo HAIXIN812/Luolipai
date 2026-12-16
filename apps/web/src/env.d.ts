@@ -4,7 +4,11 @@ declare global {
       nativeAuth?: (request: import('./types').AuthRequest, options: import('./types').AuthOptions) => Promise<import('./types').AuthResult>
       saveImageToGallery?: (dataUrl: string, filename?: string) => Promise<import('./types').GalleryResult>
       chaoxingLogin?: () => Promise<{ loggedIn: boolean }>
-      chaoxingDashboard?: (onWorks?: (works: import('./types').ChaoxingWork[]) => void) => Promise<import('./types').ChaoxingDashboard>
+      clearReloginCooldown?: (platform?: 'school' | 'chaoxing') => void
+      chaoxingDashboard?: (
+        onWorks?: (works: import('./types').ChaoxingWork[]) => void,
+        opts?: { bypassCooldown?: boolean }
+      ) => Promise<import('./types').ChaoxingDashboard>
       chaoxingActivities?: (ignoredCourses?: string[]) => Promise<import('./types').ChaoxingActivitiesResult>
       chaoxingProgress?: (ignoredCourses?: string[]) => Promise<import('./types').ChaoxingProgressResult>
       chaoxingCourses?: () => Promise<{ loggedIn: boolean; authRequired?: boolean; courses: import('./types').ChaoxingCourse[]; error?: string }>

@@ -14,7 +14,7 @@ type Campus3DGeometry = {
 
 const landmarkNames: Partial<Record<CampusData['campusId'], RegExp>> = {
   kaiyuan: /^(图书馆|开元会议中心|体育馆|博园|公教[1-5]教学楼|工科[1-6]号楼|文科[12]号楼|致远楼|农医教学楼|龙门实验室|嘉园17号楼|菁园1[56]号楼)$/,
-  xiyuan: /^((1|2|3|4|5|9|10)号楼|图书馆|体育馆|科大游泳馆|南九音乐厅|南苑餐厅|北苑餐厅|中国轴承陈列馆)$/
+  xiyuan: /^((1|2|3|4|5|9|10)号楼|图书馆|体育馆|科大游泳馆|南九音乐厅|南院食堂（南苑餐厅）|北苑餐厅|中国轴承陈列馆)$/
 }
 
 type CampusModel = { geometry: Campus3DGeometry; buildings: CampusData['buildings']; roofs: CampusParts }

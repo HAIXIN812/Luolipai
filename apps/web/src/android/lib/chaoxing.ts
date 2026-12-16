@@ -134,20 +134,65 @@ export function isChaoxingWorkExpired(
   return false
 }
 
-export function buildChaoxingTodos(works: ChaoxingWork[], exams: ChaoxingExam[]): ChaoxingTodo[] {
+export function isChaoxingExamExpired(
+  exam: Pick<ChaoxingExam, 'status' | 'timeLeft' | 'finished' | 'expired'>,
+  now = Date.now()
+): boolean {
+  if (exam.expired) return true
+  const status = String(exam.status || '').trim()
+  const timeLeft = String(exam.timeLeft || '').trim()
+  if (EXPIRED_WORK_RE.test(status) || EXPIRED_WORK_RE.test(timeLeft)) return true
+  const windowMs = parseExamWindowMs(timeLeft)
+  if (windowMs?.endMs != null && now > windowMs.endMs) return true
+  return false
+}
+
+export function buildChaoxingTodos(works: ChaoxingWork[], exams: ChaoxingExam[], now = Date.now()): ChaoxingTodo[] {
   const pending = [
     ...works.filter((work) => work.uncommitted && !isChaoxingWorkExpired(work)).map((work) => ({ ...work, kind: 'work' as const })),
-    ...exams.filter((exam) => !exam.finished && !exam.expired).map((exam) => ({ ...exam, kind: 'exam' as const }))
+    ...exams.filter((exam) => !exam.finished && !isChaoxingExamExpired(exam, now)).map((exam) => ({ ...exam, kind: 'exam' as const }))
   ]
   return pending.map((item) => {
-    const minutes = parseLeftTimeMinutes(item.kind === 'work' ? item.leftTime : item.timeLeft)
-    return { ...item, minutes, urgent: minutes != null && minutes <= 24 * 60 }
+    let minutes = parseLeftTimeMinutes(item.kind === 'work' ? item.leftTime : item.timeLeft)
+    let urgent = minutes != null && minutes <= 24 * 60
+    if (minutes == null && item.kind === 'exam') {
+      const windowMs = parseExamWindowMs(item.timeLeft)
+      if (windowMs) {
+        if (now < windowMs.startMs) {
+          minutes = Math.max(1, Math.ceil((windowMs.startMs - now) / 60_000))
+          urgent = minutes <= 24 * 60
+        } else if (windowMs.endMs != null) {
+          minutes = Math.max(0, Math.ceil((windowMs.endMs - now) / 60_000))
+          urgent = minutes <= 24 * 60
+        }
+      }
+    }
+    return { ...item, minutes, urgent }
   }).sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity))
 }
 
 export const CHAOXING_MANUAL_DONE_KEY = 'haust:chaoxing_manual_done_v1'
 export const CHAOXING_MANUAL_DONE_CLEARED_EVENT = 'haust:chaoxing-manual-done-cleared'
+export const CHAOXING_TODO_FILTER_EVENT = 'haust:chaoxing-todo-filter-changed'
 export const CHAOXING_MANUAL_DONE_TTL_MS = 180 * 24 * 60 * 60 * 1000
+
+export function notifyChaoxingTodoFilterChanged(): void {
+  try {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHAOXING_TODO_FILTER_EVENT))
+  } catch { /* Non-browser environment. */ }
+}
+
+export function readChaoxingIgnoredCourses(): string[] {
+  try {
+    if (typeof localStorage === 'undefined') return []
+    const stored = JSON.parse(localStorage.getItem('haust:chaoxing_settings_v1') || 'null')
+    return Array.isArray(stored?.ignoredCourses)
+      ? stored.ignoredCourses.filter((name: unknown): name is string => typeof name === 'string')
+      : []
+  } catch {
+    return []
+  }
+}
 
 export function getChaoxingWorkKey(work: Pick<ChaoxingWork, 'courseId' | 'workId' | 'title'>): string {
   return `work:${work.courseId}:${work.workId || work.title.trim()}`
@@ -196,6 +241,7 @@ export function writeChaoxingManualDone(map: Record<string, number>): void {
     const cleaned = pruneChaoxingManualDone(map)
     if (Object.keys(cleaned).length === 0) localStorage.removeItem(CHAOXING_MANUAL_DONE_KEY)
     else localStorage.setItem(CHAOXING_MANUAL_DONE_KEY, JSON.stringify(cleaned))
+    notifyChaoxingTodoFilterChanged()
   } catch { /* Storage may be disabled. */ }
 }
 
@@ -204,7 +250,10 @@ export function clearChaoxingManualDone(): void {
     if (typeof localStorage !== 'undefined') localStorage.removeItem(CHAOXING_MANUAL_DONE_KEY)
   } catch { /* Storage may be disabled. */ }
   try {
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHAOXING_MANUAL_DONE_CLEARED_EVENT))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(CHAOXING_MANUAL_DONE_CLEARED_EVENT))
+      window.dispatchEvent(new Event(CHAOXING_TODO_FILTER_EVENT))
+    }
   } catch { /* Non-browser environment. */ }
 }
 
@@ -320,7 +369,7 @@ function parseLocalDateTimeMs(datePart: string, timePart: string): number | null
   return Number.isFinite(ms) ? ms : null
 }
 
-function parseExamWindowMs(text: string): { startMs: number; endMs: number | null } | null {
+export function parseExamWindowMs(text: string): { startMs: number; endMs: number | null } | null {
   const fullMatches = [...text.matchAll(/(\d{4}[-/]\d{1,2}[-/]\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2})?)/g)]
   if (!fullMatches.length) return null
   const startMs = parseLocalDateTimeMs(fullMatches[0][1], fullMatches[0][2])
@@ -416,11 +465,16 @@ type ListKind = 'work' | 'exam' | 'exam-table'
 function readExamTable(root: ParentNode, href: string, empty: boolean) {
   const base = new URL(href).origin
   const table = root.querySelector('table.dataTable')
-  const rows = Array.from(table?.querySelectorAll('tr.dataTr') || [])
+  const rawRows = Array.from(table?.querySelectorAll('tr.dataTr') || [])
+  const rows = rawRows.filter((row) => {
+    const cells = row.querySelectorAll('td')
+    if (cells.length === 1 && /(?:暂无|没有|无)(?:相关|未完成|任何)?(?:考试|数据|记录)/.test(row.textContent || '')) return false
+    return true
+  })
   const items = rows.flatMap((row) => {
     const cells = row.querySelectorAll('td')
     const title = cells[1]?.textContent?.trim()
-    if (cells.length !== 9 || !title) return []
+    if (cells.length < 6 || !title) return []
     const examStatus = cells[4].textContent.trim()
     const answerStatus = cells[5].textContent.trim()
     const onclick = cells[cells.length - 1].querySelector('[onclick]')?.getAttribute('onclick') || cells[cells.length - 1].getAttribute('onclick') || ''
@@ -448,7 +502,7 @@ function readExamTable(root: ParentNode, href: string, empty: boolean) {
       expired: /已结束|已过期/.test(examStatus)
     }]
   })
-  return { items, recognized: rows.length ? items.length === rows.length : empty }
+  return { items, recognized: rows.length ? items.length === rows.length : Boolean(empty || table) }
 }
 
 function readList(root: ParentNode, href: string, kind: ListKind, parseTable: typeof readExamTable) {
@@ -461,14 +515,14 @@ function readList(root: ParentNode, href: string, kind: ListKind, parseTable: ty
     || (/登录/.test(norm(root.querySelector('title')?.textContent)) && !!root.querySelector('input[type="password"]'))
   const empty = work
     ? /(?:暂无|没有)(?:相关|待交|未完成|任何|待提交)?作业|暂无数据/.test(body)
-    : /(?:暂无|没有)(?:相关|未完成|任何)?考试|暂无数据/.test(body)
+    : /(?:暂无|没有|无)(?:相关|未完成|进行中|任何)?(?:考试|记录)|暂无数据|空空如也|当前无考试/.test(body)
   if (kind === 'exam-table') return { url: href, login, ...parseTable(root, href, empty) }
 
   const lists = Array.from(root.querySelectorAll(work ? 'ul.nav' : 'ul.ks_list'))
   const list = lists.find(el => el.querySelector('li[data], li[data-url], [role="option"], .ks_state')) || lists[0]
   const rows = Array.from(list?.querySelectorAll(':scope > li') || []).filter(row => {
     if (row.hasAttribute('data') || row.hasAttribute('data-url') || row.querySelector('[role="option"], .ks_state')) return true
-    return !!norm(row.textContent) && !row.matches('.loading, .loadmore, .placeholder, .empty')
+    return !!norm(row.textContent) && !row.matches('.loading, .loadmore, .placeholder, .empty, .no-data, .nodata, .zw_box, .empty-box')
   })
   const items: (ChaoxingWork | ChaoxingExam)[] = []
   for (const row of rows) {
@@ -534,7 +588,7 @@ function readList(root: ParentNode, href: string, kind: ListKind, parseTable: ty
       })
     }
   }
-  return { url: href, login, items, recognized: rows.length ? items.length === rows.length : empty }
+  return { url: href, login, items, recognized: rows.length ? items.length === rows.length : Boolean(empty || (!work && list)) }
 }
 
 export class ChaoxingParseError extends Error {}

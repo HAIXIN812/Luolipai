@@ -2,11 +2,15 @@ import type {
   DormElectricityResult,
   DormElectricityService,
   DormRoom,
+  DormRoomListOptions,
   DormRoomListQuery,
   DormRoomOption
 } from '../../types/dorm-electricity'
 
 export const DORM_ROOM_KEY = 'haust.settings.dorm-room.v1'
+export const DORM_OPTIONS_CACHE_KEY = 'haust.dorm.options.cache.v1'
+const DORM_OPTIONS_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const DORM_OPTIONS_CACHE_MAX_ENTRIES = 32
 export const CWPAY_ORIGIN = 'https://cwpay.haust.edu.cn'
 export const CWPAY_CAS_LOGIN_URL = `${CWPAY_ORIGIN}/xysf/CasLogin.aspx`
 export const CWPAY_APP_REFERER = `${CWPAY_ORIGIN}/xysf/aAppPage/index.aspx?type=3`
@@ -23,7 +27,7 @@ export type DormHttpResponse = {
 
 export type DormHttpClient = {
   post(url: string, body: unknown, headers?: Record<string, string>): Promise<DormHttpResponse>
-  ensureSession(): Promise<boolean>
+  ensureSession(priority?: 'high' | 'normal' | 'low'): Promise<boolean>
   runTransaction?<T>(fn: () => Promise<T>): Promise<T>
 }
 
@@ -152,6 +156,52 @@ export function createDormElectricityService(
   client: DormHttpClient
 ): DormElectricityService {
   let csrfToken = ''
+  const memOptionsCache = new Map<string, { at: number; options: DormRoomOption[] }>()
+
+  function optionsCacheKey(query: DormRoomListQuery): string {
+    if (query.stage === 'areas') return 'areas'
+    if (query.stage === 'buildings') return `buildings:${query.areaId}`
+    return `rooms:${query.areaId}:${query.buildId}`
+  }
+
+  function readCachedOptions(key: string): DormRoomOption[] | null {
+    const now = Date.now()
+    const mem = memOptionsCache.get(key)
+    if (mem && now - mem.at < DORM_OPTIONS_CACHE_TTL_MS && mem.options.length > 0) {
+      return mem.options
+    }
+    try {
+      const raw = JSON.parse(storage.getItem(DORM_OPTIONS_CACHE_KEY) || 'null') as Record<string, { at?: number; options?: DormRoomOption[] }> | null
+      const entry = raw?.[key]
+      if (entry && typeof entry.at === 'number' && now - entry.at < DORM_OPTIONS_CACHE_TTL_MS && Array.isArray(entry.options) && entry.options.length > 0) {
+        memOptionsCache.set(key, { at: entry.at, options: entry.options })
+        return entry.options
+      }
+    } catch { /* ignore */ }
+    return null
+  }
+
+  function writeCachedOptions(key: string, options: DormRoomOption[]): void {
+    if (!options.length) return
+    const now = Date.now()
+    memOptionsCache.set(key, { at: now, options })
+    try {
+      const prev = JSON.parse(storage.getItem(DORM_OPTIONS_CACHE_KEY) || 'null') as Record<string, { at: number; options: DormRoomOption[] }> | null
+      const next: Record<string, { at: number; options: DormRoomOption[] }> = prev && typeof prev === 'object' ? { ...prev } : {}
+      next[key] = { at: now, options }
+      const keys = Object.keys(next)
+      if (keys.length > DORM_OPTIONS_CACHE_MAX_ENTRIES) {
+        keys
+          .sort((a, b) => (next[a]?.at || 0) - (next[b]?.at || 0))
+          .slice(0, keys.length - DORM_OPTIONS_CACHE_MAX_ENTRIES)
+          .forEach((oldKey) => {
+            delete next[oldKey]
+            memOptionsCache.delete(oldKey)
+          })
+      }
+      storage.setItem(DORM_OPTIONS_CACHE_KEY, JSON.stringify(next))
+    } catch { /* Storage may be full or disabled. */ }
+  }
   let version = 0
   const inFlight = new Map<string, Promise<{ res: DormHttpResponse; authFailed: boolean }>>()
 
@@ -182,7 +232,11 @@ export function createDormElectricityService(
     return { ok: false, authFailed: res.status === 401 || res.status === 403, status: res.status || 500 }
   }
 
-  function postAuthed(url: string, body: unknown): Promise<{ res: DormHttpResponse; authFailed: boolean }> {
+  function postAuthed(
+    url: string,
+    body: unknown,
+    priority: 'high' | 'normal' | 'low' = 'normal'
+  ): Promise<{ res: DormHttpResponse; authFailed: boolean }> {
     const key = JSON.stringify([url, body])
     const pending = inFlight.get(key)
     if (pending) return pending
@@ -216,7 +270,7 @@ export function createDormElectricityService(
 
       let attempt = await runOnce()
       if (!attempt.authFailed) return attempt
-      const ok = await client.ensureSession().catch(() => false)
+      const ok = await client.ensureSession(priority).catch(() => false)
       checkSession()
       if (!ok) return attempt
       csrfToken = ''
@@ -257,7 +311,12 @@ export function createDormElectricityService(
       }
     },
 
-    async listRooms(query: DormRoomListQuery) {
+    async listRooms(query: DormRoomListQuery, opts?: DormRoomListOptions) {
+      const cacheKey = optionsCacheKey(query)
+      if (!opts?.force) {
+        const cached = readCachedOptions(cacheKey)
+        if (cached) return { status: 'ok', options: cached }
+      }
       try {
         const key = query.stage === 'areas' ? 'area' : query.stage === 'buildings' ? 'build' : 'room'
         const option = {
@@ -268,7 +327,8 @@ export function createDormElectricityService(
           IsDefault: false,
           IsFirst: false
         }
-        const { res, authFailed } = await postAuthed(GET_OPTION_URL, { key, option })
+        const priority = opts?.priority ?? 'high'
+        const { res, authFailed } = await postAuthed(GET_OPTION_URL, { key, option }, priority)
         if (authFailed) {
           return { status: 'error', authRequired: true, message: '请先登录教务统一身份认证，再绑定宿舍电费房间' }
         }
@@ -279,6 +339,7 @@ export function createDormElectricityService(
         if (!parsed.ok) {
           return { status: 'error', authRequired: parsed.auth, message: parsed.message }
         }
+        writeCachedOptions(cacheKey, parsed.options)
         return { status: 'ok', options: parsed.options }
       } catch (err) {
         const detail = err instanceof Error && err.message ? `（${err.message.slice(0, 80)}）` : ''

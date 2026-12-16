@@ -31,9 +31,17 @@ import { readDauEnabled, startDailyActiveReporter, subscribeDauEnabled, trackApp
 import { Dashboard, useChaoxingCourseData } from './pages/Dashboard'
 import {
   CHAOXING_EXAM_SAFE_EVENT,
+  CHAOXING_TODO_FILTER_EVENT,
   clearChaoxingDownloadHistory,
   clearChaoxingManualDone,
+  filterByIgnoredCourses,
+  getChaoxingExamKey,
+  getChaoxingWorkKey,
+  isChaoxingExamExpired,
+  isChaoxingWorkExpired,
   readChaoxingExamSafeMode,
+  readChaoxingIgnoredCourses,
+  readChaoxingManualDone,
   writeChaoxingExamSafeMode
 } from './android/lib/chaoxing'
 import {
@@ -732,6 +740,7 @@ export default function App() {
     return true
   }
 
+  const dormPrewarmedRef = useRef(false)
   const refreshDorm = useCallback(async (opts?: { silent?: boolean }) => {
     if (demoModeRef.current || onboardingOpenRef.current) return
     const request = ++dormRequest.current
@@ -750,6 +759,14 @@ export default function App() {
         if (!isTransientFailure) {
           syncTimesRef.current.dorm = Date.now()
           updateFingerprint('dorm', fingerprintDorm(nextRoom, result), !!opts?.silent || !!fpRef.current.dorm)
+        }
+        if (!nextRoom && !dormPrewarmedRef.current && supportsDormElectricity()) {
+          dormPrewarmedRef.current = true
+          window.setTimeout(() => {
+            if (!demoModeRef.current && !onboardingOpenRef.current) {
+              void data.listDormRooms({ stage: 'areas' }, { priority: 'low' })
+            }
+          }, 1500)
         }
       }
     } finally {
@@ -1093,6 +1110,7 @@ export default function App() {
       toast('当前为演示模式，登录校园账号后可同步实时数据')
       return
     }
+    data.clearReloginCooldown('school')
     void refreshAll({ force: true })
     void refreshAircon({ silent: true })
     void refreshDorm({ silent: true })
@@ -1752,13 +1770,19 @@ export default function App() {
 
   /* ---------------- 学习通仪表盘 ---------------- */
   const [examSafeMode, setExamSafeMode] = useState(readChaoxingExamSafeMode)
+  const [chaoxingFilterTick, setChaoxingFilterTick] = useState(0)
   const examSafeModeRef = useRef(examSafeMode)
   examSafeModeRef.current = examSafeMode
 
   useEffect(() => {
     const syncExamSafe = () => setExamSafeMode(readChaoxingExamSafeMode())
+    const syncTodoFilters = () => setChaoxingFilterTick((n) => n + 1)
     window.addEventListener(CHAOXING_EXAM_SAFE_EVENT, syncExamSafe)
-    return () => window.removeEventListener(CHAOXING_EXAM_SAFE_EVENT, syncExamSafe)
+    window.addEventListener(CHAOXING_TODO_FILTER_EVENT, syncTodoFilters)
+    return () => {
+      window.removeEventListener(CHAOXING_EXAM_SAFE_EVENT, syncExamSafe)
+      window.removeEventListener(CHAOXING_TODO_FILTER_EVENT, syncTodoFilters)
+    }
   }, [])
 
   const toggleExamSafeMode = useCallback((next: boolean) => {
@@ -1782,6 +1806,7 @@ export default function App() {
     if (!opts?.force && Date.now() - chaoxingFetchedAtRef.current < 60_000) {
       return
     }
+    if (opts?.force) data.clearReloginCooldown('chaoxing')
     const session = chaoxingSession.current
     setChaoxingLoading(true)
     if (chaoxingDashRef.current?.loggedIn && !chaoxingDashRef.current.authRequired) {
@@ -1792,7 +1817,7 @@ export default function App() {
         if (session !== chaoxingSession.current || demoModeRef.current || examSafeModeRef.current) return
         // Publish the refreshed work list while slower exam pages finish. Only the final result is cached.
         setChaoxingDash(prev => prev?.loggedIn ? { ...prev, works } : prev)
-      })
+      }, { bypassCooldown: !!opts?.force })
       if (session === chaoxingSession.current && !demoModeRef.current && res) {
         setChaoxingDash(res)
         chaoxingFetchedAtRef.current = res.loggedIn && !res.stale && !res.error ? Date.now() : 0
@@ -2644,10 +2669,18 @@ export default function App() {
               ? '已登录 · 正在同步校园卡与充电桩…'
               : ''
 
-    const chaoxingTodoCount = chaoxingDash?.loggedIn
-      ? (chaoxingDash.works?.filter((w) => w.uncommitted && !w.expired).length || 0) +
-        (chaoxingDash.exams?.filter((e) => !e.finished && !e.expired).length || 0)
-      : null
+    const chaoxingTodoCount = (() => {
+      void chaoxingFilterTick
+      if (!chaoxingDash?.loggedIn) return null
+      const ignoredCourses = readChaoxingIgnoredCourses()
+      const manualDone = readChaoxingManualDone()
+      const works = filterByIgnoredCourses(chaoxingDash.works || [], ignoredCourses, (w) => w.course)
+      const exams = filterByIgnoredCourses(chaoxingDash.exams || [], ignoredCourses, (e) => e.course)
+      return (
+        works.filter((w) => w.uncommitted && !isChaoxingWorkExpired(w) && !manualDone[getChaoxingWorkKey(w)]).length +
+        exams.filter((e) => !e.finished && !isChaoxingExamExpired(e) && !manualDone[getChaoxingExamKey(e)]).length
+      )
+    })()
 
     if (tab === 'home')
       return (

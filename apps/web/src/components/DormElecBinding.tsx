@@ -8,7 +8,7 @@ function useDormOptions(query: DormRoomListQuery | null) {
   useEffect(() => {
     if (!query) return
     let active = true
-    void data.listDormRooms(query).then((result) => {
+    void data.listDormRooms(query, { priority: 'high', force: revision > 0 }).then((result) => {
       if (active) setState({ query, revision, result })
     })
     return () => { active = false }

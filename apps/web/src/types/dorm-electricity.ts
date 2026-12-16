@@ -36,10 +36,15 @@ export type DormElectricityResult =
   | { status: 'auth_required'; room?: DormRoom; message?: string }
   | { status: 'no_data' | 'query_failed'; room: DormRoom; message?: string }
 
+export interface DormRoomListOptions {
+  priority?: 'high' | 'normal' | 'low'
+  force?: boolean
+}
+
 export interface DormElectricityService {
   getRoom(): Promise<DormRoom | null>
   saveRoom(room: DormRoom | null): Promise<boolean>
-  listRooms(query: DormRoomListQuery): Promise<DormRoomListResult>
+  listRooms(query: DormRoomListQuery, opts?: DormRoomListOptions): Promise<DormRoomListResult>
   query(): Promise<DormElectricityResult>
   resetSession?(): void
 }

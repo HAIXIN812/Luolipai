@@ -382,7 +382,7 @@ export const KAIYUAN_AREA_CENTERS: Record<string, [number, number]> = {
 export const KAIYUAN_CHARGER_CENTERS: Record<string, [number, number]> = {
   乾园1号楼: [112.42082, 34.60305],
   乾园8号楼: [112.422179, 34.60178],
-  嘉园4号楼: [112.409512, 34.60618],
+  嘉园4号楼: [112.411112, 34.605456],
   菁园1号楼: [112.411856, 34.597912],
   菁园12号楼: [112.414658, 34.598374],
   德园1号楼: [112.420791, 34.611819],
@@ -452,7 +452,7 @@ export const XIYUAN_POIS: CampusBuilding[] = [
     height: 12,
     center: [112.366549, 34.660787],
     badge: '南院浴池',
-    desc: '位于西苑南院 4 号公寓楼北侧、1 号公寓楼西侧，支持校园一卡通或扫码洗浴。',
+    desc: '位于西苑南院 4 号公寓楼北侧、3 号公寓楼南侧，支持校园一卡通或扫码洗浴。',
     isPoi: true
   },
   {
@@ -492,7 +492,7 @@ export const XIYUAN_POIS: CampusBuilding[] = [
     height: 10,
     center: [112.36661, 34.66128],
     badge: '超市/开水/营业厅',
-    desc: '集中分布移动营业厅、理发店、超市与开水房，位于 3 号公寓楼西侧、南苑餐厅南侧。',
+    desc: '集中分布移动营业厅、理发店、超市与开水房，位于 3 号公寓楼西侧、南院食堂南侧。',
     isPoi: true
   }
 ]
@@ -594,7 +594,7 @@ function matchXiyuanRoomToBuilding(text: string, buildings: CampusBuilding[] = X
   if (/音乐厅|南九/.test(text)) return findByName(/南九音乐厅/)
   if (/游泳/.test(text)) return findByName(/科大游泳馆/)
   if (/体育|操场|田径|球场|篮球|足球|排球|羽毛球|乒乓/.test(text)) return findByName(/^体育馆$/)
-  if (/大学生活动|学生活动/.test(text)) return findByName(/大学生活动中心/)
+  if (/大学生活动|学生活动/.test(text)) return findByName(/南院食堂|南苑餐厅|大学生活动中心/)
   if (/宾馆/.test(text)) return findByName(/科大宾馆/)
   if (/澡堂|浴池/.test(text)) return findByName(/西苑澡堂/)
 
@@ -607,7 +607,7 @@ function matchXiyuanRoomToBuilding(text: string, buildings: CampusBuilding[] = X
   const isNorth = /北院/.test(text)
   if (/食堂|餐厅/.test(text)) {
     if (isNorth) return findByName(/北苑餐厅/)
-    return findByName(/南苑餐厅/) ?? findByName(/餐厅/)
+    return findByName(/南院食堂|南苑餐厅/) ?? findByName(/餐厅/)
   }
 
   // 公寓匹配：西苑1号公寓 / 南院4号公寓楼 / 北院11号宿舍 / 12号公寓楼

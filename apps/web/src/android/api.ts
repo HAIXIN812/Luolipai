@@ -496,8 +496,8 @@ function casPageKey(url: string): string {
   }
 }
 
-/** 自动登录熔断与冷却：5 分钟内最多自动登录 1 次（持久化防冷启动连击），触发锁定/密码错误/验证码立即熔断 */
-const AUTO_LOGIN_COOLDOWN_MS = 5 * 60 * 1000
+/** 自动登录熔断与冷却：后台自动续登 60 秒内最多 1 次（手动刷新/立即重试可绕过），触发锁定/密码错误/验证码立即熔断 */
+const AUTO_LOGIN_COOLDOWN_MS = 60 * 1000
 const AUTO_LOGIN_TS_KEY = 'haust.autologin.lastAt'
 const PORTAL_AUTO_LOGIN_TS_KEY = 'haust.portal.autologin.lastAt'
 const CHAOXING_AUTO_LOGIN_TS_KEY = 'haust.cx.autologin.lastAt'
@@ -1083,7 +1083,7 @@ function classroomTransport(version: number): ClassroomTransport {
 
 const AIRCON_DEVICE_KEY = 'haust.settings.aircon-device-id'
 const AIRCON_FAIL_TS_KEY = 'haust.aircon.tokenFailAt'
-const AIRCON_FAIL_COOLDOWN_MS = 10 * 60 * 1000
+const AIRCON_FAIL_COOLDOWN_MS = 2 * 60 * 1000
 
 function getAirconDeviceId(): string {
   try {
@@ -1394,13 +1394,13 @@ const dormHttpClient = {
   },
   post: (url: string, body: unknown, headers: Record<string, string> = {}) =>
     cwpayDirectPost(url, body, headers),
-  ensureSession: () => {
+  ensureSession: (priority: EnginePriority = 'normal') => {
     const version = noticeSessionVersion
     return single('dorm:ensure:' + version, () =>
       withEngine(async () => {
         checkSchoolSession(version)
         return ensureCwpayInHiddenWebView().catch(() => false)
-      }, 'normal')
+      }, priority)
     )
   }
 }
@@ -1541,7 +1541,7 @@ function resetChaoxingAutoLogin() {
   writeLastAutoLoginAt(0, CHAOXING_AUTO_LOGIN_TS_KEY)
 }
 
-async function silentReloginChaoxing(): Promise<boolean> {
+async function silentReloginChaoxing(bypassCooldown = false): Promise<boolean> {
   await checkRuntimeVersion()
   const now = Date.now()
   const examBlock = chaoxing.shouldBlockChaoxingSilentRelogin({
@@ -1571,7 +1571,7 @@ async function silentReloginChaoxing(): Promise<boolean> {
     return false
   }
   const lastAt = readLastAutoLoginAt(CHAOXING_AUTO_LOGIN_TS_KEY)
-  if (now - lastAt < AUTO_LOGIN_COOLDOWN_MS) {
+  if (!bypassCooldown && now - lastAt < AUTO_LOGIN_COOLDOWN_MS) {
     lastChaoxingRecovery = {
       state: 'retryable',
       retryAt: lastAt + AUTO_LOGIN_COOLDOWN_MS,
@@ -1882,8 +1882,21 @@ export const androidApi = {
     }
   })),
 
-  chaoxingDashboard: (onWorks?: (works: ChaoxingDashboard['works']) => void) => {
+  clearReloginCooldown: (platform?: 'school' | 'chaoxing') => {
+    if (!platform || platform === 'school') {
+      writeLastAutoLoginAt(0, AUTO_LOGIN_TS_KEY)
+      writeLastAutoLoginAt(0, PORTAL_AUTO_LOGIN_TS_KEY)
+      try { localStorage.removeItem(AIRCON_FAIL_TS_KEY) } catch (_) {}
+    }
+    if (!platform || platform === 'chaoxing') {
+      writeLastAutoLoginAt(0, CHAOXING_AUTO_LOGIN_TS_KEY)
+      if (lastChaoxingRecovery?.state === 'retryable') lastChaoxingRecovery = undefined
+    }
+  },
+
+  chaoxingDashboard: (onWorks?: (works: ChaoxingDashboard['works']) => void, opts?: { bypassCooldown?: boolean }) => {
     const version = chaoxingCacheVersion
+    const bypassCooldown = !!opts?.bypassCooldown
     return single('chaoxing:' + version, async (): Promise<ChaoxingDashboard> => {
       const empty = { loggedIn: false, works: [], exams: [], fetchedAt: new Date().toISOString() }
       if (version !== chaoxingCacheVersion) return empty
@@ -1912,7 +1925,7 @@ export const androidApi = {
         if (result.authRequired && version === chaoxingCacheVersion) {
           const recovered = await single('chaoxing:relogin:' + version, () => withEngine(async () =>
             version === chaoxingCacheVersion &&
-            (generation !== chaoxingReloginGeneration || await silentReloginChaoxing())
+            (generation !== chaoxingReloginGeneration || await silentReloginChaoxing(bypassCooldown))
           ))
           if (recovered && version === chaoxingCacheVersion) result = await loadDashboard()
         }

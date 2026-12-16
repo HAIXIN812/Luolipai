@@ -27,7 +27,7 @@ import type {
 import { removeRetiredWebData } from './android/retired-study-data'
 import { createAirconElectricityService } from './android/lib/aircon-electricity'
 import type { AirconRoomListQuery, AirconRoomListResult } from './types/aircon-electricity'
-import type { DormElectricityResult, DormRoom, DormRoomListQuery, DormRoomListResult } from './types/dorm-electricity'
+import type { DormElectricityResult, DormRoom, DormRoomListOptions, DormRoomListQuery, DormRoomListResult } from './types/dorm-electricity'
 
 try { removeRetiredWebData() } catch { /* Storage can be disabled in a browser preview. */ }
 
@@ -97,9 +97,9 @@ export const data = {
   airconElectricity: () => guard<AirconElectricityResult | null>(() => electricityService()?.query() ?? Promise.resolve(null), null),
   dormRoom: () => guard<DormRoom | null>(() => haust()?.dormElectricity?.getRoom() ?? Promise.resolve(null), null),
   saveDormRoom: (room: DormRoom | null) => guard(() => haust()?.dormElectricity?.saveRoom(room) ?? Promise.resolve(false), false),
-  listDormRooms: (query: DormRoomListQuery) => {
+  listDormRooms: (query: DormRoomListQuery, opts?: DormRoomListOptions) => {
     const fallback: DormRoomListResult = { status: 'error', message: '未连接宿舍电费服务' }
-    return guard(() => haust()?.dormElectricity?.listRooms(query) ?? Promise.resolve(fallback), fallback)
+    return guard(() => haust()?.dormElectricity?.listRooms(query, opts) ?? Promise.resolve(fallback), fallback)
   },
   dormElectricity: () => guard<DormElectricityResult | null>(() => haust()?.dormElectricity?.query() ?? Promise.resolve(null), null),
   status: () => guard<SessionStatus | null>(haust()?.status, null),
@@ -133,8 +133,11 @@ export const data = {
   clearChaoxing: () => guard<boolean>(haust()?.clearChaoxing, false),
 
   chaoxingLogin: () => guard(haust()?.chaoxingLogin, { loggedIn: false }),
-  chaoxingDashboard: (onWorks?: (works: ChaoxingDashboard['works']) => void) =>
-    guard(async () => await haust()?.chaoxingDashboard?.(onWorks) ?? null, null),
+  clearReloginCooldown: (platform?: 'school' | 'chaoxing') => {
+    try { haust()?.clearReloginCooldown?.(platform) } catch { /* ignore */ }
+  },
+  chaoxingDashboard: (onWorks?: (works: ChaoxingDashboard['works']) => void, opts?: { bypassCooldown?: boolean }) =>
+    guard(async () => await haust()?.chaoxingDashboard?.(onWorks, opts) ?? null, null),
   chaoxingActivities: (ignoredCourses?: string[]) =>
     guard(async () => await haust()?.chaoxingActivities?.(ignoredCourses) ?? null, null),
   chaoxingProgress: (ignoredCourses?: string[]) =>

@@ -2756,6 +2756,74 @@ async function runTests() {
     assert.ok(kyDetails.roadLabels.length >= 6 && xyDetails.roadLabels.length >= 6)
   }
 
+  console.log('66. Testing Chaoxing exam window expiration/countdown & updated dual-campus labels...')
+  {
+    const { isChaoxingExamExpired, parseExamWindowMs } = await import('../src/android/lib/chaoxing.ts')
+    const now = new Date(2026, 11, 16, 16, 45, 0).getTime()
+    const pastExam = {
+      examId: 'old-1', courseId: 'c1', classId: 'cl1', title: '2022-2023-1试题(A)',
+      course: '程序设计', status: '进行中', timeLeft: '2026-01-05 16:38 至 2026-01-06 23:38',
+      finished: false, expired: false, url: 'https://mooc1.chaoxing.com/exam/1'
+    }
+    const activeExam = {
+      examId: 'cur-1', courseId: 'c1', classId: 'cl1', title: '《C语言程序设计》模拟试卷',
+      course: 'C语言', status: '进行中', timeLeft: '2026-12-13 08:45 至 2026-12-18 08:45',
+      finished: false, expired: false, url: 'https://mooc1.chaoxing.com/exam/2'
+    }
+    assert.equal(isChaoxingExamExpired(pastExam, now), true)
+    assert.equal(isChaoxingExamExpired(activeExam, now), false)
+    assert.ok(parseExamWindowMs(activeExam.timeLeft)?.endMs)
+    const filteredTodos = buildChaoxingTodos([], [pastExam, activeExam], now)
+    assert.equal(filteredTodos.length, 1)
+    assert.equal(filteredTodos[0].title, activeExam.title)
+    assert.equal(filteredTodos[0].minutes, 40 * 60)
+
+    const { KAIYUAN_BUILDINGS, XIYUAN_BUILDINGS, matchRoomToCampusBuilding } = await import('../src/campus-map.ts')
+    assert.equal(XIYUAN_BUILDINGS.some((b) => b.name === '12号公寓楼'), false)
+    assert.equal(XIYUAN_BUILDINGS.some((b) => b.id === 'w-370032591'), false)
+    assert.equal(matchRoomToCampusBuilding('西苑南院食堂')?.building.name, '南院食堂（南苑餐厅）')
+    assert.equal(matchRoomToCampusBuilding('西苑大学生活动中心')?.building.name, '南院食堂（南苑餐厅）')
+    const jy4 = KAIYUAN_BUILDINGS.find((b) => b.name === '嘉园4号楼')
+    const jy8 = KAIYUAN_BUILDINGS.find((b) => b.name === '嘉园8号楼')
+    assert.ok(jy4 && jy8 && jy4.center[0] > jy8.center[0], '嘉园4号楼应在东侧、嘉园8号楼应在西侧')
+
+    // 宿舍电费三级选项缓存 & 高/低优先级验证
+    const { createDormElectricityService } = await import('../src/android/lib/dorm-electricity.ts')
+    const dormStore = new Map()
+    const storageMock = {
+      getItem: (k) => (dormStore.has(k) ? dormStore.get(k) : null),
+      setItem: (k, v) => { dormStore.set(k, String(v)) },
+      removeItem: (k) => { dormStore.delete(k) }
+    }
+    let postCalls = 0
+    const priorities = []
+    let authed = false
+    const dormSvc = createDormElectricityService(storageMock, {
+      async post(url) {
+        postCalls += 1
+        if (!authed) return { status: 401, data: '', error: 'auth' }
+        if (url.includes('Token/Csrf')) return { status: 200, data: '"csrf-ok"' }
+        return { status: 200, data: JSON.stringify({ IsSuccess: true, Content: [{ value: '1', label: '开元嘉园' }] }) }
+      },
+      async ensureSession(priority) {
+        priorities.push(priority)
+        authed = true
+        return true
+      }
+    })
+    const r1 = await dormSvc.listRooms({ stage: 'areas' }, { priority: 'low' })
+    assert.equal(r1.status, 'ok')
+    assert.equal(r1.options[0].name, '开元嘉园')
+    assert.equal(priorities[0], 'low')
+    const callsAfterFirst = postCalls
+    const r2 = await dormSvc.listRooms({ stage: 'areas' })
+    assert.equal(r2.status, 'ok')
+    assert.equal(postCalls, callsAfterFirst, '命中 7 天缓存后不应重复请求')
+    const r3 = await dormSvc.listRooms({ stage: 'areas' }, { force: true })
+    assert.equal(r3.status, 'ok')
+    assert.ok(postCalls > callsAfterFirst, 'force=true 应绕过缓存重新拉取')
+  }
+
   console.log('ALL OFFLINE UNIT TESTS PASSED')
 }
 

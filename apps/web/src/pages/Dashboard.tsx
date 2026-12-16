@@ -17,10 +17,13 @@ import {
   getChaoxingExamKey,
   getChaoxingTodoKey,
   getChaoxingWorkKey,
+  isChaoxingExamExpired,
   isChaoxingExamInProgress,
   isChaoxingWorkExpired,
   isNonTaskChaoxingActivity,
   matchChaoxingCourseToTimetable,
+  notifyChaoxingTodoFilterChanged,
+  parseExamWindowMs,
   parseLeftTimeMinutes,
   readChaoxingDownloadHistory,
   readChaoxingExamSafeMode,
@@ -91,12 +94,33 @@ type CountdownBadge = {
   level: 'urgent' | 'soon' | 'normal'
 }
 
-/** 把「剩余511小时11分钟」之类冗长文案转换成直观易扫读的倒计时徽章 */
+/** 把「剩余511小时11分钟」或「2026-12-13 08:45 至 2026-12-18 08:45」等冗长文案转换成直观易扫读的倒计时徽章 */
 function formatCountdown(minutes: number | null, fallbackText = ''): CountdownBadge | null {
+  const windowMs = parseExamWindowMs(fallbackText)
+  if (windowMs) {
+    const now = Date.now()
+    if (now < windowMs.startMs) {
+      const waitMins = Math.max(1, Math.ceil((windowMs.startMs - now) / 60_000))
+      if (waitMins < 60) return { main: String(waitMins), unit: '分后开考', short: `${waitMins}分后开考`, level: 'soon' }
+      if (waitMins < 24 * 60) {
+        const h = Math.floor(waitMins / 60)
+        return { main: String(h), unit: '小时后', short: `${h}h 后开考`, level: 'soon' }
+      }
+      const days = Math.floor(waitMins / 1440)
+      if (days <= 3) return { main: String(days), unit: '天后开考', short: `${days}天后开考`, level: 'normal' }
+      const d = new Date(windowMs.startMs)
+      const md = `${d.getMonth() + 1}/${d.getDate()}`
+      return { main: md, unit: '开考', short: `${md} 开考`, level: 'normal' }
+    }
+    if (windowMs.endMs != null && minutes == null) {
+      minutes = Math.max(0, Math.ceil((windowMs.endMs - now) / 60_000))
+    }
+  }
   if (minutes == null || !Number.isFinite(minutes)) {
     const clean = fallbackText.replace(/^剩余[：:]?/, '').trim()
     if (!clean) return null
-    return { main: clean.slice(0, 6), unit: '', short: clean, level: 'normal' }
+    const compact = clean.length > 10 ? `${clean.slice(0, 9)}…` : clean
+    return { main: compact.slice(0, 6), unit: '', short: compact, level: 'normal' }
   }
   if (minutes <= 0) return { main: '即将', unit: '截止', short: '即将截止', level: 'urgent' }
   if (minutes < 60) {
@@ -152,6 +176,7 @@ export function useChaoxingCourseData() {
     }
     const excluded = loaded.current[section] ?? initialIgnored
     if (!force && isCourseCacheFresh(cacheRef.current?.[section]) && !hasUnignoredCourse(excluded, ignored)) return
+    if (force) data.clearReloginCooldown('chaoxing')
     const request: { latestIgnored?: string[] } = {}
     requests.current[section] = request
     setPhase((prev) => ({ ...prev, [section]: 'loading' }))
@@ -579,6 +604,7 @@ export function Dashboard(props: {
   function updateSettings(next: ChaoxingSettings) {
     setSettings(next)
     try { localStorage.setItem(settingsKey, JSON.stringify(next)) } catch { /* Storage may be disabled. */ }
+    notifyChaoxingTodoFilterChanged()
   }
 
   const closeSwipe = useCallback(() => {
@@ -647,10 +673,10 @@ export function Dashboard(props: {
   const manualDoneWorks = works.filter((w) => w.uncommitted && !isChaoxingWorkExpired(w) && isManualDone(getChaoxingWorkKey(w)))
   const expiredWorks = works.filter((w) => w.uncommitted && isChaoxingWorkExpired(w))
   const doneWorks = works.filter((w) => !w.uncommitted)
-  const activeExams = exams.filter((e) => !e.finished && !e.expired && !isManualDone(getChaoxingExamKey(e)))
+  const activeExams = exams.filter((e) => !e.finished && !isChaoxingExamExpired(e) && !isManualDone(getChaoxingExamKey(e)))
   const inProgressExams = activeExams.filter((e) => isChaoxingExamInProgress(e))
-  const manualDoneExams = exams.filter((e) => !e.finished && !e.expired && isManualDone(getChaoxingExamKey(e)))
-  const doneExams = exams.filter((e) => e.finished || e.expired)
+  const manualDoneExams = exams.filter((e) => !e.finished && !isChaoxingExamExpired(e) && isManualDone(getChaoxingExamKey(e)))
+  const doneExams = exams.filter((e) => e.finished || isChaoxingExamExpired(e))
   const ongoingActivities = activities.filter((a) => a.ongoing && !isManualDone(getChaoxingActivityKey(a)))
   const manualDoneActivities = activities.filter((a) => a.ongoing && isManualDone(getChaoxingActivityKey(a)))
   const endedActivities = activities.filter((a) => !a.ongoing)
@@ -672,8 +698,8 @@ export function Dashboard(props: {
     ? `演示数据 · ${todos.length} 项待办`
     : !props.supported
       ? '仅 Android 客户端支持学习通聚合'
-      : loggedIn
-        ? `${todos.length} 项待办${ignored.length ? ` · 已忽略 ${ignored.length} 门课` : ''}`
+      : loggedIn || hasCachedData
+        ? `${todos.length} 项待办`
         : '连接学习通后自动汇总待办作业与考试'
 
   const renderCheckButton = (checked: boolean, title: string, onToggle: () => void) => (

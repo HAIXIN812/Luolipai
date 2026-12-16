@@ -2193,6 +2193,9 @@ b, strong { font-weight: 650; }
 
 .dash-cd {
   flex-shrink: 0;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 4px 9px;
   border-radius: 10px;
   font-size: 11px;

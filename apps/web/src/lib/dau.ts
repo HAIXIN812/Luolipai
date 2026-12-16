@@ -49,7 +49,6 @@ const DAU_LAST_DAY_KEY = 'haust:dau_last_day_v2'
 const DAU_ENABLED_KEY = 'haust:dau_enabled_v1'
 const RETRY_COOLDOWN_MS = 60 * 1000
 const REQUEST_TIMEOUT_MS = 8000
-const EVENT_DEDUP_MS = 3000
 
 const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'
@@ -58,7 +57,8 @@ let activeVersion = 'unknown'
 let umamiCacheToken = ''
 let inFlightPing: Promise<boolean> | null = null
 let lastPingAttemptAt = 0
-const lastEventAt = new Map<AppEventName, number>()
+let trackedEventsDay = ''
+const trackedEventsInSession = new Set<AppEventName>()
 const enabledListeners = new Set<(enabled: boolean) => void>()
 
 function todayLocal(): string {
@@ -178,14 +178,18 @@ async function sendUmami(payload: {
   }
 }
 
-/** 记录一次白名单页面浏览或功能点击（带 3 秒同事件防抖，失败静默忽略） */
+/** 记录一次白名单页面浏览或功能点击（单次会话内按日每功能去重 1 次，省额度且保日活/渗透率准确，失败静默忽略） */
 export function trackAppEvent(name: AppEventName): void {
   if (!readDauEnabled()) return
   const meta = EVENT_META[name]
   if (!meta) return
-  const now = Date.now()
-  if (now - (lastEventAt.get(name) || 0) < EVENT_DEDUP_MS) return
-  lastEventAt.set(name, now)
+  const day = todayLocal()
+  if (trackedEventsDay !== day) {
+    trackedEventsDay = day
+    trackedEventsInSession.clear()
+  }
+  if (trackedEventsInSession.has(name)) return
+  trackedEventsInSession.add(name)
   void sendUmami({
     url: meta.url,
     title: meta.title,

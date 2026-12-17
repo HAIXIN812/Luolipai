@@ -939,6 +939,23 @@ function DetailView(props: {
   )
 }
 
+type CampusFilter = 'kaiyuan' | 'xiyuan' | 'all'
+
+function readInitialChargerCampus(): CampusFilter {
+  try {
+    const saved = localStorage.getItem('haust-map-campus')
+    if (saved === 'xiyuan' || saved === 'kaiyuan') return saved
+  } catch {}
+  return 'kaiyuan'
+}
+
+function resolveStationCampus(row: { stationName?: string; name: string; lat?: number | null; lng?: number | null }): 'kaiyuan' | 'xiyuan' {
+  const byText = detectCampusFromText(row.stationName || row.name)
+  if (byText) return byText
+  if (typeof row.lat === 'number' && Number.isFinite(row.lat) && row.lat > 34.64) return 'xiyuan'
+  return 'kaiyuan'
+}
+
 export function ChargersPage(props: {
   view: NonNullable<ReturnType<typeof chargerView>>
   refreshing: boolean
@@ -957,6 +974,7 @@ export function ChargersPage(props: {
   const { view, openKey, onOpenKey, userLocation, backHandlerRef } = props
   const backend = supportsChargeBackend()
   const liveSupported = isChargeLiveIslandSupported()
+  const [campusFilter, setCampusFilter] = useState<CampusFilter>(readInitialChargerCampus)
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState<SortMode>('distance')
   const [query, setQuery] = useState('')
@@ -1233,10 +1251,31 @@ export function ChargersPage(props: {
     })
   }, [view.rows, userLocation])
 
-  const freeSiteCount = useMemo(() => resolvedRows.filter((r) => r.free > 0).length, [resolvedRows])
+  const campusRows = useMemo(() => {
+    if (campusFilter === 'all') return resolvedRows
+    return resolvedRows.filter((r) => resolveStationCampus(r) === campusFilter)
+  }, [resolvedRows, campusFilter])
+
+  const campusSummary = useMemo(() => {
+    if (campusFilter === 'all') {
+      return { points: view.points, total: view.total, free: view.free, charging: view.charging, devices: view.devices }
+    }
+    return campusRows.reduce(
+      (acc, r) => ({
+        points: acc.points + 1,
+        total: acc.total + r.total,
+        free: acc.free + r.free,
+        charging: acc.charging + r.charging,
+        devices: acc.devices + r.devices
+      }),
+      { points: 0, total: 0, free: 0, charging: 0, devices: 0 }
+    )
+  }, [campusFilter, campusRows, view.points, view.total, view.free, view.charging, view.devices])
+
+  const freeSiteCount = useMemo(() => campusRows.filter((r) => r.free > 0).length, [campusRows])
   const favFreeRows = useMemo(
-    () => (backend ? resolvedRows.filter((r) => favKeys.has(r.key) && r.free > 0) : []),
-    [backend, resolvedRows, favKeys]
+    () => (backend ? campusRows.filter((r) => favKeys.has(r.key) && r.free > 0) : []),
+    [backend, campusRows, favKeys]
   )
   const favFreePorts = useMemo(
     () => favFreeRows.reduce((sum, r) => sum + r.free, 0),
@@ -1244,7 +1283,7 @@ export function ChargersPage(props: {
   )
 
   const rows = useMemo(() => {
-    const all: StationRow[] = resolvedRows.map((row) => ({
+    const all: StationRow[] = campusRows.map((row) => ({
       key: row.key || '',
       provider: row.provider || '',
       providerName: row.providerName || providerLabel(row.provider || ''),
@@ -1283,7 +1322,7 @@ export function ChargersPage(props: {
       return [...pinned, ...others]
     }
     return sorted
-  }, [resolvedRows, filter, sort, query, favKeys])
+  }, [campusRows, filter, sort, query, favKeys])
 
   const openRow = backend && openKey ? resolvedRows.find((r) => r.key === openKey) : null
 
@@ -1508,7 +1547,7 @@ export function ChargersPage(props: {
     <>
       <PageHeader
         title="充电桩"
-        sub={`空闲 ${view.free} / ${view.total} · ${rows.length} 座站点`}
+        sub={`空闲 ${campusSummary.free} / ${campusSummary.total} · ${rows.length} 座站点`}
         eyebrow="CHARGING PILES"
         refreshing={props.refreshing}
         onRefresh={() => {
@@ -1517,6 +1556,19 @@ export function ChargersPage(props: {
         }}
         onBack={props.onBack}
       />
+
+      <div style={{ marginBottom: 12 }}>
+        <LiquidSegmented
+          ariaLabel="选择校区"
+          value={campusFilter}
+          onChange={(next) => setCampusFilter(next as CampusFilter)}
+          options={[
+            { value: 'kaiyuan', label: '开元校区' },
+            { value: 'xiyuan', label: '西苑校区' },
+            { value: 'all', label: '全校' }
+          ]}
+        />
+      </div>
 
       {isLocalCache ? (
         <p className="card cc-coverage" role="status">
@@ -1571,21 +1623,21 @@ export function ChargersPage(props: {
         </button>
       ) : null}
 
-      <div className="cc-kpi-grid cc-stats" aria-label="全校充电总览">
+      <div className="cc-kpi-grid cc-stats" aria-label="校区充电总览">
         <div className="card cc-kpi-card">
-          <strong>{view.points}</strong>
+          <strong>{campusSummary.points}</strong>
           <small>充电站</small>
         </div>
         <div className="card cc-kpi-card">
-          <strong>{view.total}</strong>
+          <strong>{campusSummary.total}</strong>
           <small>总接口</small>
         </div>
         <div className="card cc-kpi-card is-free">
-          <strong>{view.free}</strong>
+          <strong>{campusSummary.free}</strong>
           <small>空闲中</small>
         </div>
         <div className="card cc-kpi-card is-charging">
-          <strong>{view.charging}</strong>
+          <strong>{campusSummary.charging}</strong>
           <small>充电中</small>
         </div>
       </div>
@@ -1602,7 +1654,7 @@ export function ChargersPage(props: {
           {syncClock ? <small>· 更新于 {syncClock}</small> : null}
           {!isLocalCache && view.ageSec != null ? <small>· {view.ageSec}s 前采集</small> : null}
         </span>
-        <small className="cc-telemetry-dev">{view.devices} 台设备</small>
+        <small className="cc-telemetry-dev">{campusSummary.devices} 台设备</small>
       </div>
 
       <div className="notice-search cc-search" role="search">
@@ -1611,7 +1663,7 @@ export function ChargersPage(props: {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
-          placeholder="搜索楼栋，如 乾园8 / 菁园"
+          placeholder={campusFilter === 'xiyuan' ? '搜索楼栋，如 西苑3号楼 / 9号公寓' : '搜索楼栋，如 乾园8 / 菁园'}
           aria-label="搜索充电楼栋"
         />
       </div>

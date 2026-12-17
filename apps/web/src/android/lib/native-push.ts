@@ -153,7 +153,7 @@ export const DEFAULT_NATIVE_PUSH_PREFS: NativePushPrefs = {
   powerThresholdKwh: 10,
   digest: true,
   digestTime: '07:30',
-  noticeDigest: true,
+  noticeDigest: false,
   noticeDigestTime: '12:00'
 }
 
@@ -205,7 +205,7 @@ export function readNativePushPrefs(): NativePushPrefs {
       powerThresholdKwh: Number.isFinite(threshold) && threshold >= 1 && threshold <= 100 ? Math.round(threshold) : DEFAULT_NATIVE_PUSH_PREFS.powerThresholdKwh,
       digest: parsed.digest !== false,
       digestTime,
-      noticeDigest: parsed.noticeDigest !== false,
+      noticeDigest: parsed.noticeDigest === true,
       noticeDigestTime
     }
   } catch {

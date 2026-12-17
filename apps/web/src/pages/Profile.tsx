@@ -31,7 +31,7 @@ import type { Theme } from '../theme'
 import type { SessionStatus } from '../types'
 import './profile-system.css'
 
-export type ProfileSubPage = 'root' | 'about' | 'privacy' | 'support' | 'feedback' | 'notifications' | 'widgets'
+export type ProfileSubPage = 'root' | 'about' | 'privacy' | 'support' | 'feedback' | 'notifications' | 'widgets' | 'security' | 'charge-device'
 
 const QQ_GROUP_NAME = '科小喵校园助手交流群'
 const QQ_GROUP_NUMBER = '1091433495'
@@ -435,6 +435,96 @@ export function Profile(props: ProfileProps) {
     ? (props.pushScheduledCount ? `已开启 · ${props.pushScheduledCount} 项` : '已开启')
     : props.hasCourses ? '可开启' : '未开启'
 
+  const securityRows: Row[] = [
+    {
+      title: '缓存管理',
+      description: '清除本地业务缓存，保留凭据与宿舍绑定',
+      icon: 'storage',
+      tone: 'sky',
+      onClick: props.onClearCache
+    },
+    ...(props.chaoxingSupported && props.onLogoutChaoxing ? [{
+      title: '退出学习通',
+      description: '仅清除学习通会话与缓存，保留教务与电费',
+      value: props.chaoxingLoggedIn === undefined ? undefined : props.chaoxingLoggedIn ? '已登录' : '未登录',
+      icon: 'logout',
+      tone: 'amber' as const,
+      onClick: props.onLogoutChaoxing
+    }] : []),
+    {
+      title: '清除登录凭据',
+      description: '清除全部凭据、会话与账号缓存',
+      icon: 'warning',
+      tone: 'red',
+      onClick: props.onClearCred
+    }
+  ]
+
+  const chargeDeviceRows: Row[] = props.chargeDevice ? [
+    {
+      title: '设备状态',
+      description: '仅用于充电后端，不含任何教务信息',
+      value: props.chargeDevice.revoked ? '已吊销' : props.chargeDevice.activated ? '已激活' : '未激活',
+      icon: 'bolt',
+      tone: 'teal',
+      dot: props.chargeDevice.activated && !props.chargeDevice.revoked
+    },
+    {
+      title: '收藏与提醒',
+      description: props.chargeDevice.favorites == null || props.chargeDevice.subscriptions == null ? '部分数据暂不可用' : '已同步到自建充电后端',
+      value: `${props.chargeDevice.favorites ?? '—'} 收藏 · ${props.chargeDevice.subscriptions ?? '—'} 提醒`,
+      icon: 'heart',
+      tone: 'pink'
+    },
+    ...(props.chargeDevice.onToggleBackgroundPoll ? [{
+      title: '后台空闲轮询（15 分钟）',
+      description: props.chargeDevice.lastPollText || '应用切到后台后由系统定时检查空口提醒',
+      value: props.chargeDevice.backgroundPollEnabled ? '已开启' : '未开启',
+      icon: 'bell',
+      tone: 'green' as const,
+      dot: Boolean(props.chargeDevice.backgroundPollEnabled),
+      onClick: props.chargeDevice.busy || props.chargeDevice.revoked ? undefined : props.chargeDevice.onToggleBackgroundPoll
+    }] : []),
+    ...(props.chargeDevice.onStopLiveIsland ? [{
+      title: '充电灵动岛实况',
+      description: props.chargeDevice.liveActive
+        ? `${props.chargeDevice.liveSummary || '监控中'} · 点击关闭`
+        : '点此查看开启引导、权限状态并前往挑选插口',
+      value: props.chargeDevice.liveActive ? '监控中' : '去开启',
+      icon: 'bolt',
+      tone: 'amber' as const,
+      dot: Boolean(props.chargeDevice.liveActive),
+      onClick: props.chargeDevice.liveActive
+        ? props.chargeDevice.onStopLiveIsland
+        : props.chargeDevice.onOpenLiveIslandGuide
+    }] : []),
+    {
+      title: '轮换设备凭证',
+      description: '换发新的匿名令牌，旧令牌立即失效',
+      icon: 'refresh',
+      tone: 'blue',
+      syncing: Boolean(props.chargeDevice.busy),
+      onClick: props.chargeDevice.busy || !props.chargeDevice.activated ? undefined : props.chargeDevice.onRotate
+    },
+    {
+      title: '注销并重置设备',
+      description: '吊销匿名设备并清除本机密钥，需二次确认',
+      icon: 'logout',
+      tone: 'red',
+      onClick: props.chargeDevice.busy || !props.chargeDevice.activated ? undefined : props.chargeDevice.onRevoke
+    }
+  ] : []
+
+  const chargeSummaryValue = props.chargeDevice
+    ? (props.chargeDevice.liveActive
+      ? '实况监控中'
+      : props.chargeDevice.revoked
+        ? '已吊销'
+        : props.chargeDevice.activated
+          ? '已激活'
+          : '未激活')
+    : undefined
+
   const groups: { title?: string; rows: Row[] }[] = [
     {
       rows: [
@@ -457,7 +547,6 @@ export function Profile(props: ProfileProps) {
         { title: '外观主题', value: themeLabels[props.theme], icon: 'sun', tone: 'amber', dialog: true, onClick: props.onOpenTheme },
         ...(props.pushPrefs && props.onChangePushPrefs ? [{
           title: '推送与提醒',
-          description: pushEnabled ? '上课、考试、作业、低电量与早报原生通知' : '开启后按课表与待办自动发送系统提醒',
           value: pushValue,
           icon: 'bell',
           tone: 'red' as const,
@@ -467,21 +556,42 @@ export function Profile(props: ProfileProps) {
         }] : []),
         ...(isAndroidWidgetSupported() ? [{
           title: '桌面小组件',
-          description: '今日课表 4×2 / 整周课表 4×4 / 校园状态 2×2',
           value: '3 款可添加',
           icon: 'grid',
           tone: 'blue' as const,
           onClick: () => navigate('widgets')
         }] : []),
-        { title: '软件更新', value: updateValue, icon: 'refresh', tone: 'violet', badge: props.hasUpdate, onClick: props.onOpenUpdateSettings },
+        { title: '软件更新', value: updateValue, icon: 'refresh', tone: 'violet', badge: props.hasUpdate, onClick: props.onOpenUpdateSettings }
+      ]
+    },
+    {
+      rows: [
         ...(props.onOpenGuide ? [{
           title: '河科大生存指北',
-          description: '报道 / 校园网 / 快递 / 澡堂 / 选课 / 体测 · 致谢 HAUST-guide',
           value: '开源指南',
           icon: 'book',
           tone: 'teal' as const,
           onClick: props.onOpenGuide
         }] : []),
+        ...(props.chargeDevice ? [{
+          title: '充电设备与实况',
+          value: chargeSummaryValue,
+          icon: 'bolt',
+          tone: 'teal' as const,
+          dot: props.chargeDevice.activated && !props.chargeDevice.revoked,
+          onClick: () => navigate('charge-device')
+        }] : []),
+        {
+          title: '存储与账号安全',
+          value: '缓存与凭据',
+          icon: 'storage',
+          tone: 'sky',
+          onClick: () => navigate('security')
+        }
+      ]
+    },
+    {
+      rows: [
         {
           title: '支持开发者',
           value: '致谢',
@@ -495,102 +605,17 @@ export function Profile(props: ProfileProps) {
           icon: 'chat',
           tone: 'sky' as const,
           onClick: () => navigate('feedback')
-        },
-        { title: '重新查看新手引导', icon: 'book', tone: 'blue', onClick: props.onReplayOnboarding }
-      ]
-    },
-    {
-      title: '存储与账号安全',
-      rows: [
-        {
-          title: '缓存管理',
-          description: '清除本地业务缓存，保留凭据与宿舍绑定',
-          icon: 'storage',
-          tone: 'sky',
-          onClick: props.onClearCache
-        },
-        ...(props.chaoxingSupported && props.onLogoutChaoxing ? [{
-          title: '退出学习通',
-          description: '仅清除学习通会话与缓存，保留教务与电费',
-          value: props.chaoxingLoggedIn === undefined ? undefined : props.chaoxingLoggedIn ? '已登录' : '未登录',
-          icon: 'logout',
-          tone: 'amber' as const,
-          onClick: props.onLogoutChaoxing
-        }] : []),
-        {
-          title: '清除登录凭据',
-          description: '清除全部凭据、会话与账号缓存',
-          icon: 'warning',
-          tone: 'red',
-          onClick: props.onClearCred
         }
       ]
-    },
-    ...(props.chargeDevice ? [{
-      title: '充电匿名设备',
-      rows: [
-        {
-          title: '设备状态',
-          description: '仅用于充电后端，不含任何教务信息',
-          value: props.chargeDevice.revoked ? '已吊销' : props.chargeDevice.activated ? '已激活' : '未激活',
-          icon: 'bolt' as const,
-          tone: 'teal' as const,
-          dot: props.chargeDevice.activated && !props.chargeDevice.revoked
-        },
-        {
-          title: '收藏与提醒',
-          description: props.chargeDevice.favorites == null || props.chargeDevice.subscriptions == null ? '部分数据暂不可用' : '已同步到自建充电后端',
-          value: `${props.chargeDevice.favorites ?? '—'} 收藏 · ${props.chargeDevice.subscriptions ?? '—'} 提醒`,
-          icon: 'heart' as const,
-          tone: 'pink' as const
-        },
-        ...(props.chargeDevice.onToggleBackgroundPoll ? [{
-          title: '后台空闲轮询（15 分钟）',
-          description: props.chargeDevice.lastPollText || '应用切到后台后由系统定时检查空口提醒',
-          value: props.chargeDevice.backgroundPollEnabled ? '已开启' : '未开启',
-          icon: 'bell' as const,
-          tone: 'green' as const,
-          dot: Boolean(props.chargeDevice.backgroundPollEnabled),
-          onClick: props.chargeDevice.busy || props.chargeDevice.revoked ? undefined : props.chargeDevice.onToggleBackgroundPoll
-        }] : []),
-        ...(props.chargeDevice.onStopLiveIsland ? [{
-          title: '充电灵动岛实况',
-          description: props.chargeDevice.liveActive
-            ? `${props.chargeDevice.liveSummary || '监控中'} · 点击关闭`
-            : '点此查看开启引导、权限状态并前往挑选插口',
-          value: props.chargeDevice.liveActive ? '监控中' : '去开启',
-          icon: 'bolt' as const,
-          tone: 'amber' as const,
-          dot: Boolean(props.chargeDevice.liveActive),
-          onClick: props.chargeDevice.liveActive
-            ? props.chargeDevice.onStopLiveIsland
-            : props.chargeDevice.onOpenLiveIslandGuide
-        }] : []),
-        {
-          title: '轮换设备凭证',
-          description: '换发新的匿名令牌，旧令牌立即失效',
-          icon: 'refresh' as const,
-          tone: 'blue' as const,
-          syncing: Boolean(props.chargeDevice.busy),
-          onClick: props.chargeDevice.busy || !props.chargeDevice.activated ? undefined : props.chargeDevice.onRotate
-        },
-        {
-          title: '注销并重置设备',
-          description: '吊销匿名设备并清除本机密钥，需二次确认',
-          icon: 'logout' as const,
-          tone: 'red' as const,
-          onClick: props.chargeDevice.busy || !props.chargeDevice.activated ? undefined : props.chargeDevice.onRevoke
-        }
-      ]
-    }] : [])
+    }
   ]
 
-  const identitySummary = `版本 ${versionName} · ${props.hasUpdate ? '发现新版本' : releaseLabel}`
   const aboutRow: Row = {
     title: '关于应用',
-    description: `科小喵 · ${identitySummary}`,
+    value: props.hasUpdate ? '发现新版本' : versionName,
     icon: 'cat',
     tone: 'violet',
+    badge: props.hasUpdate,
     onClick: () => navigate('about')
   }
 
@@ -999,6 +1024,38 @@ export function Profile(props: ProfileProps) {
           <p>
             点击「复制 QQ 群号」后打开 QQ 搜索群号即可加入，也可以保存上方二维码到相册，在 QQ「扫一扫」中从相册识别进群。
           </p>
+        </section>
+      </div>
+    )
+  }
+
+  /* ── 存储与账号安全子页 ── */
+  if (page === 'security') {
+    return (
+      <div key="security" className={`profile-system pf-page ${pageAnimClass}`}>
+        <AppHeader title="存储与账号安全" onBack={() => navigate('root')} backLabel="返回设置" />
+        <section className="pf-group" aria-label="存储与账号安全">
+          <div className="pf-list">
+            {securityRows.map((row) => (
+              <SettingsRow key={row.title} row={row} iosBadge />
+            ))}
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  /* ── 充电设备与实况子页 ── */
+  if (page === 'charge-device') {
+    return (
+      <div key="charge-device" className={`profile-system pf-page ${pageAnimClass}`}>
+        <AppHeader title="充电设备与实况" onBack={() => navigate('root')} backLabel="返回设置" />
+        <section className="pf-group" aria-label="充电匿名设备">
+          <div className="pf-list">
+            {chargeDeviceRows.map((row) => (
+              <SettingsRow key={row.title} row={row} iosBadge />
+            ))}
+          </div>
         </section>
       </div>
     )

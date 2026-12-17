@@ -506,7 +506,8 @@ export function getCampusMapDetails(campusId: MapCampusId, data: CampusData): Ca
     const box = fitOrientedBox(ring)
     if (!box) continue
 
-    if (kind === 'pitch' && box.lengthM >= 80 && box.widthM >= 50) {
+    const isForceBasketball = campusId === 'xiyuan' && feat.properties?.id === 'w-370032526'
+    if (kind === 'pitch' && !isForceBasketball && box.lengthM >= 80 && box.widthM >= 50) {
       // 标准足球场 + 环形跑道（西苑南院操场补全外圈跑道底面）
       const needsTrackPad = campusId === 'xiyuan' && feat.properties?.id === 'w-370032529'
       addSoccerAndTrack(box.center, box.widthM, box.lengthM, box.angleRad, pads, lines, needsTrackPad)

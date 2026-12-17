@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "published": true,
-  "updatedAt": "2026-12-17T14:59:10Z",
+  "updatedAt": "2026-12-17T15:26:34Z",
   "title": "感谢你的投喂喵～",
   "subtitle": "未来也会持续更新优化！",
   "entries": [
@@ -66,6 +66,11 @@
       "amount": 5,
       "date": "2026-12-17",
       "note": "Ciallo～(∠・ω< )⌒★"
+    },
+    {
+      "name": "匿名同学",
+      "amount": 0.01,
+      "date": "2026-12-17"
     }
   ]
 }

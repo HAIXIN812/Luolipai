@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "published": true,
-  "updatedAt": "2026-12-18T07:45:06Z",
+  "updatedAt": "2026-12-18T12:27:34Z",
   "title": "感谢你的投喂喵～",
   "subtitle": "未来也会持续更新优化！",
   "entries": [
@@ -83,6 +83,12 @@
       "amount": 5,
       "date": "2026-12-18",
       "note": "做的好👌🏻"
+    },
+    {
+      "name": "非洲大锦鲤",
+      "amount": 5,
+      "date": "2026-12-18",
+      "note": "非洲大锦鲤"
     }
   ]
 }

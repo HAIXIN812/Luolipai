@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "published": true,
-  "updatedAt": "2026-12-17T15:50:37Z",
+  "updatedAt": "2026-12-18T05:38:50Z",
   "title": "感谢你的投喂喵～",
   "subtitle": "未来也会持续更新优化！",
   "entries": [
@@ -71,6 +71,12 @@
       "name": "Souleco",
       "amount": 0.01,
       "date": "2026-12-17"
+    },
+    {
+      "name": "巴甫洛夫小姐的狗",
+      "amount": 19.99,
+      "date": "2026-12-18",
+      "note": "做的太牛逼了我要给你爆米"
     }
   ]
 }

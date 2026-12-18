@@ -37,10 +37,22 @@ export const XIYUAN_3D_PLACEMENTS: readonly XiyuanModelPlacement[] = [
   { id: 'poi-xiyuan-gate-south-north', file: 'xiyuan_main_gate.glb', eastM: 73.24, southM: -54.16, rotYDeg: 161.50 }
 ]
 
-/** 已由精细 3D 模型替换的 OSM 楼栋 ID（3D 模式下隐藏对应 2.5D 挤出避免重影） */
-export const XIYUAN_3D_REPLACED_IDS: string[] = XIYUAN_3D_PLACEMENTS
-  .filter((p) => p.id.startsWith('w-'))
-  .map((p) => p.id)
+/** 按 xiyuan-campus.json 真实轮廓批量生成的剩余 26 栋具名建筑（1–11 号公寓楼、南苑餐厅、2/7/8/9/10/11 号楼、游泳馆、澡堂等） */
+export const XIYUAN_REST_PACK_FILE = 'xiyuan_campus_rest.glb'
+export const XIYUAN_REST_IDS: readonly string[] = [
+  'w-367116327', 'w-367116338', 'w-367116341', 'w-367116362', 'w-367116367',
+  'w-367116424', 'w-367116432', 'w-367116443', 'w-370032528', 'w-370032575',
+  'w-370032578', 'w-370032581', 'w-370032582', 'w-370032608', 'w-370032612',
+  'w-370032613', 'w-370032617', 'w-370032621', 'w-370032636', 'w-370032638',
+  'w-370032645', 'w-370032647', 'w-370032654', 'w-370032655', 'w-370032657',
+  'w-370032663'
+]
+
+/** 已由精细 3D 模型替换的全部 34 栋 OSM 楼栋 ID（3D 模式下隐藏对应 2.5D 挤出避免重影） */
+export const XIYUAN_3D_REPLACED_IDS: string[] = [
+  ...XIYUAN_3D_PLACEMENTS.filter((p) => p.id.startsWith('w-')).map((p) => p.id),
+  ...XIYUAN_REST_IDS
+]
 
 const glbCache = new Map<string, Promise<THREE.Group>>()
 
@@ -151,15 +163,20 @@ export function createXiyuan3DLayer(options: {
 
   const startLoading = async () => {
     try {
-      const results = await Promise.allSettled(
-        XIYUAN_3D_PLACEMENTS.map(async (item) => {
-          const tpl = await loadModelGroup(loader, item.file)
-          return { item, group: tpl.clone(true) }
-        })
-      )
+      const [heroResults, restResult] = await Promise.all([
+        Promise.allSettled(
+          XIYUAN_3D_PLACEMENTS.map(async (item) => {
+            const tpl = await loadModelGroup(loader, item.file)
+            return { item, group: tpl.clone(true) }
+          })
+        ),
+        loadModelGroup(loader, XIYUAN_REST_PACK_FILE)
+          .then((tpl) => tpl.clone(true))
+          .catch(() => null)
+      ])
       if (disposed) return
       const loadedIds: string[] = []
-      for (const r of results) {
+      for (const r of heroResults) {
         if (r.status !== 'fulfilled') continue
         const { item, group } = r.value
         group.position.set(item.eastM, 0, item.southM)
@@ -169,6 +186,10 @@ export function createXiyuan3DLayer(options: {
         }
         rootGroup.add(group)
         if (item.id.startsWith('w-')) loadedIds.push(item.id)
+      }
+      if (restResult) {
+        rootGroup.add(restResult)
+        loadedIds.push(...XIYUAN_REST_IDS)
       }
       if (loadedIds.length === 0) {
         options.onFallbackError(new Error('No Xiyuan 3D models loaded'))

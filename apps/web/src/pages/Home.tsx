@@ -291,7 +291,8 @@ export function Home(props: HomeProps) {
     })
   })
   const manualCampusRef = useRef<boolean>(readSavedCampus() !== null)
-  const [viewMode, setViewMode] = useState<MapViewMode>('2.5d')
+  const [viewMode, setViewMode] = useState<MapViewMode>('3d')
+  const [servicesOpen, setServicesOpen] = useState(false)
   const [resetSeq, setResetSeq] = useState(0)
   const [localUserLocation, setLocalUserLocation] = useState<[number, number] | null>(null)
   const [localLocateSeq, setLocalLocateSeq] = useState(0)
@@ -811,62 +812,100 @@ export function Home(props: HomeProps) {
         />
       </div>
 
-      {/* 2. 地图顶层悬浮栏：左上角（日期 + 有课/未读/待办动态胶囊）+ 右上角（变形搜索 + 地图工具） */}
+      {/* 2. 地图顶层悬浮栏：统一双行校园胶囊（校名校区 + 日期周次）+ 搜索/通知 + 单枚合并提醒胶囊 + 右侧 3D/定位圆钮 */}
       <div
         ref={topbarRef}
-        className={`home-map-topbar${searchOpen ? ' is-searching' : ''}${sheetOpen ? ' is-pushed' : ''}`}
+        className={`home-map-topbar home-topbar-v2${searchOpen ? ' is-searching' : ''}${sheetOpen ? ' is-pushed' : ''}`}
       >
-        <div className="home-topbar-row">
-          <button
-            type="button"
-            className={`home-date-pill${searchOpen ? ' is-hidden' : ''}`}
-            onClick={resetMapCamera}
-            aria-label={`重置${CAMPUS_SHORT_LABEL[campusId]}校区地图视角`}
-          >
-            <b>{props.dayText}</b>
-            <span>{props.dateText} · 第 {props.week} 周</span>
-          </button>
+        <div className="home-topbar-row home-topbar-row-v2">
+          {!searchOpen ? (
+            <div className="home-topbar-pills">
+              <button
+                type="button"
+                className="home-campus-header-pill"
+                onClick={() => {
+                  haptic('light')
+                  switchCampus(campusId === 'kaiyuan' ? 'xiyuan' : 'kaiyuan', true)
+                }}
+                aria-label={`当前河南科技大学${CAMPUS_SHORT_LABEL[campusId]}校区，点击切换至${campusId === 'kaiyuan' ? '西苑' : '开元'}校区`}
+              >
+                <span className="home-campus-badge" aria-hidden="true">
+                  <Icon name="home" />
+                </span>
+                <span className="home-campus-header-copy">
+                  <span className="home-campus-header-main">
+                    <b>河南科技大学 · {CAMPUS_SHORT_LABEL[campusId]}校区</b>
+                    <span className="home-campus-caret" aria-hidden="true">▾</span>
+                  </span>
+                  <span className="home-campus-header-sub">
+                    {props.dayText} {props.dateText} · 第{props.week}周
+                  </span>
+                </span>
+              </button>
+            </div>
+          ) : null}
 
-          <div
-            className={`home-morph-search${searchOpen ? ' is-open' : ''}`}
-            onClick={!searchOpen ? openSearch : undefined}
-            role={!searchOpen ? 'button' : undefined}
-            tabIndex={!searchOpen ? 0 : undefined}
-            aria-label={!searchOpen ? '搜索校园楼栋、快递、澡堂、充电桩' : undefined}
-            onKeyDown={(e) => {
-              if (!searchOpen && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault()
-                openSearch()
-              }
-            }}
-          >
-            <span className="home-morph-icon" aria-hidden="true">
-              <Icon name="search" />
-            </span>
-            <input
-              ref={searchInputRef}
-              type="search"
-              className="home-morph-input"
-              placeholder="查找教学楼、快递点、澡堂、充电桩…"
-              value={mapQuery}
-              tabIndex={searchOpen ? 0 : -1}
-              onChange={(e) => setMapQuery(e.target.value)}
+          <div className={`home-topbar-right-btns${searchOpen ? ' is-open' : ''}`}>
+            <div
+              className={`home-morph-search home-morph-search-v2${searchOpen ? ' is-open' : ''}`}
+              onClick={!searchOpen ? openSearch : undefined}
+              role={!searchOpen ? 'button' : undefined}
+              tabIndex={!searchOpen ? 0 : undefined}
+              aria-label={!searchOpen ? '搜索校园楼栋、快递、澡堂、充电桩' : undefined}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') closeSearch()
-              }}
-            />
-            <button
-              type="button"
-              className="home-morph-close"
-              aria-label="收起搜索"
-              tabIndex={searchOpen ? 0 : -1}
-              onClick={(e) => {
-                e.stopPropagation()
-                closeSearch()
+                if (!searchOpen && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  openSearch()
+                }
               }}
             >
-              <Icon name="close" />
-            </button>
+              <span className="home-morph-icon" aria-hidden="true">
+                <Icon name="search" />
+              </span>
+              <input
+                ref={searchInputRef}
+                type="search"
+                className="home-morph-input"
+                placeholder="查找教学楼、快递点、澡堂、充电桩…"
+                value={mapQuery}
+                tabIndex={searchOpen ? 0 : -1}
+                onChange={(e) => setMapQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') closeSearch()
+                }}
+              />
+              <button
+                type="button"
+                className="home-morph-close"
+                aria-label="收起搜索"
+                tabIndex={searchOpen ? 0 : -1}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  closeSearch()
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+
+            {!searchOpen ? (
+              <button
+                type="button"
+                className="iconbtn home-notices-btn home-top-bell"
+                aria-label={props.noticeUnread > 0 ? `校园通知，${props.noticeUnread} 条未读` : '校园通知'}
+                onClick={() => {
+                  haptic('light')
+                  props.onOpenNotices()
+                }}
+              >
+                <Icon name="bell" />
+                {props.noticeUnread > 0 ? (
+                  <span className="home-notices-dot" aria-hidden="true">
+                    {props.noticeUnread > 99 ? '99+' : props.noticeUnread}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -893,119 +932,76 @@ export function Home(props: HomeProps) {
           </section>
         ) : null}
 
-        {!searchOpen ? (
+        {!searchOpen && !servicesOpen ? (
           <div className="home-topbar-body">
-            {/* 左上角动态状态胶囊：无消息/无待办/无课时自动隐藏 */}
+            {/* 左上角单行合并提醒胶囊（释放 75%+ 3D 地图视野） */}
             <div className="home-left-stack">
-              {focus ? (
-                <button
-                  type="button"
-                  className={`home-left-pill is-class${focus.phase === 'current' ? ' is-live' : ''}`}
-                  onClick={focusClassOnMap}
-                >
-                  <span className="fp-icon fp-indigo" aria-hidden="true">
-                    <Icon name="pin" />
-                  </span>
-                  <span className="hlp-copy">
-                    <b>{focus.sessions[0]?.name}</b>
-                    <small>
-                      {focus.phase === 'current' ? '上课中' : `${focus.start}`}
-                      {focus.sessions[0]?.room ? ` · ${focus.sessions[0].room}` : ''}
-                    </small>
-                  </span>
-                </button>
-              ) : null}
-
-              {exam ? (
-                <button
-                  type="button"
-                  className={`home-left-pill${exam.days != null && exam.days <= 14 ? ' is-urgent' : ''}`}
-                  onClick={() => {
-                    haptic('light')
-                    props.onExam()
-                  }}
-                >
-                  <span className={`fp-icon ${exam.days != null && exam.days <= 14 ? 'fp-rose' : 'fp-apricot'}`} aria-hidden="true">
-                    <Icon name="cap" />
-                  </span>
-                  <span className="hlp-label">{exam.ex.name}</span>
-                  <strong className={`fp-badge ${exam.days != null && exam.days <= 14 ? 'fp-badge-rose' : 'fp-badge-apricot'}`}>
-                    {exam.days == null ? '待定' : exam.days <= 0 ? '今天' : `${exam.days}天`}
-                  </strong>
-                </button>
-              ) : null}
-
-              {props.noticeUnread > 0 ? (
-                <button
-                  type="button"
-                  className="home-left-pill"
-                  onClick={() => {
-                    haptic('light')
-                    props.onOpenNotices()
-                  }}
-                >
-                  <span className="fp-icon fp-rose" aria-hidden="true">
-                    <Icon name="bell" />
-                  </span>
-                  <span className="hlp-label">未读通知</span>
-                  <strong className="fp-badge fp-badge-rose">
-                    {props.noticeUnread > 99 ? '99+' : props.noticeUnread}
-                  </strong>
-                </button>
-              ) : null}
-
-              {props.onOpenDashboard && props.chaoxingTodoCount != null && props.chaoxingTodoCount > 0 ? (
-                <button
-                  type="button"
-                  className="home-left-pill"
-                  onClick={() => {
-                    haptic('light')
-                    props.onOpenDashboard?.()
-                  }}
-                >
-                  <span className="fp-icon fp-indigo" aria-hidden="true">
-                    <Icon name="book" />
-                  </span>
-                  <span className="hlp-label">学习通待办</span>
-                  <strong className="fp-badge fp-badge-indigo">{props.chaoxingTodoCount}</strong>
-                </button>
-              ) : null}
+              {(() => {
+                const hasExam = Boolean(exam)
+                const todoCount = props.chaoxingTodoCount != null && props.chaoxingTodoCount > 0 ? props.chaoxingTodoCount : 0
+                const hasLiveClass = Boolean(focus && focus.phase === 'current')
+                if (hasLiveClass && focus) {
+                  return (
+                    <button
+                      type="button"
+                      className="home-digest-pill is-live"
+                      onClick={focusClassOnMap}
+                    >
+                      <span className="hdp-dot is-live" aria-hidden="true" />
+                      <b>{focus.sessions[0]?.name}</b>
+                      <span className="hdp-sep">·</span>
+                      <span className="hdp-accent">
+                        上课中{focus.sessions[0]?.room ? ` ${focus.sessions[0].room}` : ''}
+                      </span>
+                    </button>
+                  )
+                }
+                if (hasExam || todoCount > 0) {
+                  return (
+                    <button
+                      type="button"
+                      className="home-digest-pill"
+                      onClick={() => {
+                        haptic('light')
+                        if (hasExam) props.onExam()
+                        else props.onOpenDashboard?.()
+                      }}
+                    >
+                      {hasExam && exam ? (
+                        <>
+                          <b className="hdp-name">{exam.ex.name}</b>
+                          <span className="hdp-days">
+                            {exam.days == null ? '待定' : exam.days <= 0 ? '今天' : `${exam.days}天`}
+                          </span>
+                        </>
+                      ) : null}
+                      {hasExam && todoCount > 0 ? <span className="hdp-dot-sep" aria-hidden="true" /> : null}
+                      {todoCount > 0 ? (
+                        <span className="hdp-todo">待办 {todoCount}</span>
+                      ) : null}
+                      <span className="hdp-tail-dot" aria-hidden="true" />
+                    </button>
+                  )
+                }
+                if (focus) {
+                  return (
+                    <button
+                      type="button"
+                      className="home-digest-pill"
+                      onClick={focusClassOnMap}
+                    >
+                      <b className="hdp-name">{focus.sessions[0]?.name}</b>
+                      <span className="hdp-days">{focus.start}</span>
+                      <span className="hdp-tail-dot" aria-hidden="true" />
+                    </button>
+                  )
+                }
+                return null
+              })()}
             </div>
 
-            <div className="home-map-actions">
-              <button
-                type="button"
-                className="iconbtn home-notices-btn"
-                aria-label={props.noticeUnread > 0 ? `校园通知，${props.noticeUnread} 条未读` : '校园通知'}
-                onClick={() => {
-                  haptic('light')
-                  props.onOpenNotices()
-                }}
-              >
-                <Icon name="bell" />
-                {props.noticeUnread > 0 ? (
-                  <span className="home-notices-dot" aria-hidden="true">
-                    {props.noticeUnread > 99 ? '99+' : props.noticeUnread}
-                  </span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={`iconbtn refresh${props.refreshing ? ' spin' : ''}`}
-                aria-label={props.refreshing ? '正在刷新' : '刷新校园数据'}
-                disabled={props.refreshing}
-                onClick={props.onRefresh}
-              >
-                <Icon name="refresh" />
-              </button>
-              <button
-                type="button"
-                className="iconbtn home-view-btn"
-                aria-label={`当前${CAMPUS_SHORT_LABEL[campusId]}校区，点击切换至${campusId === 'kaiyuan' ? '西苑' : '开元'}校区`}
-                onClick={() => switchCampus(campusId === 'kaiyuan' ? 'xiyuan' : 'kaiyuan', true)}
-              >
-                {CAMPUS_SHORT_LABEL[campusId]}
-              </button>
+            {/* 右侧极简 2 键：3D/2.5D/2D 切换 + 定位 */}
+            <div className="home-map-actions home-map-actions-v2">
               <button
                 type="button"
                 className="iconbtn home-view-btn"
@@ -1029,7 +1025,7 @@ export function Home(props: HomeProps) {
 
       {/* 3. 地图态底部：选中建筑浮卡（去掉多余充电桩按钮，高德直跳 App）+ 快递/澡堂/充电桩三枚原位变形胶囊 */}
       <div
-        className={`home-map-dock${sheetOpen ? ' is-hidden' : ''}`}
+        className={`home-map-dock${sheetOpen || servicesOpen ? ' is-hidden' : ''}`}
         onTouchStart={(e) => beginDrag(e, 'dock')}
         onTouchMove={moveDrag}
         onTouchEnd={endDrag}
@@ -1153,70 +1149,56 @@ export function Home(props: HomeProps) {
           )
         })() : null}
 
-        {/* 选中建筑/地点时暂时收起右侧胶囊与上滑提示，让建筑卡片稳稳贴在底栏正上方 */}
+        {/* 状态 01 默认态：底部横向毛玻璃快捷栏 + 抓手条（点击展开「校园服务」3×3 宫格） */}
         {!selectedPlace ? (
-          <>
+          <div className="home-quick-tray-v2">
+            <button
+              type="button"
+              className="home-tray-handle-btn"
+              onClick={() => {
+                haptic('light')
+                setServicesOpen(true)
+              }}
+              aria-label="展开校园服务面板"
+            >
+              <span className="home-tray-handle-bar" />
+            </button>
+
             <div
               ref={poiDockRef}
-              className={`home-poi-dock scroll-fade-x${expandedPoi ? ' has-expanded' : ''}`}
+              className={`home-poi-dock home-poi-dock-v2 scroll-fade-x${expandedPoi ? ' has-expanded' : ''}`}
               data-fade="none"
               onScroll={(e) => syncScrollFade(e.currentTarget)}
             >
-              <button
-                type="button"
-                className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
-                onClick={() => {
-                  haptic('light')
-                  setFastCodeOpen(true)
-                }}
-                aria-label="打开取件快码"
-              >
-                <div className="hpc-trigger">
-                  <span className="fp-icon fp-apricot" aria-hidden="true">
-                    <Icon name="qr" />
-                  </span>
-                  <span className="hpc-label">取件</span>
-                </div>
-              </button>
-
               {(
                 [
                   { key: 'express' as const, label: '快递', icon: 'pin', tone: 'fp-apricot', items: expressPois },
-                  { key: 'bath' as const, label: '澡堂', icon: 'sun', tone: 'fp-cyan', items: bathPois },
-                  {
-                    key: 'charger' as const,
-                    label: '充电桩',
-                    icon: 'bolt',
-                    tone: 'fp-teal',
-                    badge: campusId === 'kaiyuan' && chargers ? String(chargers.free) : undefined,
-                    items: chargerPois
-                  }
+                  { key: 'bath' as const, label: '澡堂', icon: 'sun', tone: 'fp-cyan', items: bathPois }
                 ]
-              ).filter((group) => group.items.length > 0).flatMap((group) => {
+              ).filter((group) => group.items.length > 0).map((group) => {
                 const isOpen = expandedPoi === group.key
                 const isCollapsedAway = expandedPoi !== null && !isOpen
-                const capsule = (
+                return (
                   <div
                     key={group.key}
-                    className={`home-poi-capsule${isOpen ? ' is-open' : ''}${isCollapsedAway ? ' is-away' : ''}`}
+                    className={`home-poi-capsule home-quick-pill-v2${isOpen ? ' is-open' : ''}${isCollapsedAway ? ' is-away' : ''}`}
                     onClick={!isOpen ? () => openPoiCategory(group.key) : undefined}
                     role={!isOpen ? 'button' : undefined}
                     tabIndex={!isOpen ? 0 : undefined}
                     aria-label={!isOpen ? `展开${group.label}位置选项` : undefined}
                   >
                     <div className="hpc-trigger">
-                      <span className={`fp-icon ${group.tone}`} aria-hidden="true">
+                      <span className={`hqp-ico ${group.tone}`} aria-hidden="true">
                         <Icon name={group.icon} />
                       </span>
                       <span className="hpc-label">{group.label}</span>
-                      {group.badge ? <strong className="fp-badge fp-badge-teal">{group.badge}</strong> : null}
                     </div>
 
                     <div className="hpc-options">
                       <button
                         type="button"
                         className="hmd-back"
-                        aria-label={`返回分类胶囊`}
+                        aria-label="返回分类胶囊"
                         onClick={(e) => {
                           e.stopPropagation()
                           closePoiCategory()
@@ -1237,69 +1219,52 @@ export function Home(props: HomeProps) {
                             ? haversineMeters(userLocation, item.center)
                             : null
                           return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="hpc-chip"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              haptic('light')
-                              setSelectedPlace(item)
-                              setFocusHint('')
-                            }}
-                          >
-                            <span>{item.name.replace(/快递点$|充电桩$/, '')}</span>
-                            {chipDist != null ? <small className="hpc-dist">{distanceLabel(chipDist)}</small> : null}
-                            {item.badge ? <em>{item.badge}</em> : null}
-                          </button>
+                            <button
+                              key={item.id}
+                              type="button"
+                              className="hpc-chip"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                haptic('light')
+                                setSelectedPlace(item)
+                                setFocusHint('')
+                              }}
+                            >
+                              <span>{item.name.replace(/快递点$|充电桩$/, '')}</span>
+                              {chipDist != null ? <small className="hpc-dist">{distanceLabel(chipDist)}</small> : null}
+                              {item.badge ? <em>{item.badge}</em> : null}
+                            </button>
                           )
                         })}
-                        {group.key === 'charger' ? (
-                          <button
-                            type="button"
-                            className="hpc-chip is-more"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              haptic('light')
-                              props.onOpenChargers()
-                            }}
-                          >
-                            <span>全部 ›</span>
-                          </button>
-                        ) : null}
                       </div>
                     </div>
                   </div>
                 )
-                if (group.key === 'charger' && props.onOpenClassrooms) {
-                  return [
-                    <button
-                      key="classrooms"
-                      type="button"
-                      className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
-                      onClick={() => {
-                        haptic('light')
-                        props.onOpenClassrooms?.(undefined, campusId)
-                      }}
-                      aria-label="查询空闲教室"
-                    >
-                      <div className="hpc-trigger">
-                        <span className="fp-icon fp-cyan" aria-hidden="true">
-                          <Icon name="grid" />
-                        </span>
-                        <span className="hpc-label">空教室</span>
-                      </div>
-                    </button>,
-                    capsule
-                  ]
-                }
-                return [capsule]
               })}
 
-              {chargerPois.length === 0 && props.onOpenClassrooms ? (
+              {campusId === 'xiyuan' && props.onOpenExternal ? (
                 <button
                   type="button"
-                  className={`home-poi-capsule${expandedPoi ? ' is-away' : ''}`}
+                  className={`home-poi-capsule home-quick-pill-v2${expandedPoi ? ' is-away' : ''}`}
+                  onClick={() => {
+                    haptic('light')
+                    void props.onOpenExternal?.('weixin://scanqrcode')
+                  }}
+                  aria-label="打开 U净洗衣"
+                >
+                  <div className="hpc-trigger">
+                    <span className="hqp-ico fp-teal" aria-hidden="true">
+                      <Icon name="qr" />
+                    </span>
+                    <span className="hpc-label">U净</span>
+                  </div>
+                </button>
+              ) : null}
+
+              {props.onOpenClassrooms ? (
+                <button
+                  type="button"
+                  className={`home-poi-capsule home-quick-pill-v2${expandedPoi ? ' is-away' : ''}`}
                   onClick={() => {
                     haptic('light')
                     props.onOpenClassrooms?.(undefined, campusId)
@@ -1307,27 +1272,181 @@ export function Home(props: HomeProps) {
                   aria-label="查询空闲教室"
                 >
                   <div className="hpc-trigger">
-                    <span className="fp-icon fp-cyan" aria-hidden="true">
+                    <span className="hqp-ico fp-cyan" aria-hidden="true">
                       <Icon name="grid" />
                     </span>
                     <span className="hpc-label">空教室</span>
                   </div>
                 </button>
               ) : null}
+
+              <button
+                type="button"
+                className={`home-poi-capsule home-quick-pill-v2${expandedPoi ? ' is-away' : ''}`}
+                onClick={() => {
+                  haptic('light')
+                  props.onOpenSchedule()
+                }}
+                aria-label="查看课程日程"
+              >
+                <div className="hpc-trigger">
+                  <span className="hqp-ico fp-indigo" aria-hidden="true">
+                    <Icon name="calendar" />
+                  </span>
+                  <span className="hpc-label">日程</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* 状态 02 · 毛玻璃「校园服务」3×3 聚合展开面板 */}
+      {servicesOpen ? (
+        <div
+          className="home-services-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="校园服务"
+          onClick={() => setServicesOpen(false)}
+        >
+          <div className="home-services-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="home-services-head">
+              <h3>校园服务</h3>
+              <button
+                type="button"
+                className="home-services-close"
+                aria-label="关闭校园服务"
+                onClick={() => {
+                  haptic('light')
+                  setServicesOpen(false)
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+
+            <div className="home-services-grid">
+              {[
+                {
+                  key: 'charger',
+                  label: '充电桩',
+                  sub: chargers ? `空闲 ${chargers.free}/${chargers.total}` : '实时空闲',
+                  icon: 'bolt',
+                  tone: 'fp-teal',
+                  onTap: () => props.onOpenChargers()
+                },
+                {
+                  key: 'classroom',
+                  label: '空教室',
+                  sub: '实时空闲查询',
+                  icon: 'grid',
+                  tone: 'fp-cyan',
+                  onTap: () => props.onOpenClassrooms?.(undefined, campusId)
+                },
+                {
+                  key: 'bath',
+                  label: '澡堂',
+                  sub: `${bathPois.length} 处浴室`,
+                  icon: 'sun',
+                  tone: 'fp-cyan',
+                  onTap: () => openPoiCategory('bath')
+                },
+                {
+                  key: 'express',
+                  label: '快递',
+                  sub: '取件快码',
+                  icon: 'qr',
+                  tone: 'fp-apricot',
+                  onTap: () => setFastCodeOpen(true)
+                },
+                {
+                  key: 'library',
+                  label: '图书馆',
+                  sub: '定位 / 导航',
+                  icon: 'book',
+                  tone: 'fp-indigo',
+                  onTap: () => {
+                    const lib = getCampusBuildings(campusId).find((b) => b.name.includes('图书馆'))
+                    if (lib) setSelectedPlace(lib)
+                  }
+                },
+                campusId === 'xiyuan'
+                  ? {
+                      key: 'ujing',
+                      label: 'U净洗衣',
+                      sub: '西苑专属',
+                      icon: 'sparkles',
+                      tone: 'fp-teal',
+                      onTap: () => void props.onOpenExternal?.('weixin://scanqrcode')
+                    }
+                  : {
+                      key: 'card',
+                      label: '校园卡',
+                      sub: card ? `余额 ¥${card.balance}` : '余额/消费',
+                      icon: 'card',
+                      tone: 'fp-indigo',
+                      onTap: () => props.onOpenCard()
+                    },
+                {
+                  key: 'exam',
+                  label: '考试日程',
+                  sub: exam ? (exam.days == null ? '时间待定' : `${exam.days} 天后`) : '暂无安排',
+                  icon: 'cap',
+                  tone: 'fp-violet',
+                  onTap: () => props.onExam()
+                },
+                {
+                  key: 'notices',
+                  label: '校园资讯',
+                  sub: props.noticeUnread > 0 ? `${props.noticeUnread} 条未读` : '校内通知',
+                  icon: 'bell',
+                  tone: 'fp-rose',
+                  onTap: () => props.onOpenNotices()
+                },
+                {
+                  key: 'schedule',
+                  label: '课表',
+                  sub: `第 ${props.week} 教学周`,
+                  icon: 'calendar',
+                  tone: 'fp-indigo',
+                  onTap: () => props.onOpenSchedule()
+                }
+              ].map((svc) => (
+                <button
+                  key={svc.key}
+                  type="button"
+                  className="home-service-tile"
+                  onClick={() => {
+                    haptic('light')
+                    setServicesOpen(false)
+                    svc.onTap()
+                  }}
+                >
+                  <span className={`home-service-ico ${svc.tone}`} aria-hidden="true">
+                    <Icon name={svc.icon} />
+                  </span>
+                  <b>{svc.label}</b>
+                  <small>{svc.sub}</small>
+                </button>
+              ))}
             </div>
 
             <button
               type="button"
-              className={`home-dock-sheet-btn${expandedPoi ? ' is-away' : ''}`}
-              onClick={openFullSheet}
-              aria-label="上滑或点击查看校园卡片"
+              className="home-services-more-btn"
+              onClick={() => {
+                haptic('light')
+                setServicesOpen(false)
+                openFullSheet()
+              }}
             >
-              <Icon name="chevronUp" className="home-sheet-up-arrow" />
-              <span>上滑查看卡片</span>
+              <span>今日卡片与电费总览</span>
+              <Icon name="chevronUp" />
             </button>
-          </>
-        ) : null}
-      </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* 4. 120fps 纯 GPU translate3d 一体化全屏首页抽屉（地图态完全隐藏） */}
       <section

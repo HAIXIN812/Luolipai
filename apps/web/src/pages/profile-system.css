@@ -347,7 +347,7 @@ button.pf-row:active {
   line-height: 1.35;
 }
 
-.pf-row[data-tone="red"] .pf-row-title {
+.pf-row:not(.has-ios-icon)[data-tone="red"] .pf-row-title {
   color: var(--pf-danger);
 }
 

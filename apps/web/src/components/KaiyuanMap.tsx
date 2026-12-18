@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Map as MapLibreMap, Marker as MapLibreMarker, ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl'
+import type { Map as MapLibreMap, Marker as MapLibreMarker, ExpressionSpecification, FilterSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
@@ -40,6 +40,7 @@ const DETAIL_ZOOM = 16.2
 const BUILDING_LAYERS = ['buildings-hit', 'buildings-3d', 'building-roofs']
 const EXTRUDED_BUILDING_LAYERS = ['buildings-3d', 'building-roofs', 'elevated-3d'] as const
 const KAIYUAN_3D_LAYER_ID = 'kaiyuan-v12-3d-models'
+const XIYUAN_3D_LAYER_ID = 'xiyuan-v1-3d-models'
 const BUILDINGS_BY_CAMPUS: Record<MapCampusId, Map<string, CampusBuilding>> = {
   kaiyuan: new Map(KAIYUAN_BUILDINGS.map((b) => [b.id, b])),
   xiyuan: new Map(XIYUAN_BUILDINGS.map((b) => [b.id, b]))
@@ -80,7 +81,7 @@ function buildOfflineStyle(dark: boolean, campusId: MapCampusId, fine3D = false)
   const dormFill = dark ? '#2a384d' : '#efede8'
   const selectedWall = dark ? '#7e76f7' : '#635be2'
   const selectedRoof = dark ? '#a6a0ff' : '#8a83f5'
-  const useGptPalette = fine3D && campusId === 'kaiyuan'
+  const useGptPalette = fine3D
 
   const roofColor: ExpressionSpecification = [
     'match', ['get', 'category'],
@@ -504,7 +505,7 @@ export function KaiyuanMap(props: {
         const initialCampus = campusIdRef.current
         const campus = CAMPUS_DATA_MAP[initialCampus]
         appliedCampusRef.current = initialCampus
-        const initialFine3D = initialCampus === 'kaiyuan' && props.viewMode === '3d'
+        const initialFine3D = props.viewMode === '3d'
         const map = new maplibregl.Map({
           container: containerRef.current,
           style: buildOfflineStyle(dark, initialCampus, initialFine3D),
@@ -591,8 +592,8 @@ export function KaiyuanMap(props: {
     }
   }, [])
 
-  // 深/浅色切换、开元/西苑校区切换 或 开元精细 3D 配色切换重绘
-  const wantGptStyle = campusId === 'kaiyuan' && props.viewMode === '3d'
+  // 深/浅色切换、开元/西苑校区切换 或 精细 3D 配色切换重绘
+  const wantGptStyle = props.viewMode === '3d'
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
@@ -634,16 +635,33 @@ export function KaiyuanMap(props: {
       }
     }
 
+    const setReplacedFilter = (replacedIds: string[] | null) => {
+      const expr = replacedIds && replacedIds.length > 0
+        ? (['!', ['in', ['get', 'id'], ['literal', replacedIds]]] as unknown as FilterSpecification)
+        : null
+      for (const layerId of ['buildings-3d', 'building-roofs'] as const) {
+        if (map.getLayer(layerId)) {
+          try { map.setFilter(layerId, expr) } catch {}
+        }
+      }
+      if (map.getLayer('buildings-hit')) {
+        try { map.setLayoutProperty('buildings-hit', 'visibility', replacedIds && replacedIds.length > 0 ? 'visible' : 'none') } catch {}
+      }
+    }
+
     const cleanupCustomLayer = () => {
       kaiyuan3dHandleRef.current?.dispose()
       kaiyuan3dHandleRef.current = null
-      if (map.getLayer(KAIYUAN_3D_LAYER_ID)) {
-        try { map.removeLayer(KAIYUAN_3D_LAYER_ID) } catch {}
+      for (const id of [KAIYUAN_3D_LAYER_ID, XIYUAN_3D_LAYER_ID]) {
+        if (map.getLayer(id)) {
+          try { map.removeLayer(id) } catch {}
+        }
       }
+      setReplacedFilter(null)
       setExtrudedVisible(true)
     }
 
-    const wantFine3D = campusId === 'kaiyuan' && props.viewMode === '3d'
+    const wantFine3D = props.viewMode === '3d'
     if (!wantFine3D) {
       cleanupCustomLayer()
       return
@@ -652,6 +670,29 @@ export function KaiyuanMap(props: {
     let cancelled = false
     ;(async () => {
       try {
+        if (campusId === 'xiyuan') {
+          const mod = await import('./xiyuan-3d-models')
+          if (cancelled || mapRef.current !== map) return
+          cleanupCustomLayer()
+          const handle = mod.createXiyuan3DLayer({
+            dark,
+            onBuildingsReady: (replacedIds) => {
+              if (cancelled || mapRef.current !== map) return
+              // 仅隐藏已由精细 3D GLB 替换的地标原挤出，保留其余楼栋与 buildings-hit 点击选楼
+              setReplacedFilter(replacedIds)
+            },
+            onFallbackError: () => {
+              if (cancelled || mapRef.current !== map) return
+              cleanupCustomLayer()
+            }
+          })
+          kaiyuan3dHandleRef.current = handle
+          if (!map.getLayer(mod.XIYUAN_3D_LAYER_ID)) {
+            map.addLayer(handle.layer, map.getLayer('buildings-hit') ? 'buildings-hit' : undefined)
+          }
+          return
+        }
+
         const mod = await import('./kaiyuan-3d-models')
         if (cancelled || mapRef.current !== map) return
         cleanupCustomLayer()

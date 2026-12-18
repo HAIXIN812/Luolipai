@@ -1,0 +1,95 @@
+{
+  "campus": "xiyuan",
+  "campusName": "河南科技大学西苑校区",
+  "convention": {
+    "origin": "bottom-center (X=0, Y=0, Z=0 resting on ground)",
+    "frontFacing": "-Y (Blender standard front view)",
+    "upAxis": "+Y in glTF/GLB (exported with export_yup=true)",
+    "compression": "Draco (level 6)",
+    "units": "meters (1:1 real footprint scale from xiyuan-campus.json)"
+  },
+  "models": [
+    {
+      "id": "w-367116323",
+      "name": "主楼（1号楼）",
+      "file": "w-367116323_main_building.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": -18.4,
+      "sizeMeters": [86.0, 23.0, 23.4]
+    },
+    {
+      "id": "w-370032576",
+      "name": "西苑体育馆",
+      "file": "w-370032576_gymnasium.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": 160.5,
+      "sizeMeters": [75.8, 61.8, 21.0]
+    },
+    {
+      "id": "w-367116407",
+      "name": "美食广场（北苑餐厅）",
+      "file": "w-367116407_food_plaza.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": -19.4,
+      "sizeMeters": [39.0, 31.7, 13.8]
+    },
+    {
+      "id": "w-370032580",
+      "name": "教学综合楼（3号楼）",
+      "file": "w-370032580_academic_b3.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": 160.6,
+      "sizeMeters": [125.0, 23.4, 24.6]
+    },
+    {
+      "id": "w-370032572",
+      "name": "西苑图书馆",
+      "file": "w-370032572_library.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": -19.1,
+      "sizeMeters": [55.6, 29.0, 25.4]
+    },
+    {
+      "id": "w-370032573",
+      "name": "车辆与交通工程学院（5号楼）",
+      "file": "w-370032573_vehicle_college.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": -17.7,
+      "sizeMeters": [65.2, 26.9, 19.0]
+    },
+    {
+      "id": "w-370032574",
+      "name": "外部阶梯楼（6号楼）",
+      "file": "w-370032574_corner_stairs_b6.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": -19.6,
+      "sizeMeters": [35.4, 23.1, 17.6]
+    },
+    {
+      "id": "w-370032632",
+      "name": "行政办公楼（4号楼）",
+      "file": "w-370032632_admin_building.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": 161.3,
+      "sizeMeters": [57.9, 23.8, 27.2]
+    },
+    {
+      "id": "poi-xiyuan-gate-south-north",
+      "name": "西苑南院北门（学校正门）",
+      "file": "xiyuan_main_gate.glb",
+      "frontFacing": "-Y",
+      "center": [112.36820, 34.66389],
+      "osmBearingDeg": -18.5,
+      "sizeMeters": [39.5, 5.0, 10.6],
+      "note": "位于西苑路与玉兰路交口南侧（原 campus-map.ts 坐标 [112.36695, 34.66420] 偏西约 120m，建议同步修正为 [112.36820, 34.66389]）"
+    },
+    {
+      "id": "xiyuan_west_gate",
+      "name": "西苑校门区",
+      "file": "xiyuan_west_gate.glb",
+      "frontFacing": "-Y",
+      "osmBearingDeg": -18.5,
+      "sizeMeters": [25.3, 6.6, 4.9]
+    }
+  ]
+}

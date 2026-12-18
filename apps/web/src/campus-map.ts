@@ -422,8 +422,8 @@ export const XIYUAN_POIS: CampusBuilding[] = [
     name: '西苑南院北门',
     category: 'gate',
     height: 8,
-    center: [112.36695, 34.66420],
-    desc: '西苑南院沿西苑路正门（平面图标注为南门、高德标注为北门），正对国旗广场与 3 号楼。',
+    center: [112.36820, 34.66389],
+    desc: '西苑南院沿西苑路正门（平面图标注为南门、高德标注为北门），正对玉兰路、国旗广场与 3 号楼。',
     isPoi: true
   },
   {

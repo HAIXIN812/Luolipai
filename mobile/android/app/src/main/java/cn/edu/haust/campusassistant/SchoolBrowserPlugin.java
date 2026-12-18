@@ -271,6 +271,47 @@ public class SchoolBrowserPlugin extends Plugin {
                     @Override
                     public void onPageFinished(WebView view, String u) {
                         if (u != null && u.equals(view.getUrl()) && !overlayUrl.startsWith("load-error:")) overlayUrl = u;
+                        // 对非静默阅读窗口（学习通详情、学院师资官网）注入手机自适应、去浮窗与河科大导师正文精读模式
+                        if (!silent && view != null) {
+                            String injectJs =
+                                "(function(){" +
+                                "try{" +
+                                "var m=document.querySelector('meta[name=viewport]');" +
+                                "if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}" +
+                                "if(m)m.setAttribute('content','width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes');" +
+                                "var host=location.hostname||'';" +
+                                "var isHaustInfo=host.endsWith('.haust.edu.cn')&&location.pathname.indexOf('/info/')>=0;" +
+                                "if(isHaustInfo){" +
+                                "var art=document.querySelector('#vsb_content,.v_news_content,.vsb_content,.article-content,.news_con');" +
+                                "var titleEl=document.querySelector('h1,.article-title,.news_title,.title,form[name=_newscontent_fromname] h2,form[name=_newscontent_fromname] h3');" +
+                                "if(art&&!document.getElementById('__haust_reader_root__')){" +
+                                "var cleanTitle=(titleEl?titleEl.innerText:document.title||'').trim();" +
+                                "var html=art.innerHTML;" +
+                                "document.body.innerHTML='<div id=\"__haust_reader_root__\" style=\"max-width:100vw;padding:18px 16px 40px;font-family:-apple-system,BlinkMacSystemFont,PingFang SC,sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.72;font-size:15px;box-sizing:border-box;word-break:break-word;\">'+" +
+                                "(cleanTitle?'<h1 style=\"font-size:20px;font-weight:700;margin:0 0 14px;color:#f8fafc;line-height:1.35;\">'+cleanTitle+'</h1>':'')+" +
+                                "'<div class=\"__hr_body__\">'+html+'</div></div>';" +
+                                "var rs=document.createElement('style');" +
+                                "rs.textContent='html,body{margin:0!important;padding:0!important;background:#0f172a!important;color:#e2e8f0!important;max-width:100vw!important;overflow-x:hidden!important;}'+" +
+                                "'.__hr_body__ img{max-width:100%!important;height:auto!important;border-radius:12px!important;display:block!important;margin:10px auto!important;}'+" +
+                                "'.__hr_body__ table{width:100%!important;max-width:100%!important;display:block!important;overflow-x:auto!important;border-collapse:collapse!important;}'+" +
+                                "'.__hr_body__ p,.__hr_body__ span,.__hr_body__ font,.__hr_body__ div{width:auto!important;max-width:100%!important;color:#e2e8f0!important;background:transparent!important;font-size:15px!important;line-height:1.72!important;}'+" +
+                                "'.__hr_body__ a{color:#818cf8!important;}';" +
+                                "document.head&&document.head.appendChild(rs);" +
+                                "return;" +
+                                "}" +
+                                "}" +
+                                "var id='__kexiaomiao_reader_css__';" +
+                                "if(!document.getElementById(id)&&document.head){" +
+                                "var s=document.createElement('style');s.id=id;" +
+                                "s.textContent='html,body{max-width:100vw!important;overflow-x:hidden!important;-webkit-text-size-adjust:100%!important;}'+" +
+                                "'img,table,iframe,video,svg{max-width:100%!important;height:auto!important;}'+" +
+                                "'[class*=\"smartPlan\"],[class*=\"aiPlan\"],[class*=\"floatPlan\"],[class*=\"float-ad\"],[class*=\"ad-banner\"],.ai-assistant-float,.study-plan-float{display:none!important;}';" +
+                                "document.head.appendChild(s);" +
+                                "}" +
+                                "}catch(e){}" +
+                                "})();";
+                            view.evaluateJavascript(injectJs, null);
+                        }
                     }
 
                     @Override

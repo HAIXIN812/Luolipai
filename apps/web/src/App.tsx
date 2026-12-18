@@ -27,8 +27,8 @@ import { DormElecBinding } from './components/DormElecBinding'
 import { ImmersiveUpdateView } from './components/ImmersiveUpdateView'
 import { Onboarding } from './components/Onboarding'
 import { HekehuiHub } from './components/HekehuiHub'
-import { LiquidSegmented } from './components/LiquidSegmented'
 import { CampusHub } from './pages/CampusHub'
+import { MentorsPage } from './pages/MentorsPage'
 import { ContributorHeaderPill } from './components/ContributorSupport'
 import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { clearDiagnosticLogs } from './lib/diagnostics'
@@ -553,7 +553,7 @@ export default function App() {
   const [classroomInitCampus, setClassroomInitCampus] = useState<string | undefined>(undefined)
   const [hekehuiRefreshSeq, setHekehuiRefreshSeq] = useState(0)
   const [studySection, setStudySection] = useState<'chaoxing' | 'resources'>('chaoxing')
-  const [campusSub, setCampusSub] = useState<null | 'chargers'>(null)
+  const [campusSub, setCampusSub] = useState<null | 'chargers' | 'mentors'>(null)
 
   const [modal, setModal] = useState<
     | null
@@ -2598,6 +2598,9 @@ export default function App() {
         />
       )
     if (!sub && tab === 'chargers') {
+      if (campusSub === 'mentors') {
+        return <MentorsPage onBack={() => setCampusSub(null)} onToast={toast} />
+      }
       if (campusSub === 'chargers') {
         return chView ? (
           <ChargersPage
@@ -2642,6 +2645,8 @@ export default function App() {
       return (
         <CampusHub
           campusId={savedCampus}
+          dateText={dateText}
+          dayText={dayText}
           week={currentWeek}
           noticeUnread={unreadNotices.length}
           chargers={chView}
@@ -2659,12 +2664,14 @@ export default function App() {
           onOpenSchedule={() => setSub('schedule')}
           onOpenExam={() => setSub('exam')}
           onOpenCard={() => setSub('card')}
+          onOpenMentors={() => setCampusSub('mentors')}
           onOpenGuide={() => {
             void data.openInApp(HAUST_GUIDE_URL, '河科大生存指北').then((ok) => {
               if (!ok) void data.openExternal(HAUST_GUIDE_URL)
             })
           }}
           onOpenUjing={() => void data.openExternal('weixin://scanqrcode')}
+          onCloseToHome={() => go('home')}
         />
       )
     }
@@ -2853,25 +2860,41 @@ export default function App() {
           onLogin={onLoginTap}
         />
       )
-    if (tab === 'dashboard' || tab === 'resources')
+    if (tab === 'dashboard' || tab === 'resources') {
+      const activeStudy = tab === 'resources' ? 'resources' : studySection
       return (
         <div className="study-hub">
-          <div className="study-hub-switcher">
-            <LiquidSegmented
-              ariaLabel="学习功能切换"
-              size="sm"
-              options={[
-                { value: 'chaoxing', label: '学习通' },
-                { value: 'resources', label: '资料 · 河科汇' }
-              ]}
-              value={tab === 'resources' ? 'resources' : studySection}
-              onChange={(v) => {
-                setStudySection(v)
+          <div className="study-hub-switcher" role="tablist" aria-label="学习功能切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeStudy === 'chaoxing'}
+              className={`study-hub-tab${activeStudy === 'chaoxing' ? ' is-active' : ''}`}
+              onClick={() => {
+                haptic('light')
+                setStudySection('chaoxing')
                 if (tab === 'resources') setTab('dashboard')
               }}
-            />
+            >
+              <Icon name="book" />
+              <span>学习通</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeStudy === 'resources'}
+              className={`study-hub-tab${activeStudy === 'resources' ? ' is-active' : ''}`}
+              onClick={() => {
+                haptic('light')
+                setStudySection('resources')
+                if (tab === 'resources') setTab('dashboard')
+              }}
+            >
+              <Icon name="folder" />
+              <span>资料 · 河科汇</span>
+            </button>
           </div>
-          {(tab === 'resources' ? 'resources' : studySection) === 'resources' ? (
+          {activeStudy === 'resources' ? (
             <div className="dashboard">
               <PageHeader
                 title="资料"
@@ -2909,6 +2932,7 @@ export default function App() {
           )}
         </div>
       )
+    }
     return (
       <Profile
         status={status}

@@ -54,11 +54,199 @@ export const XIYUAN_3D_REPLACED_IDS: string[] = [
   ...XIYUAN_REST_IDS
 ]
 
+/** 西苑主干道与核心广场景观路灯坐标 [eastM, southM]（深色夜景模式自动点亮） */
+const XIYUAN_STREETLAMPS: readonly [number, number][] = [
+  [-315.9, 297.5], [-285.1, 308.5], [-254.3, 319.3], [-223.6, 329.8], [-193.8, 340.1],
+  [-165.1, 350.2], [-136.4, 360.3], [-107.6, 370.4], [-78.9, 380.5], [-306.9, 36.5],
+  [-297.2, 8.3], [-287.6, -19.9], [-277.9, -48.1], [-267.3, -78.8], [-255.8, -111.9],
+  [-244.2, -145.0], [105.9, -68.1], [63.1, -82.5], [27.6, -94.6], [-6.0, -106.1],
+  [-37.6, -117.0], [-69.3, -127.9], [-101.0, -138.8], [-132.7, -149.5], [61.7, -56.9],
+  [87.8, -48.1], [118.7, -37.8], [149.7, -27.5], [180.6, -17.1], [211.5, -6.8],
+  [240.6, 3.2], [267.9, 13.0], [295.1, 22.8], [282.1, -8.2], [253.5, -18.1],
+  [-270.8, -98.6], [-225.0, -156.8], [-198.2, -147.1], [-171.4, -137.5], [-144.6, -127.9],
+  [-116.2, -117.9], [-86.1, -107.6], [-56.1, -97.3], [-234.7, -172.3], [-226.4, -196.7],
+  [-217.2, -224.1], [-208.0, -251.6], [-198.7, -279.0], [-157.1, -157.8], [-186.6, -167.9],
+  [-216.2, -177.9], [215.6, -31.1], [181.7, -42.6], [147.9, -54.1], [-19.7, -84.9],
+  [26.3, -69.1], [-254.7, -190.9], [-282.4, -200.4], [-310.1, -209.8],
+  // 广场核心景观氛围灯（主楼广场、图书馆前、国旗广场、3号楼前、体育馆前、北苑餐厅前）
+  [-92.0, -196.0], [-74.0, -202.0], [-104.0, 36.0], [-82.0, 29.0],
+  [65.0, -28.0], [50.0, 12.0], [34.0, 56.0], [18.0, 96.0],
+  [-155.0, 222.0], [-178.0, 228.0], [16.0, -224.0], [32.0, -230.0]
+]
+
 const glbCache = new Map<string, Promise<THREE.Group>>()
 
 function resolveModelUrl(file: string): string {
   const base = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/')
   return `${base}models/xiyuan/${file}`
+}
+
+function isGlassOrEntryMaterial(name: string): boolean {
+  return /glass|window|door|entry|curtain/i.test(name)
+}
+
+function isAccentSkylightMaterial(name: string): boolean {
+  return /skyblue|roof_blue/i.test(name)
+}
+
+/**
+ * 为玻璃/门厅材质注入程序化建筑「内透」着色器：
+ * - 按真实米制房间网格（3.4m × 3.6m）有机随机亮灯（底层大厅 ~80%，楼上房间 ~62%）
+ * - 2700K 暖琥珀 / 3200K 书房金 / 3800K 暖象牙白三阶建筑色温自然混搭
+ * - 室内由上至下柔和光强渐变，呈现真实建筑模型「内透」纵深层次，日间 uNightMix=0 零影响
+ */
+function patchMaterialForNightInterior(
+  mat: THREE.MeshStandardMaterial,
+  nightUniform: { value: number },
+  isEntry: boolean
+) {
+  if (mat.userData.__xiyuanNightPatched) return
+  mat.userData.__xiyuanNightPatched = true
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightMix = nightUniform
+    shader.uniforms.uIsEntry = { value: isEntry ? 1.0 : 0.0 }
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vXiyuanWorldPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vXiyuanWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uNightMix;
+uniform float uIsEntry;
+varying vec3 vXiyuanWorldPos;
+float xyHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+if (uNightMix > 0.01) {
+  vec3 roomCell = vec3(
+    floor((vXiyuanWorldPos.x + 512.0) / 3.4),
+    floor(max(0.0, vXiyuanWorldPos.y) / 3.6),
+    floor((vXiyuanWorldPos.z + 512.0) / 3.4)
+  );
+  float h1 = xyHash(roomCell);
+  float h2 = xyHash(roomCell + vec3(19.3, 7.1, 31.7));
+  float isGround = 1.0 - step(4.6, vXiyuanWorldPos.y);
+  float threshold = mix(0.38, 0.18, max(isGround, uIsEntry));
+  float lit = step(threshold, h1);
+
+  // 房间内部纵深渐变：靠近天花板灯带略亮、窗台下方柔和衰减（真内透质感）
+  float fy = fract(max(0.0, vXiyuanWorldPos.y) / 3.6);
+  float vertGrad = 0.56 + 0.44 * smoothstep(0.12, 0.88, fy);
+  float horzVar = 0.86 + 0.14 * sin((vXiyuanWorldPos.x + vXiyuanWorldPos.z) * 1.45 + h2 * 6.2831);
+
+  // 三阶高级建筑色温：暖琥珀(2700K) / 书房暖金(3200K) / 柔象牙白(3800K)
+  vec3 warmAmber = vec3(1.00, 0.66, 0.30);
+  vec3 warmGold  = vec3(1.00, 0.81, 0.50);
+  vec3 softIvory = vec3(1.00, 0.91, 0.72);
+  vec3 tint = h2 < 0.42
+    ? mix(warmAmber, warmGold, h2 / 0.42)
+    : mix(warmGold, softIvory, (h2 - 0.42) / 0.58);
+
+  float boost = mix(1.05, 1.45, max(isGround, uIsEntry)) * (0.78 + 0.42 * h1);
+  // 未亮灯房间也保留极微弱深蓝夜空反射感，亮灯房间透出通透暖光
+  vec3 unlitSheen = vec3(0.03, 0.07, 0.12);
+  vec3 interiorGlow = mix(unlitSheen, tint * vertGrad * horzVar * boost, lit);
+  totalEmissiveRadiance += interiorGlow * uNightMix;
+}`
+      )
+  }
+  mat.customProgramCacheKey = () => (isEntry ? 'xiyuan-night-entry-v1' : 'xiyuan-night-glass-v1')
+  mat.needsUpdate = true
+}
+
+/** 创建柔和径向光晕贴图，用于夜景路灯地面暖光池（0 外部图片依赖） */
+function createLampGlowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2)
+  grad.addColorStop(0.0, 'rgba(255, 212, 138, 0.62)')
+  grad.addColorStop(0.28, 'rgba(255, 190, 102, 0.30)')
+  grad.addColorStop(0.65, 'rgba(255, 168, 76, 0.08)')
+  grad.addColorStop(1.0, 'rgba(255, 160, 60, 0.0)')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, size, size)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.needsUpdate = true
+  return tex
+}
+
+/** 构建西苑夜景 GPU 实例化路灯群（灯杆 + 暖金灯珠 + 地面柔光池） */
+function buildNightStreetlamps(): THREE.Group {
+  const group = new THREE.Group()
+  group.name = 'xiyuan-night-lamps'
+  const count = XIYUAN_STREETLAMPS.length
+  const dummy = new THREE.Object3D()
+
+  // 1. 深灰细灯杆
+  const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 5.2, 6)
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.7, metalness: 0.3 })
+  const poles = new THREE.InstancedMesh(poleGeo, poleMat, count)
+  poles.frustumCulled = false
+
+  // 2. 暖金发光灯珠
+  const bulbGeo = new THREE.SphereGeometry(0.48, 8, 6)
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe0a3 })
+  const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, count)
+  bulbs.frustumCulled = false
+
+  // 3. 地面暖光晕池（Additive 混合，营造高级沙盘夜景氛围）
+  const glowTex = createLampGlowTexture()
+  const poolGeo = new THREE.PlaneGeometry(17.0, 17.0)
+  poolGeo.rotateX(-Math.PI / 2)
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: glowTex ?? undefined,
+    color: 0xffc978,
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  })
+  const pools = new THREE.InstancedMesh(poolGeo, poolMat, count)
+  pools.frustumCulled = false
+
+  for (let i = 0; i < count; i++) {
+    const [ex, sz] = XIYUAN_STREETLAMPS[i]
+    dummy.position.set(ex, 2.6, sz)
+    dummy.rotation.set(0, 0, 0)
+    dummy.scale.set(1, 1, 1)
+    dummy.updateMatrix()
+    poles.setMatrixAt(i, dummy.matrix)
+
+    dummy.position.set(ex, 5.35, sz)
+    dummy.updateMatrix()
+    bulbs.setMatrixAt(i, dummy.matrix)
+
+    dummy.position.set(ex, 0.25, sz)
+    dummy.updateMatrix()
+    pools.setMatrixAt(i, dummy.matrix)
+  }
+
+  poles.instanceMatrix.needsUpdate = true
+  bulbs.instanceMatrix.needsUpdate = true
+  pools.instanceMatrix.needsUpdate = true
+
+  group.add(poles, bulbs, pools)
+  return group
 }
 
 function loadModelGroup(loader: GLTFLoader, file: string): Promise<THREE.Group> {
@@ -111,6 +299,8 @@ export function createXiyuan3DLayer(options: {
   let mapInstance: MapLibreMap | null = null
   let renderer: THREE.WebGLRenderer | null = null
   const loader = new GLTFLoader()
+  const nightUniform = { value: darkMode ? 1.0 : 0.0 }
+  const skylightMats: THREE.MeshStandardMaterial[] = []
 
   const scene = new THREE.Scene()
   const camera = new THREE.Camera()
@@ -118,6 +308,11 @@ export function createXiyuan3DLayer(options: {
   rootGroup.name = 'xiyuan-3d-root'
   scene.add(rootGroup)
 
+  const nightLampsGroup = buildNightStreetlamps()
+  nightLampsGroup.visible = darkMode
+  rootGroup.add(nightLampsGroup)
+
+  // 光照配置（在模型局部坐标系中：+X 东，+Y 上，+Z 南）
   const hemiLight = new THREE.HemisphereLight(0xf6faff, 0xd4dde8, 1.15)
   hemiLight.position.set(0, 400, 0)
   scene.add(hemiLight)
@@ -131,14 +326,18 @@ export function createXiyuan3DLayer(options: {
   scene.add(fillLight)
 
   const applyLighting = (isDark: boolean) => {
+    nightUniform.value = isDark ? 1.0 : 0.0
+    nightLampsGroup.visible = isDark
     if (isDark) {
-      hemiLight.color.setHex(0x7ca2d6)
-      hemiLight.groundColor.setHex(0x1f3640)
-      hemiLight.intensity = 0.92
-      sunLight.color.setHex(0x9ec0f2)
-      sunLight.intensity = 0.72
-      fillLight.color.setHex(0x43628e)
-      fillLight.intensity = 0.38
+      // 高级夜景冷月光基调：克制的深靛蓝环境光 + 清冷银蓝月光主光，衬托建筑温暖内透
+      hemiLight.color.setHex(0x6488c4)
+      hemiLight.groundColor.setHex(0x162436)
+      hemiLight.intensity = 0.78
+      sunLight.color.setHex(0x90b4ec)
+      sunLight.intensity = 0.62
+      fillLight.color.setHex(0x3a5a8c)
+      fillLight.intensity = 0.34
+      if (renderer) renderer.toneMappingExposure = 1.24
     } else {
       hemiLight.color.setHex(0xf4f9ff)
       hemiLight.groundColor.setHex(0xdce6d9)
@@ -147,9 +346,39 @@ export function createXiyuan3DLayer(options: {
       sunLight.intensity = 1.35
       fillLight.color.setHex(0xdceaff)
       fillLight.intensity = 0.62
+      if (renderer) renderer.toneMappingExposure = 1.16
+    }
+    // 体育馆/游泳馆天窗在夜景透出极克制的微蓝泛光
+    for (const sm of skylightMats) {
+      sm.emissive.setHex(isDark ? 0x1b4d78 : 0x000000)
+      sm.emissiveIntensity = isDark ? 0.48 : 0.0
     }
   }
   applyLighting(darkMode)
+
+  const prepareMountedGroup = (group: THREE.Group) => {
+    group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.frustumCulled = false
+      const origMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      const clonedMats = origMats.map((m) => {
+        if (!m) return m
+        const std = (m as THREE.MeshStandardMaterial).clone()
+        const mName = std.name || ''
+        if (isGlassOrEntryMaterial(mName)) {
+          const isEntry = /door|entry|curtain/i.test(mName)
+          patchMaterialForNightInterior(std, nightUniform, isEntry)
+        } else if (isAccentSkylightMaterial(mName)) {
+          std.emissive.setHex(darkMode ? 0x1b4d78 : 0x000000)
+          std.emissiveIntensity = darkMode ? 0.48 : 0.0
+          skylightMats.push(std)
+        }
+        return std
+      })
+      mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0]
+    })
+  }
 
   const originMerc = MercatorCoordinate.fromLngLat(XIYUAN_3D_ORIGIN, 0)
   const meterScale = originMerc.meterInMercatorCoordinateUnits()
@@ -179,6 +408,7 @@ export function createXiyuan3DLayer(options: {
       for (const r of heroResults) {
         if (r.status !== 'fulfilled') continue
         const { item, group } = r.value
+        prepareMountedGroup(group)
         group.position.set(item.eastM, 0, item.southM)
         group.rotation.set(0, (item.rotYDeg * Math.PI) / 180, 0)
         if (item.scale && item.scale !== 1) {
@@ -188,6 +418,7 @@ export function createXiyuan3DLayer(options: {
         if (item.id.startsWith('w-')) loadedIds.push(item.id)
       }
       if (restResult) {
+        prepareMountedGroup(restResult)
         rootGroup.add(restResult)
         loadedIds.push(...XIYUAN_REST_IDS)
       }
@@ -219,7 +450,7 @@ export function createXiyuan3DLayer(options: {
       renderer.autoClear = false
       renderer.outputColorSpace = THREE.SRGBColorSpace
       renderer.toneMapping = THREE.ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.18
+      renderer.toneMappingExposure = darkMode ? 1.24 : 1.16
       void startLoading()
     },
     render(_gl, renderOptions: CustomRenderMethodInput) {
@@ -233,6 +464,7 @@ export function createXiyuan3DLayer(options: {
     onRemove() {
       disposed = true
       rootGroup.clear()
+      skylightMats.length = 0
       renderer?.dispose()
       renderer = null
       mapInstance = null
@@ -249,6 +481,7 @@ export function createXiyuan3DLayer(options: {
     dispose() {
       disposed = true
       rootGroup.clear()
+      skylightMats.length = 0
     }
   }
 }

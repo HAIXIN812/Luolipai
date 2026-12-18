@@ -1786,7 +1786,7 @@ export function ChargersPage(props: {
       )}
 
       <p className="footer-note">
-        {backend ? '数据来自自建充电后端' : '桌面端充电数据'}
+        {backend ? '数据来自自建充电后端' : '本地演示/离线数据'}
         {isLocalCache ? '（本地离线缓存）' : isBackendStale ? '（服务端缓存）' : ''}
         {!isLocalCache && view.ageSec != null ? ` · ${view.ageSec}s 前采集` : ''}
       </p>

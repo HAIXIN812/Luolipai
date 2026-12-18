@@ -3,6 +3,7 @@ import type { Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
+import { useAndroidBack } from '../hooks'
 import { readDauEnabled, writeDauEnabled } from '../lib/dau'
 import {
   buildDiagnosticReport,
@@ -14,12 +15,14 @@ import { data, supportsSaveImageToGallery } from '../api'
 import { PushSettingsView } from '../components/PushSettingsView'
 import { WidgetSettingsView } from '../components/WidgetSettingsView'
 import { AppGlassButton, AppHeader } from '../components/AppGlassKit'
+import { LiquidSegmented } from '../components/LiquidSegmented'
+import { saveImageAssetToGallery } from '../components/ContributorSupport'
 import { Modal } from '../components/ui'
+import { CONTRIBUTORS, getContributor, type ContributorId } from '../contributors'
 import type { NativePushPrefs, NativePushScheduleItem } from '../android/lib/native-push'
 import { isAndroidWidgetSupported, type WidgetSnapshot } from '../android/lib/campus-widget'
 import {
   DEFAULT_SPONSORS_MANIFEST,
-  REWARD_QR_IMAGE,
   SPONSORS,
   fetchRemoteSponsors,
   readCachedSponsors,
@@ -214,12 +217,13 @@ const privacySections = [
 ]
 
 const depthOf = (page: ProfileSubPage) =>
-  (page === 'root' ? 0 : page === 'about' || page === 'support' || page === 'feedback' || page === 'notifications' || page === 'widgets' ? 1 : 2)
+  (page === 'root' ? 0 : page === 'privacy' ? 2 : 1)
 
 export function Profile(props: ProfileProps) {
   const [internalPage, setInternalPage] = useState<ProfileSubPage>('root')
   const [transitionDir, setTransitionDir] = useState<'none' | 'enter' | 'exit'>('none')
   const [query, setQuery] = useState('')
+  const [supportTarget, setSupportTarget] = useState<ContributorId>('kexiaomiao')
   const [savingQr, setSavingQr] = useState(false)
   const [qrSaved, setQrSaved] = useState(false)
   const [sponsorGuideOpen, setSponsorGuideOpen] = useState(false)
@@ -330,30 +334,31 @@ export function Profile(props: ProfileProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sponsorGuideOpen])
 
-  const saveImageAssetToGallery = async (assetUrl: string, filePrefix: string) => {
-    const resp = await fetch(assetUrl)
-    const blob = await resp.blob()
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result || ''))
-      reader.onerror = () => reject(new Error('read failed'))
-      reader.readAsDataURL(blob)
-    })
-    return data.saveImageToGallery(dataUrl, filePrefix)
-  }
+  useAndroidBack(() => {
+    if (!sponsorGuideOpen) return false
+    setSponsorGuideOpen(false)
+    return true
+  })
+
+  const activeContributor = getContributor(supportTarget)
 
   const saveQrToGallery = async () => {
-    if (!REWARD_QR_IMAGE || savingQr) return
+    const targetQr = activeContributor.qrImage
+    if (!targetQr || savingQr) return
     haptic('light')
     setSavingQr(true)
     try {
-      const res = await saveImageAssetToGallery(REWARD_QR_IMAGE, 'KeXiaoMiao-Reward-QR')
+      const res = await saveImageAssetToGallery(targetQr, activeContributor.qrFilePrefix)
       if (res.saved) {
         haptic('success')
         setQrSaved(true)
         if (qrSavedTimer.current !== null) window.clearTimeout(qrSavedTimer.current)
         qrSavedTimer.current = window.setTimeout(() => setQrSaved(false), 2400)
-        setSponsorGuideOpen(true)
+        if (activeContributor.id === 'kexiaomiao') {
+          setSponsorGuideOpen(true)
+        } else {
+          props.onToast?.(`${activeContributor.authorName}的赞赏码已保存到相册`)
+        }
       } else {
         props.onToast?.(res.message || '保存失败，请直接截屏识别')
       }
@@ -527,6 +532,7 @@ export function Profile(props: ProfileProps) {
 
   const groups: { title?: string; rows: Row[] }[] = [
     {
+      title: '账号与安全',
       rows: [
         {
           title: '教务账号',
@@ -544,6 +550,18 @@ export function Profile(props: ProfileProps) {
           }
         },
         { title: '数据同步', value: syncValue, icon: 'sync', tone: 'green', syncing: props.refreshing, onClick: props.onRefresh },
+        {
+          title: '存储与账号安全',
+          value: '缓存与凭据',
+          icon: 'storage',
+          tone: 'sky',
+          onClick: () => navigate('security')
+        }
+      ]
+    },
+    {
+      title: '体验与组件',
+      rows: [
         { title: '外观主题', value: themeLabels[props.theme], icon: 'sun', tone: 'amber', dialog: true, onClick: props.onOpenTheme },
         ...(props.pushPrefs && props.onChangePushPrefs ? [{
           title: '推送与提醒',
@@ -561,18 +579,6 @@ export function Profile(props: ProfileProps) {
           tone: 'blue' as const,
           onClick: () => navigate('widgets')
         }] : []),
-        { title: '软件更新', value: updateValue, icon: 'refresh', tone: 'violet', badge: props.hasUpdate, onClick: props.onOpenUpdateSettings }
-      ]
-    },
-    {
-      rows: [
-        ...(props.onOpenGuide ? [{
-          title: '河科大生存指北',
-          value: '开源指南',
-          icon: 'book',
-          tone: 'teal' as const,
-          onClick: props.onOpenGuide
-        }] : []),
         ...(props.chargeDevice ? [{
           title: '充电设备与实况',
           value: chargeSummaryValue,
@@ -580,21 +586,15 @@ export function Profile(props: ProfileProps) {
           tone: 'teal' as const,
           dot: props.chargeDevice.activated && !props.chargeDevice.revoked,
           onClick: () => navigate('charge-device')
-        }] : []),
-        {
-          title: '存储与账号安全',
-          value: '缓存与凭据',
-          icon: 'storage',
-          tone: 'sky',
-          onClick: () => navigate('security')
-        }
+        }] : [])
       ]
     },
     {
+      title: '支持与更多',
       rows: [
         {
           title: '支持开发者',
-          value: '致谢',
+          value: '共建致谢',
           icon: 'heart',
           tone: 'pink' as const,
           onClick: () => navigate('support')
@@ -605,9 +605,24 @@ export function Profile(props: ProfileProps) {
           icon: 'chat',
           tone: 'sky' as const,
           onClick: () => navigate('feedback')
-        }
+        },
+        ...(props.onOpenGuide ? [{
+          title: '河科大生存指北',
+          value: '开源指南',
+          icon: 'book',
+          tone: 'teal' as const,
+          onClick: props.onOpenGuide
+        }] : []),
+        { title: '软件更新', value: updateValue, icon: 'refresh', tone: 'violet', badge: props.hasUpdate, onClick: props.onOpenUpdateSettings }
       ]
     }
+  ]
+
+  const searchableGroups: { title?: string; rows: Row[] }[] = [
+    ...groups,
+    { title: '存储与账号安全', rows: securityRows },
+    ...(chargeDeviceRows.length ? [{ title: '充电设备与实况', rows: chargeDeviceRows }] : []),
+    { title: '关于应用', rows: [{ title: '重新查看新手引导', icon: 'book', tone: 'blue', onClick: props.onReplayOnboarding }] }
   ]
 
   const aboutRow: Row = {
@@ -626,7 +641,7 @@ export function Profile(props: ProfileProps) {
   }
   const searchActive = searchTerms.length > 0
   const matchingRows = searchActive
-    ? groups.flatMap(({ title, rows }) => rows.filter((row) => matches(row, title || '')))
+    ? searchableGroups.flatMap(({ title, rows }) => rows.filter((row) => matches(row, title || '')))
     : []
   const aboutMatches = searchActive && matches(aboutRow)
 
@@ -726,17 +741,27 @@ export function Profile(props: ProfileProps) {
       <div key="support" className={`profile-system pf-page ${pageAnimClass}`}>
         <AppHeader title="捐赠支持" onBack={() => navigate('root')} backLabel="返回设置" />
 
+        <div style={{ marginBottom: 12 }}>
+          <LiquidSegmented
+            ariaLabel="选择支持的作者"
+            value={supportTarget}
+            onChange={(next) => {
+              setSupportTarget(next as ContributorId)
+              setQrSaved(false)
+            }}
+            options={CONTRIBUTORS.map((c) => ({ value: c.id, label: c.tabLabel }))}
+          />
+        </div>
+
         <section className="pf-card pf-support-note">
-          <h2>感谢支持</h2>
-          <p>
-            科小喵将继续保持简洁、免费开源和无广告打扰。你的赞赏会用于测试设备、应用维护和后续校园新功能适配。捐赠完全自愿，不会影响任何功能使用。
-          </p>
+          <h2>{activeContributor.id === 'kexiaomiao' ? '感谢支持' : `${activeContributor.moduleName} · ${activeContributor.authorName}`}</h2>
+          <p>{activeContributor.supportNote}</p>
         </section>
 
-        <section className="pf-card pf-qr-card" aria-label="开发者赞赏码">
-          {REWARD_QR_IMAGE ? (
+        <section className="pf-card pf-qr-card" aria-label={`${activeContributor.authorName}赞赏码`}>
+          {activeContributor.qrImage ? (
             <>
-              <img className="pf-qr-full-img" src={REWARD_QR_IMAGE} alt="科小喵开发者微信赞赏码" />
+              <img className="pf-qr-full-img" src={activeContributor.qrImage} alt={`${activeContributor.authorName}微信赞赏码`} />
               {supportsSaveImageToGallery() ? (
                 <div className="pf-qr-action-bar">
                   <AppGlassButton
@@ -754,8 +779,8 @@ export function Profile(props: ProfileProps) {
           ) : (
             <div className="pf-qr-stage">
               <div className="pf-qr-placeholder">
-                <img className="pf-qr-placeholder-icon" src={appIconUrl} alt="科小喵" />
-                <b>微信赞赏码即将上线</b>
+                <img className="pf-qr-placeholder-icon" src={appIconUrl} alt={activeContributor.moduleName} />
+                <b>{activeContributor.authorName}的微信赞赏码即将上线</b>
                 <small>将采用隐藏实名的微信赞赏码，安全保护双方隐私</small>
               </div>
             </div>
@@ -769,7 +794,7 @@ export function Profile(props: ProfileProps) {
           </p>
         </section>
 
-        {manifest.published ? (
+        {activeContributor.id === 'kexiaomiao' && manifest.published ? (
           <section className="pf-card pf-sponsor-card" aria-label="感谢投喂">
             <div className="pf-sponsor-head-row">
               <div className="pf-sponsor-head">
@@ -1034,13 +1059,7 @@ export function Profile(props: ProfileProps) {
     return (
       <div key="security" className={`profile-system pf-page ${pageAnimClass}`}>
         <AppHeader title="存储与账号安全" onBack={() => navigate('root')} backLabel="返回设置" />
-        <section className="pf-group" aria-label="存储与账号安全">
-          <div className="pf-list">
-            {securityRows.map((row) => (
-              <SettingsRow key={row.title} row={row} iosBadge />
-            ))}
-          </div>
-        </section>
+        <SettingsGroup rows={securityRows} iosBadge />
       </div>
     )
   }
@@ -1050,13 +1069,7 @@ export function Profile(props: ProfileProps) {
     return (
       <div key="charge-device" className={`profile-system pf-page ${pageAnimClass}`}>
         <AppHeader title="充电设备与实况" onBack={() => navigate('root')} backLabel="返回设置" />
-        <section className="pf-group" aria-label="充电匿名设备">
-          <div className="pf-list">
-            {chargeDeviceRows.map((row) => (
-              <SettingsRow key={row.title} row={row} iosBadge />
-            ))}
-          </div>
-        </section>
+        <SettingsGroup rows={chargeDeviceRows} iosBadge />
       </div>
     )
   }
@@ -1105,6 +1118,7 @@ export function Profile(props: ProfileProps) {
         ]} />
 
         <SettingsGroup rows={[
+          { title: '重新查看新手引导', icon: 'book', tone: 'blue', onClick: props.onReplayOnboarding },
           { title: '隐私许可', tone: 'green', onClick: () => navigate('privacy') },
           { title: '开源许可', value: 'MIT License', tone: 'violet' }
         ]} />

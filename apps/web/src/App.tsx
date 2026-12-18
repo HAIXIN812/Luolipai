@@ -29,6 +29,7 @@ import { Onboarding } from './components/Onboarding'
 import { HekehuiHub } from './components/HekehuiHub'
 import { LiquidSegmented } from './components/LiquidSegmented'
 import { CampusHub } from './pages/CampusHub'
+import { ContributorHeaderPill } from './components/ContributorSupport'
 import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { clearDiagnosticLogs } from './lib/diagnostics'
 import { buildWidgetSnapshot, syncCampusWidgetSnapshot } from './android/lib/campus-widget'
@@ -994,11 +995,14 @@ export default function App() {
           if (demoModeRef.current || session !== schoolSession.current) return
           if (nt) {
             const items = nt.items || []
+            const authReq = !!((nt as any).authRequired || (nt as any).portalAuthRequired)
             setNotices(items)
             setNoticesStale(!!nt.stale)
-            setNoticesAuthRequired(!!((nt as any).authRequired || (nt as any).portalAuthRequired))
-            // 订阅保存后，旧请求完成时须保留待刷新的状态。
-            if (subscriptionRevision === noticeSubscriptionRevision.current) times.notices = Date.now()
+            setNoticesAuthRequired(authReq)
+            // 仅在新鲜且未过期时记录刷新时间戳，避免失败/陈旧缓存把接下来 10 分钟的自动重试挡掉
+            if (!nt.stale && !authReq && subscriptionRevision === noticeSubscriptionRevision.current) {
+              times.notices = Date.now()
+            }
             updateFingerprint('notices', fingerprintNotices(items), true)
           }
           didAny = true
@@ -1176,11 +1180,7 @@ export default function App() {
       return true
     }
     if (tab === 'profile' && profileSubPage !== 'root') {
-      setProfileSubPage(
-        profileSubPage === 'about' || profileSubPage === 'support' || profileSubPage === 'feedback' || profileSubPage === 'notifications'
-          ? 'root'
-          : 'about'
-      )
+      setProfileSubPage(profileSubPage === 'privacy' ? 'about' : 'root')
       window.scrollTo({ top: 0 })
       return true
     }
@@ -2875,13 +2875,14 @@ export default function App() {
             <div className="dashboard">
               <PageHeader
                 title="资料"
-                sub="河科汇 · 9 大学科资料库、AI 专区与 GPA 计算"
+                sub="河科汇 · 由 砚渡古今 维护"
                 eyebrow="HEKEHUI HUB"
                 refreshing={refreshing}
                 onRefresh={() => {
                   setHekehuiRefreshSeq((n) => n + 1)
                   manualRefresh()
                 }}
+                extra={<ContributorHeaderPill contributorId="hekehui" onToast={toast} />}
               />
               <HekehuiHub
                 onToast={toast}

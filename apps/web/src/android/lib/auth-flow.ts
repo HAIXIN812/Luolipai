@@ -37,13 +37,24 @@ export function failAuth(reason: AuthFailure['reason'], message: string): never 
   throw new AuthFlowError({ reason, message })
 }
 
+export function assertNotAborted(signal?: AbortSignal | null): void {
+  if (!signal || !signal.aborted) return
+  if (typeof (signal as { throwIfAborted?: () => void }).throwIfAborted === 'function') {
+    signal.throwIfAborted()
+    return
+  }
+  const reason = (signal as { reason?: unknown }).reason
+  if (reason !== undefined) throw reason
+  throw typeof DOMException !== 'undefined' ? new DOMException('Aborted', 'AbortError') : new Error('Aborted')
+}
+
 export function waitForAuthInput<T>(
   signal: AbortSignal,
   prompt: (respond: (value: T) => void) => void,
   timeout = 120_000
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    signal.throwIfAborted()
+    assertNotAborted(signal)
     const cleanup = () => {
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)
@@ -114,7 +125,8 @@ export function authPageScript(
     const compact = (text) => text.replace(/\\s+/g, '');
     const controls = () => all('button,a,input[type=button],input[type=submit],[role=button],label,span,div,li,i')
       .filter((el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true');
-    const control = (pattern) => controls().filter((el) => pattern.test(compact(textOf(el)))).at(-1);
+    const lastOf = (arr) => (arr && arr.length ? arr[arr.length - 1] : undefined);
+    const control = (pattern) => lastOf(controls().filter((el) => pattern.test(compact(textOf(el)))));
     const inputs = all('input').filter((el) => !el.disabled && !el.readOnly);
     const hints = (el) => [el.id,el.name,el.placeholder,el.alt,el.title,el.className,el.getAttribute('src')].join(' ');
     const smsCode = (!school && all('#vercode')[0]) ||
@@ -176,9 +188,9 @@ export function authPageScript(
     if (command === 'qr_tab' || command === 'qr_refresh') {
       const button = command === 'qr_tab'
         ? control(/^(?:学习通)?(?:二维码|扫码)登录$/) ||
-          all('#qrLogin,#qrcodeLogin,#qrCodeLogin,#qrTab,.qr-login,.qrcode-login,[title*="扫码"],[aria-label*="扫码"]').at(-1)
+          lastOf(all('#qrLogin,#qrcodeLogin,#qrCodeLogin,#qrTab,.qr-login,.qrcode-login,[title*="扫码"],[aria-label*="扫码"]'))
         : control(/^(?:点击)?(?:刷新(?:二维码)?|重新获取二维码|重新扫码)$/) ||
-          all('#refreshQrCode,.qr-refresh,.qrcode-refresh').at(-1) || qrImage;
+          lastOf(all('#refreshQrCode,.qr-refresh,.qrcode-refresh')) || qrImage;
       if (!button) return 'missing';
       button.click();
       return 'clicked';
@@ -201,12 +213,12 @@ export function authPageScript(
         return 'submitted';
       }
       const tab = control(/^(?:验证码|短信|手机验证码)登录$/) ||
-        all('a[onclick*="otherLogin(2)"],#smsLogin,#phoneCodeLogin,#messageLogin,.sms-login,.phone-code-login').at(-1);
+        lastOf(all('a[onclick*="otherLogin(2)"],#smsLogin,#phoneCodeLogin,#messageLogin,.sms-login,.phone-code-login'));
       if (tab) { tab.click(); return 'switched'; }
       return 'missing';
     }
     const submit = (!school && all('#loginBtn')[0]) || control(/^(?:登\\s*录|立即登录|确认登录|统一身份认证登录)$/) ||
-      all('#loginBtn,#loginButton,button[type=submit],input[type=submit]').at(-1);
+      lastOf(all('#loginBtn,#loginButton,button[type=submit],input[type=submit]'));
     const code = smsCode || inputs.find((el) => el !== account && el !== captcha && /code|验证码/i.test(hints(el)));
     if (command === 'sms_submit') {
       if (!code || !submit) return 'missing';
@@ -236,14 +248,14 @@ export async function driveAuth<T>(
   desktopUa = false
 ): Promise<T> {
   const { signal, onProgress } = options
-  signal.throwIfAborted()
+  assertNotAborted(signal)
   if (!(await browser.open({ url, title, silent: true, desktopUa })).shown) failAuth('verification', '无法打开登录页面，请重试')
   let revealed = false
   let lastLoadError = ''
   try {
     return await flow({
       async readUrl() {
-        signal.throwIfAborted()
+        assertNotAborted(signal)
         if (!(await browser.isOpen()).open) failAuth('cancelled', '登录已取消')
         const { url: current } = await browser.currentUrl()
         if (current.startsWith('load-error:')) {
@@ -261,14 +273,14 @@ export async function driveAuth<T>(
         return current
       },
       async execute(script) {
-        signal.throwIfAborted()
+        assertNotAborted(signal)
         const value = await run(script)
-        signal.throwIfAborted()
+        assertNotAborted(signal)
         return value
       },
       async setRisk(next) {
         if (next === revealed) return
-        signal.throwIfAborted()
+        assertNotAborted(signal)
         if (next) {
           if (!(await browser.reveal({ title: '完成安全验证后自动继续' })).revealed) failAuth('cancelled', '登录已取消')
         } else {

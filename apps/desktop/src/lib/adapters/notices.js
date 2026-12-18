@@ -47,10 +47,10 @@ const JWC_LIST_JS = `(() => {
   const pad = (n) => String(n).padStart(2, '0');
   const out = [];
   document.querySelectorAll('li').forEach((li) => {
-    const a = li.querySelector('a[href*="wbnewsid"]');
+    const a = li.querySelector('a[href*="wbnewsid"], a[href*="/info/"], a[href^="info/"]');
     if (!a) return;
     const href = a.getAttribute('href') || '';
-    const id = (href.match(/wbnewsid=(\\d+)/) || [])[1] || '';
+    const id = (href.match(/wbnewsid=(\\d+)/) || href.match(/(?:^|\\/)info\\/\\d+\\/(\\d+)\\.htm/i) || [])[1] || '';
     if (!id) return;
     const m = (li.innerText || '').match(/(20\\d\\d)年(\\d{1,2})月(\\d{1,2})日/);
     out.push({
@@ -195,11 +195,9 @@ async function fetchBody(engine, item) {
   if (item.source === 'jwc' && (!data || !data.text)) {
     try {
       noticeLanding(await engine.load(JWC_LIST, 10000))
+      const safeId = String(item.id).replace(/[^0-9]/g, '')
       const clicked = await engine.run(
-        `(() => { const a = document.querySelector('a[href*="wbnewsid=${String(item.id).replace(
-          /[^0-9]/g,
-          ''
-        )}"]'); if (!a) return false; a.click(); return true; })()`
+        `(() => { const a = document.querySelector('a[href*="wbnewsid=${safeId}"], a[href*="/${safeId}.htm"]'); if (!a) return false; a.click(); return true; })()`
       )
       if (clicked) {
         const raw = await engine.waitFor(

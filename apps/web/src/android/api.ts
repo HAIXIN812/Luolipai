@@ -32,7 +32,7 @@ import { CWPAY_APP_REFERER, CWPAY_CAS_LOGIN_URL, CWPAY_ORIGIN, createDormElectri
 import type { NoticeHttpClient } from './lib/notices'
 import type { ChaoxingHttpClient } from './lib/chaoxing'
 import {
-  authDelay, authPageScript, AuthFlowError, classifyAuthError, classifyAuthRisk,
+  assertNotAborted, authDelay, authPageScript, AuthFlowError, classifyAuthError, classifyAuthRisk,
   driveAuth, failAuth, inspectAuthPage, waitForAuthInput, type AuthBrowser
 } from './lib/auth-flow'
 import { CHAOXING_LAST_ACCOUNT_KEY, driveChaoxingAuth, isChaoxingDestination, rememberChaoxingAccount } from './lib/chaoxing-auth'
@@ -200,13 +200,45 @@ function authFailureReason(error: unknown): string {
 
 /** 页面内容判定：真的进了教务首页才算登录成功，避免被 CAS 中间页骗过 */
 const LOGGED_IN_JS = `(() => {
-  const t = document.body.innerText || '';
-  const hasNav = /退出|个人信息|课表查询|考试安排|成绩查询|我的课程/.test(t);
-  const isLogin = /统一身份认证|用户登录|用户名|忘记密码/.test(t);
+  const collectText = (doc) => {
+    if (!doc || !doc.body) return '';
+    let out = (doc.body.innerText || '') + '\\n' + (doc.body.textContent || '');
+    try {
+      const frames = doc.querySelectorAll('iframe, frame');
+      for (let i = 0; i < frames.length; i++) {
+        try {
+          const fdoc = frames[i].contentDocument;
+          if (fdoc && fdoc.body) out += '\\n' + (fdoc.body.innerText || '') + '\\n' + (fdoc.body.textContent || '');
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return out;
+  };
+  const visiblePwd = (doc) => {
+    if (!doc) return false;
+    try {
+      const pwds = doc.querySelectorAll('input[type="password"]');
+      for (let i = 0; i < pwds.length; i++) {
+        const el = pwds[i];
+        if (el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden') return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+  const t = collectText(document);
+  const innerLen = (document.body && document.body.innerText ? document.body.innerText.trim().length : 0);
+  const hasNav = /退出|安全退出|注销|个人信息|课表查询|我的课表|考试安排|成绩查询|我的成绩|我的课程|选课|学籍|评教|教学周|学生主页/.test(t) ||
+    Boolean(document.querySelector('a[href*="stdDetail"],a[href*="courseTable"],a[href*="logout"],a[href*="homeExt"],#menu,.nav_bar,.menu_list'));
+  const hasPwd = visiblePwd(document);
+  const isHomePath = /\\/eams\\/(?:home|homeExt)\\.action/i.test(location.pathname || '');
+  const isLoginOnly = hasPwd || (!hasNav && /统一身份认证|用户登录|用户名|忘记密码/.test(t));
+  const ok = !isLoginOnly && (hasNav || (isHomePath && innerLen >= 60));
   return JSON.stringify({
-    ok: hasNav && !isLogin,
+    ok,
     url: location.href,
-    len: t.length
+    len: innerLen,
+    hasNav,
+    hasPwd
   });
 })()`
 
@@ -556,7 +588,7 @@ export const chargeBackend = createChargeBackend({
   store: deviceStore,
   platform: 'android',
   deviceModel: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 120) : 'unknown',
-  appVersion: '0.3.7',
+  appVersion: '0.3.9',
   clientSource: 'kexiaomiao-android',
   visitorId: chargeVisitorId
 })
@@ -736,6 +768,7 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
     let manualReveal = false
     let lastLoggedUrl = ''
     let lastSubmitAt = 0
+    let lastProbeMeta = ''
     let deadline = Date.now() + (background ? 70_000 : 5 * 60_000)
     while (Date.now() < deadline) {
       const url = await readUrl()
@@ -759,7 +792,11 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
         }
       } else if (isEams(url) && !isEamsLanding(url)) {
         const raw = await execute(LOGGED_IN_JS)
-        if (typeof raw === 'string' && JSON.parse(raw)?.ok) {
+        const parsed = typeof raw === 'string' ? (() => { try { return JSON.parse(raw) } catch { return null } })() : null
+        if (parsed) {
+          lastProbeMeta = `hasNav=${Boolean(parsed.hasNav)} hasPwd=${Boolean(parsed.hasPwd)} len=${Number(parsed.len) || 0}`
+        }
+        if (parsed?.ok) {
           await setRisk(false)
           onProgress({ type: 'stage', message: '正在校验教务会话…' })
           const info = await execute(INFO_JS)
@@ -823,7 +860,7 @@ async function driveSchoolAuth(credential: Credential, options: AuthOptions, bac
             }
           } else if (!background && !session && !riskUrl && !manualReveal && lastSubmitAt > 0 && Date.now() - lastSubmitAt > 12_000) {
             // 提交后超过 12 秒仍未跳转进教务，自动显露网页让用户直接完成人工验证或改密提示
-            diagLog('auth:school', `stuck after submit, auto reveal url=${safeUrl}`, 'warn')
+            diagLog('auth:school', `stuck after submit, auto reveal url=${safeUrl}${lastProbeMeta ? ` (${lastProbeMeta})` : ''}`, 'warn')
             manualReveal = true
             await setRisk(true)
             riskUrl = url
@@ -859,7 +896,7 @@ async function loginSchoolSilently(request: SchoolLogin, options: AuthOptions): 
   onProgress({ type: 'stage', message: '正在连接统一身份认证…' })
   try {
     const { session } = await driveSchoolAuth(request, options)
-    signal.throwIfAborted()
+    assertNotAborted(signal)
     const status: SessionStatus = session
     try {
       if (request.remember) {
@@ -1774,7 +1811,7 @@ async function silentReloginChaoxing(bypassCooldown = false): Promise<boolean> {
 
 async function loginChaoxingSilently(request: Extract<AuthRequest, { platform: 'chaoxing' }>, options: AuthOptions) {
   await prepareStudyData()
-  options.signal.throwIfAborted()
+  assertNotAborted(options.signal)
   resetChaoxingRequests()
   clearChaoxingCache()
   const version = chaoxingCacheVersion
@@ -1784,9 +1821,9 @@ async function loginChaoxingSilently(request: Extract<AuthRequest, { platform: '
   if (request.mode !== 'qr') rememberChaoxingAccount(localStorage, request.account)
   try {
     await driveChaoxingAuth(browser, overlay.run, request, options)
-    options.signal.throwIfAborted()
+    assertNotAborted(options.signal)
     const dashboard = await chaoxing.fetchChaoxingDashboard(engine, false)
-    options.signal.throwIfAborted()
+    assertNotAborted(options.signal)
     // 只要主会话已确认 loggedIn 且非 authRequired 即算登录成功，不因次要接口临时波动回滚 Cookie
     if (!dashboard.loggedIn || dashboard.authRequired || version !== chaoxingCacheVersion) {
       failAuth('verification', '学习通会话校验失败，请重试')
@@ -1802,7 +1839,7 @@ async function loginChaoxingSilently(request: Extract<AuthRequest, { platform: '
       }
     }
     resetChaoxingAutoLogin()
-    options.signal.throwIfAborted()
+    assertNotAborted(options.signal)
     if (version !== chaoxingCacheVersion) failAuth('cancelled', '登录已取消')
     return write('chaoxing', dashboard)
   } catch (error) {
@@ -1820,7 +1857,7 @@ export const androidApi = {
   nativeAuth: (request: AuthRequest, options: AuthOptions): Promise<AuthResult> => withEngine(async () => {
     authOverlayActive = true
     try {
-      options.signal.throwIfAborted()
+      assertNotAborted(options.signal)
       return request.platform === 'school'
         ? { ok: true, platform: 'school', session: await changeSchoolSession(() => loginSchoolSilently(request, options)) }
         : { ok: true, platform: 'chaoxing', dashboard: await loginChaoxingSilently(request, options) }

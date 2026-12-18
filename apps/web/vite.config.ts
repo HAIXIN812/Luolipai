@@ -13,5 +13,5 @@ export default defineConfig({
   base: './',
   optimizeDeps: { exclude: ['maplibre-gl'] },
   server: { port: 5183, strictPort: true },
-  build: { outDir: 'dist', emptyOutDir: true }
+  build: { target: 'chrome80', outDir: 'dist', emptyOutDir: true }
 })

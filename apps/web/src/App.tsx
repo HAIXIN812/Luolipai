@@ -991,11 +991,14 @@ export default function App() {
           if (demoModeRef.current || session !== schoolSession.current) return
           if (nt) {
             const items = nt.items || []
+            const authReq = !!((nt as any).authRequired || (nt as any).portalAuthRequired)
             setNotices(items)
             setNoticesStale(!!nt.stale)
-            setNoticesAuthRequired(!!((nt as any).authRequired || (nt as any).portalAuthRequired))
-            // 订阅保存后，旧请求完成时须保留待刷新的状态。
-            if (subscriptionRevision === noticeSubscriptionRevision.current) times.notices = Date.now()
+            setNoticesAuthRequired(authReq)
+            // 仅在新鲜且未过期时记录刷新时间戳，避免失败/陈旧缓存把接下来 10 分钟的自动重试挡掉
+            if (!nt.stale && !authReq && subscriptionRevision === noticeSubscriptionRevision.current) {
+              times.notices = Date.now()
+            }
             updateFingerprint('notices', fingerprintNotices(items), true)
           }
           didAny = true

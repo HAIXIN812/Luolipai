@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T05:28:00Z",
+  "updatedAt": "2026-12-18T09:32:00Z",
   "schemaVersion": 1,
   "beta": {
     "mirrors": [
@@ -17,17 +17,17 @@
   },
   "stable": {
     "mirrors": [
-      "https://edgeone.gh-proxy.com/https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/download/v0.3.8/kexiaomiao-v0.3.8.apk",
-      "https://gh-proxy.com/https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/download/v0.3.8/kexiaomiao-v0.3.8.apk"
+      "https://edgeone.gh-proxy.com/https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/download/v0.3.9/kexiaomiao-v0.3.9.apk",
+      "https://gh-proxy.com/https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/download/v0.3.9/kexiaomiao-v0.3.9.apk"
     ],
-    "apkUrl": "https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/download/v0.3.8/kexiaomiao-v0.3.8.apk",
-    "size": 10240151,
-    "notes": "1. 西苑校区离线精细 3D 校园全覆盖：上线西苑南/北院全部 34 栋教学楼、图书馆、主楼、餐厅、体育馆及 1–11 号公寓精细 3D 模型（纯离线渲染），同步修正西苑北门坐标与篮球场显示\n2. 充电桩支持分校区筛选与跨校区收藏：新增「开元校区 / 西苑校区 / 全校」一键切换并自动记忆选择，「常用收藏」支持跨校区展示全部收藏楼栋\n3. 「我的」页面清爽重排与推送优化：将「存储与账号安全」「充电设备与实况」收进二级页，主列表精简为三大分组；每日通知汇总改为默认关闭（可按需手动开启）\n4. 修复桌面小组件与全站侧滑返回：修复「今日课表 4×2」添加到桌面时提示载入失败的问题；修复桌面小组件二级页与全站弹窗侧滑返回误跳或穿透的问题",
-    "publishedAt": "2026-12-18T05:28:00Z",
-    "sha256": "e1d9823641647e6329000598af0278f0781d7963a54b2b4ca76b9a58d6c31782",
+    "apkUrl": "https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/download/v0.3.9/kexiaomiao-v0.3.9.apk",
+    "size": 10240859,
+    "notes": "1. 修复教务处漏通知与更新延迟：支持教务处静态路径（info/*.htm）通知解析，补回研究生考试停课等重要公告；放开增量分页上限并修复弱网失败后 10 分钟不自动重试的问题\n2. 修复部分机型教务与学习通登录卡死：修复教务首页登录态误判导致停在网页超时的问题，并为学习通密码登录增加 10 秒卡住自动显露网页兜底\n3. 低版本安卓 WebView 全面兼容：移除依赖高版本内核的 JS 语法（兼容 Chrome 80+），解决旧版安卓设备登录报错与通知解析异常\n4. 地图勘误与补全：修正「生命科学馆」坐标至医学院南侧入口，回正 2.5D 五栋公教楼角度，并补全嘉园餐厅东侧「嘉园广场」",
+    "publishedAt": "2026-12-18T09:32:00Z",
+    "sha256": "aad6d00cbebfccc86c3f3d66b1775ed5745735190ac388d63184d7ab953ba857",
     "channel": "stable",
-    "versionName": "0.3.8",
-    "versionCode": 44
+    "versionName": "0.3.9",
+    "versionCode": 45
   },
   "changelog": [
     {
@@ -161,6 +161,12 @@
       "versionCode": 44,
       "versionName": "0.3.8",
       "notes": "1. 西苑校区离线精细 3D 校园全覆盖：上线西苑南/北院全部 34 栋教学楼、图书馆、主楼、餐厅、体育馆及 1–11 号公寓精细 3D 模型（纯离线渲染），同步修正西苑北门坐标与篮球场显示\n2. 充电桩支持分校区筛选与跨校区收藏：新增「开元校区 / 西苑校区 / 全校」一键切换并自动记忆选择，「常用收藏」支持跨校区展示全部收藏楼栋\n3. 「我的」页面清爽重排与推送优化：将「存储与账号安全」「充电设备与实况」收进二级页，主列表精简为三大分组；每日通知汇总改为默认关闭（可按需手动开启）\n4. 修复桌面小组件与全站侧滑返回：修复「今日课表 4×2」添加到桌面时提示载入失败的问题；修复桌面小组件二级页与全站弹窗侧滑返回误跳或穿透的问题"
+    },
+    {
+      "channel": "stable",
+      "versionCode": 45,
+      "versionName": "0.3.9",
+      "notes": "1. 修复教务处漏通知与更新延迟：支持教务处静态路径（info/*.htm）通知解析，补回研究生考试停课等重要公告；放开增量分页上限并修复弱网失败后 10 分钟不自动重试的问题\n2. 修复部分机型教务与学习通登录卡死：修复教务首页登录态误判导致停在网页超时的问题，并为学习通密码登录增加 10 秒卡住自动显露网页兜底\n3. 低版本安卓 WebView 全面兼容：移除依赖高版本内核的 JS 语法（兼容 Chrome 80+），解决旧版安卓设备登录报错与通知解析异常\n4. 地图勘误与补全：修正「生命科学馆」坐标至医学院南侧入口，回正 2.5D 五栋公教楼角度，并补全嘉园餐厅东侧「嘉园广场」"
     }
   ]
 }

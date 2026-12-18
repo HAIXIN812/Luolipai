@@ -298,8 +298,17 @@ export const KAIYUAN_POIS: CampusBuilding[] = [
     name: '生命科学馆',
     category: 'lab',
     height: 16,
-    center: [112.41148, 34.59835],
-    desc: '位于开元校区农医教学区南侧、菁园北侧。',
+    center: [112.41199, 34.59987],
+    desc: '位于开元校区医学院南侧立柱入口处、篮球场北侧。',
+    isPoi: true
+  },
+  {
+    id: 'poi-jiayuan-plaza',
+    name: '嘉园广场',
+    category: 'other',
+    height: 2,
+    center: [112.41026, 34.60452],
+    desc: '位于嘉园餐厅东侧的校园活动广场。',
     isPoi: true
   },
   {

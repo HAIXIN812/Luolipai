@@ -129,10 +129,10 @@ const JWC_LIST_JS = `(() => {
   const pad = (n) => String(n).padStart(2, '0');
   const out = [];
   document.querySelectorAll('li').forEach((li) => {
-    const a = li.querySelector('a[href*="wbnewsid"]');
+    const a = li.querySelector('a[href*="wbnewsid"], a[href*="/info/"], a[href^="info/"]');
     if (!a) return;
     const href = a.getAttribute('href') || '';
-    const id = (href.match(/wbnewsid=(\\d+)/) || [])[1] || '';
+    const id = (href.match(/wbnewsid=(\\d+)/) || href.match(/(?:^|\\/)info\\/\\d+\\/(\\d+)\\.htm/i) || [])[1] || '';
     if (!id) return;
     const m = (li.innerText || '').match(/(20\\d\\d)年(\\d{1,2})月(\\d{1,2})日/);
     out.push({
@@ -595,11 +595,14 @@ function parseHtml(html: string): HtmlNode {
   for (const [token] of markup.matchAll(tokens)) {
     const opening = /^<(\/?)([\w:-]+)\b/i.exec(token)
     if (!opening) {
-      if (!token.startsWith('<!')) stack.at(-1)!.children.push(decodeHtml(token))
+      if (!token.startsWith('<!')) stack[stack.length - 1].children.push(decodeHtml(token))
       continue
     }
     const tag = opening[2].toLowerCase()
-    const last = stack.findLastIndex((node) => node.tag === tag)
+    let last = -1
+    for (let i = stack.length - 1; i >= 0; i--) {
+      if (stack[i].tag === tag) { last = i; break }
+    }
     if (opening[1]) {
       if (last > 0) stack.length = last
       continue
@@ -610,7 +613,7 @@ function parseHtml(html: string): HtmlNode {
     for (const [, key, quoted, single, bare] of token.slice(opening[0].length, -1).matchAll(attributes)) {
       attrs[key.toLowerCase()] ??= decodeHtml(quoted ?? single ?? bare ?? '')
     }
-    const parent = stack.at(-1)!
+    const parent = stack[stack.length - 1]
     const node = { tag, attrs, children: [], parent }
     parent.children.push(node)
     if (!HTML_VOID.has(tag) && !token.endsWith('/>')) stack.push(node)
@@ -690,7 +693,7 @@ function parseVsbList(html: string, baseUrl: string, college?: CollegeSource) {
       nextPageUrl = url.href
     }
     if (isInsideListChrome(link)) continue
-    const id = articleId(url, !!college)
+    const id = articleId(url, true)
     const title = htmlSpace(link.attrs.title) || label
     if (!id || title.length < 4 || items.has(id)) continue
     items.set(id, {
@@ -974,7 +977,8 @@ export async function fetchListFast(http: NoticeHttpClient, options: NoticeListO
   const maxPages = Math.max(1, Math.min(3, Math.floor(options.maxInitialPages || 3)))
 
   async function paginate(source: string, start: string, readPage: (url: string) => Promise<NoticePage>) {
-    const limit = [...existingKeys].some((key) => key.startsWith(source + ':')) ? 1 : maxPages
+    // 平时命中缓存会在第 1 页立即 hitCached break；积压超过 1 页新通知时允许顺延最多 maxPages 页，防止漏通知
+    const limit = maxPages
     const items = new Map<string, NoticeListItem>()
     const visited = new Set<string>()
     let next = start

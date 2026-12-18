@@ -56,6 +56,8 @@ export async function driveChaoxingAuth(
   try {
   await driveAuth(browser, run, options, entryUrl, '超星学习通', async ({ execute, readUrl, setRisk }) => {
     let submitted = false
+    let submittedAt = 0
+    let manualReveal = false
     let smsRequested = false
     let smsSendAttempts = 0
     let lastSmsSendAt = 0
@@ -109,7 +111,7 @@ export async function driveChaoxingAuth(
           await authDelay(450, signal)
           continue
         }
-        if (riskUrl) {
+        if (riskUrl && !manualReveal) {
           await setRisk(false)
           riskUrl = ''
           buttonDeadline = Date.now() + 25_000
@@ -195,9 +197,16 @@ export async function driveChaoxingAuth(
             }))
             if (result === 'submitted') {
               submitted = true
+              submittedAt = Date.now()
               submissionDeadline = Date.now() + 45_000
               diagLog('auth:chaoxing', 'password submitted')
             }
+          } else if (!background && !manualReveal && !riskUrl && submittedAt > 0 && Date.now() - submittedAt > 10_000) {
+            diagLog('auth:chaoxing', `stuck after password submit, auto reveal url=${sanitizeDiagnosticUrl(url)}`, 'warn')
+            manualReveal = true
+            await setRisk(true)
+            riskUrl = url
+            submissionDeadline = Date.now() + 180_000
           }
           if (!submitted && Date.now() > buttonDeadline) {
             if (!background) {

@@ -456,6 +456,81 @@ export const XIYUAN_POIS: CampusBuilding[] = [
     isPoi: true
   },
   {
+    id: 'poi-xiyuan-express-49',
+    name: '科大49号菜鸟驿站',
+    category: 'express',
+    height: 10,
+    center: [112.36581, 34.66414],
+    badge: '菜鸟驿站',
+    desc: '位于 7 号楼西北侧、西苑人行天桥南侧（科大 49 号菜鸟驿站）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-express-west',
+    name: '菜鸟驿站（西苑西侧）',
+    category: 'express',
+    height: 10,
+    center: [112.36549, 34.66468],
+    badge: '菜鸟驿站',
+    desc: '位于西苑路北侧、10 号公寓楼西南侧沿街驿站。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-lab-north',
+    name: '北苑实验楼群',
+    category: 'lab',
+    height: 14,
+    center: [112.36662, 34.66635],
+    desc: '西苑北苑实验楼群（1 号楼与 10 号楼、齿轮制造工程实验室之间）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-lab-south',
+    name: '南苑实验楼群',
+    category: 'lab',
+    height: 14,
+    center: [112.36725, 34.66025],
+    desc: '西苑南苑实验楼群（1/2 号公寓楼南侧、田径场西南侧）。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-flag-plaza',
+    name: '国旗广场',
+    category: 'other',
+    height: 16,
+    center: [112.36768, 34.66254],
+    desc: '位于 3 号楼北侧、玉兰路南端中轴，西苑南院国旗广场。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-taiji-plaza',
+    name: '太极拳广场',
+    category: 'sports',
+    height: 6,
+    center: [112.36679, 34.66354],
+    desc: '位于露天游泳池南侧，晨练与太极拳活动广场。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-snack-street',
+    name: '青滇路小吃街',
+    category: 'dining',
+    height: 10,
+    center: [112.36821, 34.66603],
+    badge: '小吃街',
+    desc: '西苑北院东侧青滇路沿街小吃街，夜宵与特色小吃聚集地。',
+    isPoi: true
+  },
+  {
+    id: 'poi-xiyuan-girls-dorm',
+    name: '西苑女生宿舍区',
+    category: 'dorm',
+    height: 18,
+    center: [112.36635, 34.66065],
+    desc: '西苑南院 4/5/6 号女生公寓楼区，紧邻西苑澡堂。',
+    isPoi: true
+  },
+  {
     id: 'poi-xiyuan-express-south-south',
     name: '菜鸟驿站（南院南门）',
     category: 'express',

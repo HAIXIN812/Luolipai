@@ -528,6 +528,19 @@ export function getCampusMapDetails(campusId: MapCampusId, data: CampusData): Ca
     }
   }
 
+  if (campusId === 'xiyuan') {
+    // 补绘南院食堂东侧、3 号楼南侧、1 号公寓北侧的实景篮球场群
+    populateCourtCluster(
+      [112.36736, 34.66163],
+      58,
+      50,
+      (-18.5 * Math.PI) / 180,
+      pads,
+      lines,
+      'basketball'
+    )
+  }
+
   const elevatedFeatures =
     campusId === 'xiyuan' ? buildXiyuanOverpass(data) : buildKaiyuanElevated(data)
 

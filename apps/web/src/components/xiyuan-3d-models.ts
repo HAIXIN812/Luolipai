@@ -33,7 +33,7 @@ export const XIYUAN_3D_PLACEMENTS: readonly XiyuanModelPlacement[] = [
   { id: 'w-370032572', file: 'w-370032572_library.glb', eastM: -95.01, southM: 15.93, rotYDeg: -19.06 },
   { id: 'w-370032573', file: 'w-370032573_vehicle_college.glb', eastM: -128.76, southM: 171.01, rotYDeg: -17.69 },
   { id: 'w-370032574', file: 'w-370032574_corner_stairs_b6.glb', eastM: 124.22, southM: 116.93, rotYDeg: -19.59 },
-  { id: 'w-370032576', file: 'w-370032576_gymnasium.glb', eastM: -167.69, southM: 258.48, rotYDeg: -19.53 },
+  { id: 'w-370032576', file: 'w-370032576_gymnasium.glb', eastM: -167.69, southM: 258.48, rotYDeg: 70.47, scale: 0.90 },
   { id: 'w-370032580', file: 'w-370032580_academic_b3.glb', eastM: 17.99, southM: 125.13, rotYDeg: 160.62 },
   { id: 'w-370032632', file: 'w-370032632_admin_building.glb', eastM: -124.84, southM: 113.03, rotYDeg: -18.73 },
   // 校门独立地标（西苑南院北门：西苑路 × 玉兰路交口 [112.36820, 34.66389]）
@@ -77,7 +77,7 @@ const XIYUAN_PLAZA_WASHES: readonly [number, number, number][] = [
   [-83.0, -199.0, 44.0], // 1号主楼前广场
   [-93.0, 34.0, 38.0],   // 西苑图书馆前广场
   [26.0, 96.0, 46.0],    // 3号楼国旗广场
-  [-164.0, 226.0, 44.0], // 西苑体育馆入口广场
+  [-130.0, 268.0, 44.0], // 西苑体育馆东侧正门广场
   [73.2, -54.2, 34.0],   // 西苑南院北门入口
   [22.6, -226.0, 32.0]   // 美食广场（北苑餐厅）前
 ]

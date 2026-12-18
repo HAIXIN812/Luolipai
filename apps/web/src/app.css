@@ -1239,7 +1239,7 @@ b, strong { font-weight: 650; }
     margin: 0 auto;
     z-index: 20;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 5px;
     border-radius: var(--ik-radius-full);
     background: rgba(255, 255, 255, 0.80);
@@ -1277,7 +1277,7 @@ b, strong { font-weight: 650; }
     position: absolute;
     top: 5px;
     left: 5px;
-    width: calc((100% - 10px) / 5);
+    width: calc((100% - 10px) / 4);
     height: calc(100% - 10px);
     border-radius: var(--ik-radius-full);
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 238, 252, 0.82) 100%);
@@ -5525,3 +5525,280 @@ b, strong { font-weight: 650; }
   color: rgba(210, 220, 235, 0.78);
 }
 .home-services-more-btn svg { width: 13px; height: 13px; }
+
+/* ============================================================================
+ * 学习聚合页（学习通 + 资料）与 校园二级窗口液态毛玻璃 Hub
+ * ============================================================================ */
+.study-hub-switcher {
+  padding: 6px 0 6px;
+  margin-bottom: 12px;
+  overflow: visible;
+}
+
+.campus-hub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 18px;
+  isolation: isolate;
+}
+
+.campus-hub-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(280px 280px at 14% 26%, rgba(56, 189, 248, 0.16), transparent 72%),
+    radial-gradient(300px 300px at 86% 38%, rgba(129, 140, 248, 0.18), transparent 72%),
+    radial-gradient(260px 260px at 50% 78%, rgba(45, 212, 191, 0.13), transparent 74%);
+}
+[data-theme="dark"] .campus-hub-ambient {
+  background:
+    radial-gradient(300px 300px at 16% 24%, rgba(56, 189, 248, 0.22), transparent 70%),
+    radial-gradient(320px 320px at 88% 36%, rgba(139, 92, 246, 0.24), transparent 70%),
+    radial-gradient(280px 280px at 46% 78%, rgba(20, 184, 166, 0.18), transparent 72%);
+}
+
+.campus-hub-glass-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 16px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 12px 32px rgba(15, 23, 42, 0.08);
+}
+[data-theme="dark"] .campus-hub-glass-panel {
+  background: rgba(20, 26, 38, 0.64);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 16px 42px rgba(0, 0, 0, 0.42);
+}
+
+.campus-hub-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campus-hub-panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ik-ink);
+}
+
+.campus-hub-campus-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--ik-grey);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .campus-hub-campus-chip {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.84);
+}
+
+.campus-hub-orb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 8px;
+}
+
+.campus-hub-orb-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--ik-ink);
+  text-align: center;
+  transition: transform 160ms var(--ik-spring), background 140ms ease;
+}
+.campus-hub-orb-tile:active {
+  transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.campus-hub-orb-ico {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.28),
+    0 8px 20px rgba(0, 0, 0, 0.22);
+}
+.campus-hub-orb-ico svg { width: 23px; height: 23px; }
+.campus-hub-orb-ico.is-teal {
+  color: #2dd4bf;
+  background: radial-gradient(circle at 32% 28%, rgba(45, 212, 191, 0.34), rgba(20, 184, 166, 0.12));
+  border-color: rgba(45, 212, 191, 0.34);
+}
+.campus-hub-orb-ico.is-cyan {
+  color: #38bdf8;
+  background: radial-gradient(circle at 32% 28%, rgba(56, 189, 248, 0.34), rgba(14, 165, 233, 0.12));
+  border-color: rgba(56, 189, 248, 0.34);
+}
+.campus-hub-orb-ico.is-rose {
+  color: #fb7185;
+  background: radial-gradient(circle at 32% 28%, rgba(251, 113, 133, 0.34), rgba(244, 63, 94, 0.12));
+  border-color: rgba(251, 113, 133, 0.34);
+}
+.campus-hub-orb-ico.is-indigo {
+  color: #818cf8;
+  background: radial-gradient(circle at 32% 28%, rgba(129, 140, 248, 0.34), rgba(99, 102, 241, 0.12));
+  border-color: rgba(129, 140, 248, 0.34);
+}
+.campus-hub-orb-ico.is-violet {
+  color: #c084fc;
+  background: radial-gradient(circle at 32% 28%, rgba(192, 132, 252, 0.34), rgba(168, 85, 247, 0.12));
+  border-color: rgba(192, 132, 252, 0.34);
+}
+.campus-hub-orb-ico.is-amber {
+  color: #fbbf24;
+  background: radial-gradient(circle at 32% 28%, rgba(251, 191, 36, 0.32), rgba(217, 119, 6, 0.12));
+  border-color: rgba(251, 191, 36, 0.34);
+}
+.campus-hub-orb-ico.is-green {
+  color: #34d399;
+  background: radial-gradient(circle at 32% 28%, rgba(52, 211, 153, 0.32), rgba(16, 185, 129, 0.12));
+  border-color: rgba(52, 211, 153, 0.34);
+}
+
+.campus-hub-orb-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+.campus-hub-orb-badge.is-teal { background: #0d9488; color: #fff; }
+.campus-hub-orb-badge.is-rose { background: #e11d48; color: #fff; }
+
+.campus-hub-orb-tile b {
+  font-size: 13px;
+  font-weight: 680;
+  line-height: 1.2;
+}
+.campus-hub-orb-tile small {
+  font-size: 10.5px;
+  color: var(--ik-grey);
+  line-height: 1.2;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campus-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.campus-hub-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: var(--ik-ink);
+  text-align: left;
+  transition: transform 160ms var(--ik-spring), background 140ms ease;
+}
+.campus-hub-tile:active { transform: scale(0.97); }
+[data-theme="dark"] .campus-hub-tile {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.campus-hub-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.campus-hub-ico svg { width: 19px; height: 19px; }
+.campus-hub-ico.is-teal {
+  color: #2dd4bf;
+  background: radial-gradient(circle at 32% 28%, rgba(45, 212, 191, 0.30), rgba(20, 184, 166, 0.10));
+  border-color: rgba(45, 212, 191, 0.28);
+}
+.campus-hub-ico.is-green {
+  color: #34d399;
+  background: radial-gradient(circle at 32% 28%, rgba(52, 211, 153, 0.30), rgba(16, 185, 129, 0.10));
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+.campus-hub-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.campus-hub-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.campus-hub-title-row b {
+  font-size: 14px;
+  font-weight: 680;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.campus-hub-copy small {
+  font-size: 11px;
+  color: var(--ik-grey);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.campus-hub-arrow {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ik-grey);
+  opacity: 0.65;
+}

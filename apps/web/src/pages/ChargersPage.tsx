@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { Icon } from '../icons'
 import { PageHeader, Empty, Modal } from '../components/ui'
 import { LiquidSegmented } from '../components/LiquidSegmented'
+import { ContributorHeaderPill } from '../components/ContributorSupport'
 import { haptic } from '../haptics'
 import { data, supportsChargeBackend } from '../api'
 import {
@@ -941,10 +942,14 @@ function DetailView(props: {
 
 type CampusFilter = 'kaiyuan' | 'xiyuan' | 'all'
 
+const CHARGER_CAMPUS_KEY = 'haust-charger-campus'
+
 function readInitialChargerCampus(): CampusFilter {
   try {
-    const saved = localStorage.getItem('haust-map-campus')
-    if (saved === 'xiyuan' || saved === 'kaiyuan') return saved
+    const chargerSaved = localStorage.getItem(CHARGER_CAMPUS_KEY)
+    if (chargerSaved === 'kaiyuan' || chargerSaved === 'xiyuan' || chargerSaved === 'all') return chargerSaved
+    const mapSaved = localStorage.getItem('haust-map-campus')
+    if (mapSaved === 'xiyuan' || mapSaved === 'kaiyuan') return mapSaved
   } catch {}
   return 'kaiyuan'
 }
@@ -1283,7 +1288,8 @@ export function ChargersPage(props: {
   )
 
   const rows = useMemo(() => {
-    const all: StationRow[] = campusRows.map((row) => ({
+    const sourceRows = filter === 'fav' ? resolvedRows : campusRows
+    const all: StationRow[] = sourceRows.map((row) => ({
       key: row.key || '',
       provider: row.provider || '',
       providerName: row.providerName || providerLabel(row.provider || ''),
@@ -1322,7 +1328,7 @@ export function ChargersPage(props: {
       return [...pinned, ...others]
     }
     return sorted
-  }, [campusRows, filter, sort, query, favKeys])
+  }, [campusRows, resolvedRows, filter, sort, query, favKeys])
 
   const openRow = backend && openKey ? resolvedRows.find((r) => r.key === openKey) : null
 
@@ -1547,13 +1553,14 @@ export function ChargersPage(props: {
     <>
       <PageHeader
         title="充电桩"
-        sub={`空闲 ${campusSummary.free} / ${campusSummary.total} · ${rows.length} 座站点`}
+        sub={`空闲 ${campusSummary.free} / ${campusSummary.total} · 由 谴责 维护`}
         eyebrow="CHARGING PILES"
         refreshing={props.refreshing}
         onRefresh={() => {
           props.onRefresh()
           refreshActions()
         }}
+        extra={<ContributorHeaderPill contributorId="charge" onToast={props.toast} />}
         onBack={props.onBack}
       />
 
@@ -1561,7 +1568,11 @@ export function ChargersPage(props: {
         <LiquidSegmented
           ariaLabel="选择校区"
           value={campusFilter}
-          onChange={(next) => setCampusFilter(next as CampusFilter)}
+          onChange={(next) => {
+            const c = next as CampusFilter
+            setCampusFilter(c)
+            try { localStorage.setItem(CHARGER_CAMPUS_KEY, c) } catch {}
+          }}
           options={[
             { value: 'kaiyuan', label: '开元校区' },
             { value: 'xiyuan', label: '西苑校区' },

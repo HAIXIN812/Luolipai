@@ -27,6 +27,7 @@ import { DormElecBinding } from './components/DormElecBinding'
 import { ImmersiveUpdateView } from './components/ImmersiveUpdateView'
 import { Onboarding } from './components/Onboarding'
 import { HekehuiHub } from './components/HekehuiHub'
+import { ContributorHeaderPill } from './components/ContributorSupport'
 import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { clearDiagnosticLogs } from './lib/diagnostics'
 import { buildWidgetSnapshot, syncCampusWidgetSnapshot } from './android/lib/campus-widget'
@@ -1168,11 +1169,7 @@ export default function App() {
       return true
     }
     if (tab === 'profile' && profileSubPage !== 'root') {
-      setProfileSubPage(
-        profileSubPage === 'about' || profileSubPage === 'support' || profileSubPage === 'feedback' || profileSubPage === 'notifications'
-          ? 'root'
-          : 'about'
-      )
+      setProfileSubPage(profileSubPage === 'privacy' ? 'about' : 'root')
       window.scrollTo({ top: 0 })
       return true
     }
@@ -2591,10 +2588,11 @@ export default function App() {
         <div className="dashboard">
           <PageHeader
             title="资料"
-            sub="河科汇 · 9 大学科资料库、AI 专区与 GPA 计算"
+            sub="河科汇 · 由 砚渡古今 维护"
             eyebrow="HEKEHUI HUB"
             refreshing={refreshing}
             onRefresh={manualRefresh}
+            extra={<ContributorHeaderPill contributorId="hekehui" onToast={toast} />}
           />
           <HekehuiHub onToast={toast} />
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { haptic } from '../haptics'
+import { useAndroidBack } from '../hooks'
 import { AppGlassButton, AppHeader, AppSwitch } from './AppGlassKit'
 import {
   getCampusWidgetAppearance,
@@ -29,6 +30,12 @@ export function WidgetSettingsView({ snapshot, onBack, onToast, animClass = '' }
   const [pinSupported, setPinSupported] = useState<boolean>(false)
   const [pinning, setPinning] = useState<WidgetKind | null>(null)
   const [guideWidgetLabel, setGuideWidgetLabel] = useState<string | null>(null)
+
+  useAndroidBack(() => {
+    if (!guideWidgetLabel) return false
+    setGuideWidgetLabel(null)
+    return true
+  })
 
   useEffect(() => {
     let active = true

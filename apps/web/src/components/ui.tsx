@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
+import { useAndroidBack } from '../hooks'
 import { AppGlassButton, AppHeader } from './AppGlassKit'
 
 /** 页头：全站统一悬浮渐隐液态玻璃顶栏（左侧液态玻璃返回圆钮 + 右侧刷新/附加玻璃圆钮） */
@@ -123,6 +124,10 @@ export function Modal({
     }, 160)
   }
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+  useAndroidBack(() => {
+    closeRef.current()
+    return true
+  })
   const downOnBackdrop = useRef(false)
 
   useEffect(() => {

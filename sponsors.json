@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "published": true,
-  "updatedAt": "2026-12-18T12:27:34Z",
+  "updatedAt": "2026-12-19T14:15:27Z",
   "title": "感谢你的投喂喵～",
   "subtitle": "未来也会持续更新优化！",
   "entries": [
@@ -89,6 +89,12 @@
       "amount": 5,
       "date": "2026-12-18",
       "note": "非洲大锦鲤"
+    },
+    {
+      "name": "溯流光",
+      "amount": 50,
+      "date": "2026-12-19",
+      "note": "感谢溯流光大佬"
     }
   ]
 }

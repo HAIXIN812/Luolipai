@@ -1,12 +1,24 @@
+import { useMemo, useState } from 'react'
 import { Icon } from '../icons'
-import { PageHeader } from '../components/ui'
 import { haptic } from '../haptics'
 import type { cardView, chargerView } from '../adapters'
 import type { Exam } from '../types'
-import { CAMPUS_SHORT_LABEL, type MapCampusId } from '../campus-map'
+import {
+  CAMPUS_SHORT_LABEL,
+  getCampusBuildings,
+  getCampusPois,
+  type MapCampusId
+} from '../campus-map'
+import { KaiyuanMap } from '../components/KaiyuanMap'
+import mentorsData from '../data/mentors.json'
+
+const MENTOR_TOTAL = (mentorsData.mentors || []).length
+const MENTOR_COLLEGE_COUNT = (mentorsData.colleges || []).length
 
 export type CampusHubProps = {
   campusId: MapCampusId
+  dateText: string
+  dayText: string
   week: number
   noticeUnread: number
   chargers: ReturnType<typeof chargerView>
@@ -21,10 +33,12 @@ export type CampusHubProps = {
   onOpenExam: () => void
   onOpenCard: () => void
   onOpenGuide: () => void
+  onOpenMentors: () => void
   onOpenUjing?: () => void
+  onCloseToHome?: () => void
 }
 
-type CampusTile = {
+type CampusOrb = {
   key: string
   title: string
   desc: string
@@ -35,31 +49,59 @@ type CampusTile = {
 }
 
 export function CampusHub(props: CampusHubProps) {
-  const { campusId, week, noticeUnread, chargers, card, exam } = props
+  const [campusId, setCampusId] = useState<MapCampusId>(props.campusId)
+  const { week, noticeUnread, chargers, card, exam } = props
   const campusLabel = CAMPUS_SHORT_LABEL[campusId]
 
-  const primaryTiles: CampusTile[] = [
+  const mapPlaces = useMemo(() => {
+    const named = getCampusBuildings(campusId).filter((b) => b.name && !b.context)
+    const pois = getCampusPois(campusId)
+    return [...named, ...pois].filter(
+      (b) => b.category !== 'express' && b.category !== 'charger' && b.category !== 'bath'
+    )
+  }, [campusId])
+
+  const switchCampus = () => {
+    haptic('light')
+    const next: MapCampusId = campusId === 'kaiyuan' ? 'xiyuan' : 'kaiyuan'
+    setCampusId(next)
+    try {
+      localStorage.setItem('haust-map-campus', next)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const orbTiles: CampusOrb[] = [
     {
       key: 'chargers',
       title: '充电桩',
-      desc: chargers ? `空闲 ${chargers.free} / 共 ${chargers.total} 口` : '实时空闲查询',
-      badge: chargers && chargers.free > 0 ? `${chargers.free} 空闲` : undefined,
+      desc: chargers ? `空闲 ${chargers.free}/${chargers.total}` : '实时空闲',
+      badge: chargers && chargers.free > 0 ? `${chargers.free}` : undefined,
       icon: 'bolt',
       tone: 'teal',
       onClick: props.onOpenChargers
     },
     {
       key: 'classrooms',
-      title: '空闲教室',
-      desc: `${campusLabel} · 按教学楼与节次`,
+      title: '空教室',
+      desc: '实时空闲查询',
       icon: 'grid',
       tone: 'cyan',
       onClick: props.onOpenClassrooms
     },
     {
+      key: 'mentors',
+      title: '导师查询',
+      desc: `${MENTOR_TOTAL} 位 · ${MENTOR_COLLEGE_COUNT} 院`,
+      icon: 'user',
+      tone: 'indigo',
+      onClick: props.onOpenMentors
+    },
+    {
       key: 'notices',
-      title: '校园通知',
-      desc: noticeUnread > 0 ? `${noticeUnread} 条未读公告` : '教务 / 全校 / 学院动态',
+      title: '校园资讯',
+      desc: noticeUnread > 0 ? `${noticeUnread} 条未读` : '校内公告',
       badge: noticeUnread > 0 ? `${noticeUnread}` : undefined,
       icon: 'bell',
       tone: 'rose',
@@ -67,7 +109,7 @@ export function CampusHub(props: CampusHubProps) {
     },
     {
       key: 'schedule',
-      title: '课程表',
+      title: '课表',
       desc: `第 ${week} 教学周`,
       icon: 'calendar',
       tone: 'indigo',
@@ -76,9 +118,7 @@ export function CampusHub(props: CampusHubProps) {
     {
       key: 'exam',
       title: '考试日程',
-      desc: exam
-        ? `${exam.ex.name} · ${exam.days == null ? '待定' : exam.days <= 0 ? '今天' : `${exam.days}天后`}`
-        : '近期考试倒计时',
+      desc: exam ? (exam.days == null ? '待定' : exam.days <= 0 ? '今天开考' : `${exam.days} 天后`) : '暂无安排',
       icon: 'cap',
       tone: 'violet',
       onClick: props.onOpenExam
@@ -86,78 +126,130 @@ export function CampusHub(props: CampusHubProps) {
     {
       key: 'card',
       title: '校园卡',
-      desc: card?.balance ? `余额 ¥${card.balance}` : '余额与消费记录',
+      desc: card?.balance ? `余额 ¥${card.balance}` : '余额查询',
       icon: 'card',
       tone: 'amber',
       onClick: props.onOpenCard
-    }
-  ]
-
-  const toolTiles: CampusTile[] = [
-    ...(campusId === 'xiyuan' && props.onOpenUjing
-      ? [
-          {
-            key: 'ujing',
-            title: 'U净洗衣',
-            desc: '西苑宿舍专属入口',
-            icon: 'sparkles',
-            tone: 'teal' as const,
-            onClick: props.onOpenUjing
-          }
-        ]
-      : []),
+    },
+    campusId === 'xiyuan' && props.onOpenUjing
+      ? {
+          key: 'ujing',
+          title: 'U净洗衣',
+          desc: '西苑专属',
+          icon: 'sparkles',
+          tone: 'teal',
+          onClick: props.onOpenUjing
+        }
+      : {
+          key: 'refresh',
+          title: '同步数据',
+          desc: props.refreshing ? '刷新中…' : '更新全部卡片',
+          icon: 'refresh',
+          tone: 'cyan',
+          onClick: props.onRefresh
+        },
     {
       key: 'guide',
-      title: '河科大生存指北',
-      desc: '报道 / 校园网 / 选课 / 体测',
+      title: '生存指北',
+      desc: '攻略 / 校园网',
       icon: 'book',
       tone: 'green',
       onClick: props.onOpenGuide
     }
   ]
 
-  const renderTile = (tile: CampusTile) => (
-    <button
-      key={tile.key}
-      type="button"
-      className="campus-hub-tile"
-      onClick={() => {
-        haptic('light')
-        tile.onClick()
-      }}
-    >
-      <span className={`campus-hub-ico is-${tile.tone}`} aria-hidden="true">
-        <Icon name={tile.icon} />
-      </span>
-      <span className="campus-hub-copy">
-        <span className="campus-hub-title-row">
-          <b>{tile.title}</b>
-          {tile.badge ? <span className={`campus-hub-badge is-${tile.tone}`}>{tile.badge}</span> : null}
-        </span>
-        <small>{tile.desc}</small>
-      </span>
-      <Icon name="arrow" className="campus-hub-arrow" />
-    </button>
-  )
-
   return (
-    <div className="campus-hub">
-      <div className="campus-hub-ambient" aria-hidden="true" />
-      <PageHeader
-        title="校园"
-        sub={`当前校区 · ${campusLabel}校区`}
-        eyebrow="CAMPUS HUB"
-        refreshing={props.refreshing}
-        onRefresh={props.onRefresh}
-      />
+    <div className="campus-glass-stage">
+      {/* 底层真实 3D 校园地图（直接透过上方毛玻璃面板折射可见） */}
+      <div className="campus-glass-map-bg">
+        <KaiyuanMap
+          campusId={campusId}
+          places={mapPlaces}
+          selected={null}
+          alwaysShowLabels={false}
+          showBadges={false}
+          viewMode="3d"
+          resetSeq={0}
+          bottomPaddingPx={316}
+          onSelect={() => undefined}
+          onTapEmpty={() => props.onCloseToHome?.()}
+        />
+      </div>
 
-      <section className="campus-hub-glass-panel" aria-label="常用校园服务">
-        <div className="campus-hub-panel-head">
-          <h2 className="campus-hub-panel-title">常用服务</h2>
-          <span className="campus-hub-campus-chip">{campusLabel}校区</span>
+      {/* 顶部悬浮毛玻璃校名 + 日期胶囊 */}
+      <div className="campus-glass-topbar">
+        <button
+          type="button"
+          className="home-campus-header-pill"
+          onClick={switchCampus}
+          aria-label={`当前河南科技大学${campusLabel}校区，点击切换校区`}
+        >
+          <span className="home-campus-badge" aria-hidden="true">
+            <Icon name="home" />
+          </span>
+          <span className="home-campus-header-copy">
+            <span className="home-campus-header-main">
+              <b>河南科技大学 · {campusLabel}校区</b>
+              <span className="home-campus-caret" aria-hidden="true">▾</span>
+            </span>
+            <span className="home-campus-header-sub">
+              {props.dayText} {props.dateText} · 第{week}周
+            </span>
+          </span>
+        </button>
+
+        <div className="home-topbar-right-btns">
+          <button
+            type="button"
+            className="iconbtn home-top-bell"
+            aria-label="搜索导师与学院"
+            onClick={() => {
+              haptic('light')
+              props.onOpenMentors()
+            }}
+          >
+            <Icon name="search" />
+          </button>
+          <button
+            type="button"
+            className="iconbtn home-notices-btn home-top-bell"
+            aria-label={noticeUnread > 0 ? `校园通知，${noticeUnread} 条未读` : '校园通知'}
+            onClick={() => {
+              haptic('light')
+              props.onOpenNotices()
+            }}
+          >
+            <Icon name="bell" />
+            {noticeUnread > 0 ? (
+              <span className="home-notices-dot" aria-hidden="true">
+                {noticeUnread > 99 ? '99+' : noticeUnread}
+              </span>
+            ) : null}
+          </button>
         </div>
-        <div className="campus-hub-orb-grid">
-          {primaryTiles.map((tile) => (
+      </div>
+
+      {/* 底部半透明真毛玻璃「校园服务」3×3 宫格面板（对齐方案图状态 02） */}
+      <section className="campus-glass-sheet" aria-label="校园服务">
+        <div className="home-services-head">
+          <h3>校园服务</h3>
+          {props.onCloseToHome ? (
+            <button
+              type="button"
+              className="home-services-close"
+              aria-label="回到纯净 3D 地图"
+              onClick={() => {
+                haptic('light')
+                props.onCloseToHome?.()
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          ) : null}
+        </div>
+
+        <div className="campus-glass-orb-grid">
+          {orbTiles.map((tile) => (
             <button
               key={tile.key}
               type="button"
@@ -176,11 +268,6 @@ export function CampusHub(props: CampusHubProps) {
             </button>
           ))}
         </div>
-      </section>
-
-      <section className="campus-hub-glass-panel" aria-label="更多校园工具">
-        <h2 className="campus-hub-panel-title">更多工具</h2>
-        <div className="campus-hub-list">{toolTiles.map(renderTile)}</div>
       </section>
     </div>
   )

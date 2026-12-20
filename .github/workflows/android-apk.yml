@@ -79,7 +79,7 @@ jobs:
           test "$SRC_HASH" = "$DST_HASH"
 
       - name: Decode release keystore (if building release with secrets)
-        if: ${{ env.BUILD_TYPE == 'release' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.BUILD_TYPE == 'release' }}
         working-directory: mobile/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -87,6 +87,10 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No release keystore secret configured; building unsigned release APK."
+            exit 0
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
           cat <<EOF > keystore.properties
           storeFile=release.keystore

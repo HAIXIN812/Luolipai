@@ -139,6 +139,29 @@ export interface LitGradeRow {
   [key: string]: unknown
 }
 
+export interface LitExamRow {
+  kcmc?: string
+  kcbh?: string
+  kcdm?: string
+  ksrq?: string
+  kssj?: string
+  kssd?: string
+  ksjcsj?: string
+  jxcdmc?: string
+  ksdd?: string
+  cdmc?: string
+  zwh?: string | number
+  kszw?: string | number
+  zw?: string | number
+  ksfs?: string
+  kslx?: string
+  kszt?: string
+  xnxqdm?: string
+  xqmc?: string
+  bz?: string
+  [key: string]: unknown
+}
+
 /** 未读通知单条记录（POST /new/notice/getNotRead） */
 export interface LitNoticeRow {
   id?: string | number

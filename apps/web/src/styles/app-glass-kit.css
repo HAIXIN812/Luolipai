@@ -1,43 +1,43 @@
 /* ============================================================================
- * 科小喵全站 Liquid Glass 设计系统 & SleepDown-Schedule 风格统一组件样式
+ * 洛理派全站组件设计系统（Porcelain Cobalt & Warm Ivory）
  * ============================================================================ */
 
 :root {
-  --ag-surface: #f4f6fa;
+  --ag-surface: #f6f7f5;
   --ag-card: #ffffff;
-  --ag-card-border: rgba(15, 23, 42, 0.055);
-  --ag-divider: rgba(15, 23, 42, 0.065);
-  --ag-text-1: #141720;
-  --ag-text-2: #646c7e;
-  --ag-text-3: #8c95a6;
-  --ag-primary: #5560f5;
-  --ag-primary-soft: rgba(85, 96, 245, 0.14);
-  --ag-danger: #e5484d;
-  --ag-glass-bg: rgba(255, 255, 255, 0.72);
+  --ag-card-border: rgba(15, 23, 42, 0.08);
+  --ag-divider: rgba(15, 23, 42, 0.075);
+  --ag-text-1: #0f172a;
+  --ag-text-2: #64748b;
+  --ag-text-3: #94a3b8;
+  --ag-primary: #155eef;
+  --ag-primary-soft: rgba(21, 94, 239, 0.12);
+  --ag-danger: #dc2626;
+  --ag-glass-bg: rgba(255, 255, 255, 0.86);
   --ag-glass-border: rgba(15, 23, 42, 0.09);
-  --ag-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
-  --ag-glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-  --ag-cta-bg: linear-gradient(180deg, rgba(88, 108, 224, 0.88), rgba(66, 84, 196, 0.92));
+  --ag-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+  --ag-glass-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  --ag-cta-bg: linear-gradient(135deg, #0f52ba, #155eef);
   --ag-cta-text: #ffffff;
   --ag-switch-off: rgba(148, 163, 184, 0.34);
-  --ag-switch-on: #546fc6;
+  --ag-switch-on: #155eef;
   --ag-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme='dark'] {
-  --ag-surface: #000000;
-  --ag-card: #141519;
-  --ag-card-border: rgba(255, 255, 255, 0.065);
-  --ag-divider: rgba(255, 255, 255, 0.075);
-  --ag-text-1: #f3f5f9;
-  --ag-text-2: #8e95a5;
-  --ag-text-3: #636978;
-  --ag-primary: #6c79ff;
-  --ag-primary-soft: rgba(108, 121, 255, 0.18);
-  --ag-danger: #ff6269;
-  --ag-glass-bg: rgba(30, 33, 42, 0.68);
-  --ag-glass-border: rgba(255, 255, 255, 0.13);
-  --ag-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.32);
+  --ag-surface: #0b0e14;
+  --ag-card: #141923;
+  --ag-card-border: rgba(255, 255, 255, 0.085);
+  --ag-divider: rgba(255, 255, 255, 0.08);
+  --ag-text-1: #f1f5f9;
+  --ag-text-2: #94a3b8;
+  --ag-text-3: #64748b;
+  --ag-primary: #4c8dff;
+  --ag-primary-soft: rgba(76, 141, 255, 0.18);
+  --ag-danger: #f87171;
+  --ag-glass-bg: rgba(20, 25, 35, 0.82);
+  --ag-glass-border: rgba(255, 255, 255, 0.12);
+  --ag-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.32);
   --ag-glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   --ag-cta-bg: linear-gradient(180deg, rgba(72, 92, 146, 0.64), rgba(46, 60, 102, 0.72));
   --ag-cta-text: #f3f6ff;

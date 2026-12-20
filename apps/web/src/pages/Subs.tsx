@@ -1,9 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { Icon } from '../icons'
 import { PageHeader, Empty } from '../components/ui'
-import { CollegePickerModal } from '../components/CollegePickerModal'
 import { daysUntil, noticeDate, noticeKey, openAtLabel, type chargerView } from '../adapters'
-import { getCollegeById, getSubscribedCollegeSources, readSubscribedColleges, writeSubscribedColleges } from '../college-notices'
 import { haptic } from '../haptics'
 import type { Exam, NoticeItem } from '../types'
 
@@ -62,13 +60,9 @@ export function NoticesPage(props: {
   onMarkAllRead: () => void
   onLogin?: () => void
 }) {
-  const [savedColleges, setSavedColleges] = useState(readSubscribedColleges)
-  const subscribedColleges = props.subscribedColleges ?? savedColleges
-  const collegeSources = getSubscribedCollegeSources(subscribedColleges)
   const [src, setSrc] = useState('all')
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
   const searchId = useId()
   const searchInput = useRef<HTMLInputElement>(null)
   const searchTrigger = useRef<HTMLButtonElement>(null)
@@ -115,12 +109,7 @@ export function NoticesPage(props: {
     setQuery('')
   }
 
-  function saveColleges(ids: string[]) {
-    if (props.subscribedColleges === undefined) setSavedColleges(writeSubscribedColleges(ids))
-    props.onChangeSubscribedColleges?.(ids)
-    if (getCollegeById(src) && !ids.includes(src)) setSrc('all')
-    setPickerOpen(false)
-  }
+
 
   return (
     <div className="notices-page">
@@ -192,7 +181,6 @@ export function NoticesPage(props: {
               setSrc(id)
             }}
           >
-            {getCollegeById(id) && <i className="notice-college-dot" aria-hidden="true" />}
             {shortName}
           </button>
         ))}
@@ -210,10 +198,9 @@ export function NoticesPage(props: {
             {group.items.map((n) => {
               const key = noticeKey(n)
               const read = readIds.has(key)
-              const college = getCollegeById(n.source)
               const core = CORE_NOTICE_FILTERS.find(({ id }) => id === n.source)
-              const sourceName = n.sourceName?.trim() || college?.shortName || core?.shortName || n.source
-              const variant = college ? ' src-college' : core ? ` src-${core.id}` : ''
+              const sourceName = n.sourceName?.trim() || core?.shortName || n.source
+              const variant = core ? ` src-${core.id}` : ''
               const shortDate = n.date === today ? '今天' : n.date === yesterday ? '昨天'
                 : /^\d{4}-\d{2}-\d{2}$/.test(n.date) ? n.date.slice(5).replace('-', '/') : noticeDate(n)
               return (
@@ -237,8 +224,8 @@ export function NoticesPage(props: {
         </section>
       )) : props.refreshing ? (
         <Empty
-          title={getCollegeById(activeSource) ? `正在同步${getCollegeById(activeSource)?.shortName}通知…` : '正在同步校园通知…'}
-          sub="首次拉取新订阅学院通常需要 1–3 秒，请稍候。"
+          title="正在同步教务通知…"
+          sub="请稍候，同步完成后将自动离线缓存。"
           icon="bell"
         />
       ) : props.items.length > 0 && filtered ? (
@@ -249,9 +236,6 @@ export function NoticesPage(props: {
         <Empty title="没有取到通知" sub="检查网络或稍后刷新。" icon="bell" />
       )}
       <p className="footer-note">正文按需拉取并自动离线缓存在本机 · 已读状态本地保存</p>
-      {pickerOpen && (
-        <CollegePickerModal selected={subscribedColleges} onSave={saveColleges} onClose={() => setPickerOpen(false)} />
-      )}
     </div>
   )
 }
@@ -281,7 +265,7 @@ export function CardPage(props: {
     ? `余额 ¥${view.balance}`
     : supported
       ? '授权后自动同步余额'
-      : '安卓端可用'
+      : ''
 
   return (
     <SubShell
@@ -314,7 +298,7 @@ export function CardPage(props: {
           {view?.balance ? '账户可用余额' : '校园一卡通余额'}
         </div>
         <div className="llp-ecard-balance">
-          {view?.balance ? `¥${view.balance}` : supported ? '未授权' : '安卓端可用'}
+          {view?.balance ? `¥${view.balance}` : supported ? '未授权' : '—'}
         </div>
         <div className="llp-ecard-meta">
           {view?.balance

@@ -104,15 +104,7 @@ export function CourseModal({
           <Icon name="arrow" />
         </button>
       ) : null}
-      {c.room && onLocateRoom ? (
-        <button
-          className="softbtn"
-          style={{ width: '100%', marginTop: 12 }}
-          onClick={() => onLocateRoom(c.room!)}
-        >
-          <Icon name="pin" /> 在 3D 校园地图中定位楼栋
-        </button>
-      ) : null}
+      {void onLocateRoom}
       <button className="primary" onClick={onClose}>
         知道了
       </button>
@@ -210,7 +202,7 @@ export function AboutModal({ connected, onClose }: { connected: boolean; onClose
       />
       <h3 style={{ textAlign: 'center' }}>洛理派 · 洛阳理工学院校园助手</h3>
       <p className="bodycopy">
-        直连洛阳理工学院乘方教务与超星学习通，支持课表、实践课、教务通知，并预留电费与校园一卡通接口。
+        直连洛阳理工学院乘方教务与超星学习通，支持课表、实践课、成绩考试、教务通知、宿舍智慧用电与校园一卡通服务。
         {connected ? '' : '当前未连接本机数据服务。'}
       </p>
     </Modal>

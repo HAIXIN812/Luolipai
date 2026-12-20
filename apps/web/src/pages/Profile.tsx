@@ -20,6 +20,7 @@ import { Modal } from '../components/ui'
 import type { NativePushPrefs, NativePushScheduleItem } from '../android/lib/native-push'
 import { isAndroidWidgetSupported, type WidgetSnapshot } from '../android/lib/campus-widget'
 import appIconUrl from '../assets/app-icon.png'
+import aboutHeroOceanUrl from '../assets/about-hero-ocean.jpg'
 import type { Theme } from '../theme'
 import type { SessionStatus } from '../types'
 import './profile-system.css'
@@ -43,7 +44,7 @@ type ProfileProps = {
   syncMessage?: string
   onRefresh: () => void
   onLogin: () => void
-  onClearCache: () => void
+  onClearCache: () => void | Promise<void>
   onClearCred: () => void
   onOpenTheme: () => void
   onChangeTheme: (t: Theme) => void
@@ -199,6 +200,32 @@ const privacySections = [
   }
 ]
 
+function formatCacheBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
+  if (bytes < 1024) return `${bytes} B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${kb.toFixed(1)} KB`
+  return `${(kb / 1024).toFixed(2)} MB`
+}
+
+function measureLocalCacheBytes(): number {
+  try {
+    if (typeof localStorage === 'undefined') return 0
+    let total = 0
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (!key) continue
+      // 跳过登录凭据与个性化设置，仅估算可清理的业务缓存
+      if (key === 'llp_campus_home_modules_v1' || key === 'haust_theme' || key === 'haust_glass_mode') continue
+      const val = localStorage.getItem(key) || ''
+      total += (key.length + val.length) * 2
+    }
+    return total
+  } catch {
+    return 0
+  }
+}
+
 const depthOf = (page: ProfileSubPage) =>
   page === 'root'
     ? 0
@@ -215,6 +242,8 @@ export function Profile(props: ProfileProps) {
   const [accountModalOpen, setAccountModalOpen] = useState(false)
   const [credSavedState, setCredSavedState] = useState<boolean | null>(null)
   const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(() => readDauEnabled())
+  const [clearingCache, setClearingCache] = useState(false)
+  const [cacheRev, setCacheRev] = useState(0)
   const searchInput = useRef<HTMLInputElement>(null)
   const subHeading = useRef<HTMLHeadingElement>(null)
   const aboutTrigger = useRef<HTMLButtonElement>(null)
@@ -748,65 +777,137 @@ export function Profile(props: ProfileProps) {
     )
   }
 
-  /* ── 关于应用子页 ── */
+  /* ── 关于应用子页（晴海沉浸式 Hero + 指标条 + 缓存清除） ── */
   if (page === 'about') {
+    void cacheRev
+    const cacheSizeText = formatCacheBytes(measureLocalCacheBytes())
+    const handleClearCacheClick = async () => {
+      if (clearingCache) return
+      haptic('light')
+      setClearingCache(true)
+      try {
+        await Promise.resolve(props.onClearCache())
+      } finally {
+        setClearingCache(false)
+        setCacheRev((n) => n + 1)
+      }
+    }
+
     return (
       <div key="about" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="关于应用" onBack={() => navigate('root')} backLabel="返回设置" />
+        <AppHeader title="关于应用" onBack={() => navigate('root')} backLabel="返回我的" />
 
-        <section className="pf-about-hero" aria-label="应用版本">
-          <div className="pf-about-orbs" aria-hidden="true">
-            <span className="pf-about-orb pf-about-orb-a" />
-            <span className="pf-about-orb pf-about-orb-b" />
+        <section className="llp-about-ocean-hero" aria-label="洛理派应用版本">
+          <img
+            className="llp-about-ocean-img"
+            src={aboutHeroOceanUrl}
+            alt="晴海波光背景"
+          />
+          <div className="llp-about-ocean-scrim" aria-hidden="true" />
+          <div className="llp-about-ocean-content">
+            <div className="llp-about-ocean-brand">
+              <img className="llp-about-ocean-icon" src={appIconUrl} alt="洛理派图标" />
+              <div style={{ minWidth: 0 }}>
+                <div className="llp-about-ocean-title-row">
+                  <h2 className="llp-about-ocean-title">洛理派</h2>
+                  <span className="llp-about-ocean-ver">{version}</span>
+                </div>
+                <p className="llp-about-ocean-sub">洛阳理工学院 · 校园效率助手</p>
+              </div>
+            </div>
+            {repository ? (
+              <button
+                type="button"
+                className="pf-about-pill"
+                style={{ marginTop: 0, flexShrink: 0 }}
+                onClick={() => {
+                  haptic('light')
+                  props.onOpenUpdateSettings()
+                }}
+              >
+                <span>{props.hasUpdate ? '新版本' : '检查更新'}</span>
+                <Icon name="external" />
+              </button>
+            ) : null}
           </div>
-          <div className="pf-about-hero-copy">
-            <h2>洛理派</h2>
-            <span className="pf-about-hero-ver">{versionName}</span>
-          </div>
-          {repository ? (
-            <button
-              type="button"
-              className="pf-about-pill"
-              onClick={() => {
-                haptic('light')
-                props.onOpenUpdateSettings()
-              }}
-            >
-              <span>{props.hasUpdate ? '发现新版本' : '检查更新'}</span>
-              <Icon name="external" />
-            </button>
-          ) : null}
         </section>
 
-        <SettingsGroup rows={[
+        <section className="llp-about-metrics" aria-label="应用运行概况">
+          <div className="llp-about-metric">
+            <span>当前教学周</span>
+            <b>第 {props.week} 周</b>
+          </div>
+          <div className="llp-about-metric">
+            <span>当前学期</span>
+            <b>{props.term ? props.term.replace(/学年\s*/, ' ') : '自动识别'}</b>
+          </div>
+          <div className="llp-about-metric">
+            <span>本地缓存</span>
+            <b>{cacheSizeText}</b>
+          </div>
+        </section>
+
+        <section className="llp-about-cache-card" aria-label="缓存管理">
+          <div className="llp-about-cache-copy">
+            <b>清除本地缓存</b>
+            <small>
+              当前约占 {cacheSizeText} · 清理课表、通知、成绩、考试与校历缓存，保留登录态与主页自定义
+            </small>
+          </div>
+          <button
+            type="button"
+            className="llp-about-cache-btn"
+            disabled={clearingCache}
+            onClick={() => void handleClearCacheClick()}
+          >
+            {clearingCache ? '清理中…' : '清除缓存'}
+          </button>
+        </section>
+
+        <SettingsGroup title="协议与支持" rows={[
           ...(repository ? [{
-            title: '项目仓库',
+            title: '开源代码仓库',
             description: repository,
+            icon: 'github',
             tone: 'neutral' as const,
             external: true,
             onClick: openRepository
           }] : []),
           {
-            title: '当前学期与教学周',
-            description: `第 ${props.week} 教学周${props.term ? ` · ${props.term}` : ''}`,
-            tone: 'blue'
-          }
-        ]} />
-
-        <SettingsGroup rows={[
-          { title: '重新查看新手引导', icon: 'book', tone: 'blue', onClick: props.onReplayOnboarding },
-          {
             title: '隐私许可',
+            description: '本地优先 · 零中转服务器',
+            icon: 'shield',
             tone: 'green',
             onClick: () => {
               privacyReturnTo.current = 'about'
               navigate('privacy')
             }
           },
-          { title: '开源许可', value: 'MIT License', tone: 'violet' }
-        ]} />
+          {
+            title: '重新查看新手引导',
+            description: '快速了解洛理派核心功能',
+            icon: 'book',
+            tone: 'blue',
+            onClick: props.onReplayOnboarding
+          },
+          {
+            title: '开源许可',
+            value: 'MIT License',
+            icon: 'info',
+            tone: 'violet'
+          }
+        ]} iosBadge />
 
-        <SettingsGroup title="项目致谢" rows={credits} />
+        <section className="pf-section" aria-label="技术栈与致谢">
+          <h2 className="pf-group-label">架构与技术栈</h2>
+          <div className="llp-about-stack-tags">
+            <span className="llp-about-stack-tag">React + TypeScript</span>
+            <span className="llp-about-stack-tag">Capacitor Android</span>
+            <span className="llp-about-stack-tag">乘方教务直连</span>
+            <span className="llp-about-stack-tag">液态折射玻璃 UI</span>
+            <span className="llp-about-stack-tag">MIT Open Source</span>
+          </div>
+        </section>
       </div>
     )
   }

@@ -25,7 +25,15 @@ import { LIT_ZHYD_BUY_URL, LIT_ZHYD_DETAIL_URL, LIT_ZHYD_HOME_URL } from './lit/
 import { LIT_ECARD_HOME_URL } from './lit/card-parser'
 import { ImmersiveUpdateView } from './components/ImmersiveUpdateView'
 import { Onboarding } from './components/Onboarding'
-import { CampusHub } from './pages/CampusHub'
+import { CampusHub, formatDormStatus } from './pages/CampusHub'
+import { CampusCustomizeModal, CampusMorePage, type CampusModuleSummaryMap } from './pages/CampusMorePage'
+import { CalendarPage } from './pages/CalendarPage'
+import { ExamsPage } from './pages/ExamsPage'
+import {
+  readCampusHomeModules,
+  writeCampusHomeModules,
+  type CampusModuleId
+} from './lib/campus-layout'
 import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { clearDiagnosticLogs } from './lib/diagnostics'
 import { buildWidgetSnapshot, syncCampusWidgetSnapshot } from './android/lib/campus-widget'
@@ -58,13 +66,9 @@ import {
 } from './android/lib/native-push'
 import { Schedule } from './pages/Schedule'
 import { Profile, type ProfileSubPage } from './pages/Profile'
-import { CardPage, ExamPage, NoticesPage } from './pages/Subs'
+import { CardPage, NoticesPage } from './pages/Subs'
 import { GradesPage } from './pages/GradesPage'
-import {
-  ReleaseWelcomeModal,
-  hasSeenReleaseWelcome,
-  markReleaseWelcomeSeen
-} from './components/ReleaseWelcomeModal'
+
 import { data, events, isConnected, isNativePlatform, supportsCardAuth, supportsChaoxing, supportsChargeBackend, supportsDormElectricity, supportsGrades, supportsNativeAuth } from './api'
 import { createChargeNotifyPoller, createNativeNotifier } from './android/lib/charge-notify-poller'
 import { clearChargeTrackerQueue, createChargeTracker, setChargeTracker } from './android/lib/charge-track'
@@ -80,9 +84,7 @@ import {
   UNSUPPORTED_CHARGE_LIVE_STATUS,
   type ChargeLiveIslandStatus
 } from './android/lib/charge-live-island'
-import {
-  COLLEGES, MAX_SUBSCRIBED_COLLEGES, isCollegeSource, readSubscribedColleges, writeSubscribedColleges
-} from './college-notices'
+
 import { buildDemoBundle, buildDemoChaoxingDashboard, getDemoNoticeBody } from './demoData'
 import {
   SWR_FAST_TTL_MS,
@@ -129,7 +131,7 @@ import type { AirconRoom, AirconElectricityResult } from './types/aircon-electri
 import type { DormRoom, DormElectricityResult } from './types/dorm-electricity'
 
 type Tab = AppTab
-type Sub = null | 'schedule' | 'notices' | 'card' | 'exam' | 'grades' | 'classrooms'
+type Sub = null | 'schedule' | 'notices' | 'card' | 'exam' | 'grades' | 'calendar' | 'campus-more' | 'classrooms'
 
 const READ_KEY = 'haust-kxm-read-v1'
 const VIEW_KEY = 'haust-kxm-sched-view'
@@ -455,6 +457,9 @@ export default function App() {
   /* ---------------- 基础状态（恢复退出前 Tab 与快照） ---------------- */
   const [tab, setTab] = useState<Tab>(boot.savedTab)
   const [sub, setSub] = useState<Sub>(null)
+  const [subReturnTo, setSubReturnTo] = useState<Sub>(null)
+  const [campusHomeModules, setCampusHomeModules] = useState<CampusModuleId[]>(() => readCampusHomeModules())
+  const [examsMeta, setExamsMeta] = useState<{ loading: boolean; error?: string; stale?: boolean; authRequired?: boolean }>({ loading: false })
   const [theme, setTheme] = useState<Theme>(() => readTheme())
   const [refreshing, setRefreshing] = useState(false)
   const [syncStage, setSyncStage] = useState<'' | 'logging_in' | 'academic' | 'notices' | 'services'>('')
@@ -468,7 +473,7 @@ export default function App() {
   const [gradesLoading, setGradesLoading] = useState(false)
   const gradesRequest = useRef(0)
   const [notices, setNotices] = useState<NoticeItem[]>(() => initialDemo?.notices ?? boot.snapshot?.notices ?? [])
-  const [subscribedColleges, setSubscribedColleges] = useState<string[]>(() => readSubscribedColleges())
+
   const noticeSubscriptionRevision = useRef(0)
   const [noticesStale, setNoticesStale] = useState(false)
   const [noticesAuthRequired, setNoticesAuthRequired] = useState(false)
@@ -559,10 +564,11 @@ export default function App() {
     | { kind: 'course'; id: string }
     | { kind: 'conflict'; id?: string }
     | { kind: 'notice'; item: NoticeItem }
-    | { kind: 'collegeSubscriptions'; draft: string[] }
+
     | { kind: 'theme' }
     | { kind: 'aircon' }
     | { kind: 'dorm' }
+    | { kind: 'campusCustomize' }
     | { kind: 'about' }
     | { kind: 'updateSettings' }
     | { kind: 'updateAvailable' }
@@ -591,7 +597,7 @@ export default function App() {
     ...UNSUPPORTED_CHARGE_LIVE_STATUS
   }))
   const [immersiveUpdateOpen, setImmersiveUpdateOpen] = useState(false)
-  const [releaseWelcomeOpen, setReleaseWelcomeOpen] = useState(false)
+
   const immersiveUpdateOpenRef = useRef(immersiveUpdateOpen)
   immersiveUpdateOpenRef.current = immersiveUpdateOpen
   const immersiveUpdateBackRef = useRef<(() => boolean) | null>(null)
@@ -803,9 +809,6 @@ export default function App() {
   const syncPushSchedulesNow = useCallback(async (overridePrefs?: NativePushPrefs) => {
     if (demoModeRef.current || onboardingOpenRef.current) return
     const activePrefs = overridePrefs ?? pushPrefs
-    const subscribedCollegeList = COLLEGES
-      .filter((c) => subscribedColleges.includes(c.id))
-      .map((c) => ({ id: c.id, shortName: c.shortName, listUrl: c.listUrl }))
     const res = await syncNativePushSchedules(
       {
         table,
@@ -815,13 +818,13 @@ export default function App() {
         dormElectricity: dormResult,
         airconElectricity: airconResult,
         notices,
-        subscribedColleges: subscribedCollegeList
+        subscribedColleges: []
       },
       activePrefs
     )
     setPushScheduledCount(res.scheduled)
     setPushNextItem(res.nextItem)
-  }, [pushPrefs, table, week, exams, chaoxingDash, dormResult, airconResult, notices, subscribedColleges])
+  }, [pushPrefs, table, week, exams, chaoxingDash, dormResult, airconResult, notices])
 
   const handleChangePushPrefs = useCallback(async (next: NativePushPrefs) => {
     writeNativePushPrefs(next)
@@ -1130,13 +1133,7 @@ export default function App() {
     return run
   }, [runRefreshOnce])
 
-  const handleChangeSubscribedColleges = (nextIds: string[]) => {
-    setSubscribedColleges(writeSubscribedColleges(nextIds))
-    if (demoModeRef.current) return
-    noticeSubscriptionRevision.current += 1
-    syncTimesRef.current.notices = 0
-    void refreshAll({ force: false })
-  }
+
 
   const manualRefresh = () => {
     // 充电数据独立于校园登录与演示模式，刷新按钮必须真的重新拉取。
@@ -1179,11 +1176,7 @@ export default function App() {
       setImmersiveUpdateOpen(false)
       return true
     }
-    if (releaseWelcomeOpen) {
-      markReleaseWelcomeSeen()
-      setReleaseWelcomeOpen(false)
-      return true
-    }
+
     if (modal) {
       setModal(modal.kind === 'schoolLogin' && modal.returnToNotice ? { kind: 'notice', item: modal.returnToNotice } : null)
       return true
@@ -1200,7 +1193,13 @@ export default function App() {
       }
     }
     if (sub) {
-      setSub(null)
+      if (sub !== 'campus-more' && subReturnTo) {
+        setSub(subReturnTo)
+        setSubReturnTo(null)
+      } else {
+        setSubReturnTo(null)
+        setSub(null)
+      }
       window.scrollTo({ top: 0 })
       return true
     }
@@ -1269,65 +1268,16 @@ export default function App() {
   )
   pullChargersRef.current = pullChargers
 
+  /* 洛理派已停用原版河科大充电桩轮询、空闲提醒与外部埋点（避免外连 charge.qianze.top） */
   useEffect(() => {
-    if (onboardingOpen) return
-    void pullChargers(true)
-    const timer = window.setInterval(() => void pullChargers(false), CHARGER_POLL_MS)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [onboardingOpen, pullChargers])
-
-  /* ---------------- 充电空闲提醒：仅前台 60s 轮询 ----------------
-   * 后台常驻提醒属于 Stage 3，这里只在页面可见时轮询；
-   * 切后台立即停表，回前台立即补一次。
-   */
-  useEffect(() => {
-    if (onboardingOpen) return
-    if (!isNativePlatform() || !supportsChargeBackend()) return
-    const notifier = createNativeNotifier()
-    const poller = createChargeNotifyPoller({
-      intervalMs: CHARGER_POLL_MS,
-      hooks: {
-        poll: () => data.chargePollEvents(),
-        ack: (ids) => data.chargeAckEvents(ids),
-        notify: async (events) => {
-          const granted = await notifier.ensurePermission()
-          if (!granted) return []
-          return notifier.notify(events)
-        }
-      }
-    })
-    poller.start()
-    return () => poller.dispose()
-  }, [onboardingOpen])
-
-  /* ---------------- 充电行为埋点（/api/v1/events，无 PII，受隐私开关统一控制） ---------------- */
-  useEffect(() => {
-    if (onboardingOpen || !dauEnabled) {
-      setChargeTracker(null)
-      if (!dauEnabled) clearChargeTrackerQueue()
-      return
-    }
-    if (!isNativePlatform() || !supportsChargeBackend()) return
-    const tracker = createChargeTracker({
-      send: (payload) => data.chargeTrackEvents(payload),
-      storage: typeof localStorage !== 'undefined' ? localStorage : null,
-      visitorId: data.chargeVisitorId() || undefined,
-      device: 'android',
-      source: 'kexiaomiao-android'
-    })
-    setChargeTracker(tracker)
-    tracker.start()
-    if (!chargeLaunchedRef.current) {
-      chargeLaunchedRef.current = true
-      tracker.track('app_launch', { props: { entry: 'app' } })
-    }
-    return () => {
-      setChargeTracker(null)
-      tracker.dispose()
-    }
-  }, [onboardingOpen, dauEnabled])
+    setChargeTracker(null)
+    clearChargeTrackerQueue()
+    void pullChargers
+    void createChargeNotifyPoller
+    void createNativeNotifier
+    void createChargeTracker
+    void CHARGER_POLL_MS
+  }, [])
 
   /* ---------------- 充电匿名设备状态与操作 ---------------- */
   const chargeRevision = useRef(0)
@@ -1604,10 +1554,7 @@ export default function App() {
 
   const chView = useMemo(() => chargerView(chargers), [chargers])
   const cdView = useMemo(() => cardView(card), [card])
-  const visibleNotices = useMemo(
-    () => demoMode ? notices : notices.filter((n) => !isCollegeSource(n.source) || subscribedColleges.includes(n.source)),
-    [demoMode, notices, subscribedColleges]
-  )
+  const visibleNotices = notices
   const unread = useMemo(() => visibleNotices.filter((n) => !readIds.includes(`${n.source}:${n.id}`)).length, [visibleNotices, readIds])
 
 
@@ -1772,16 +1719,7 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    if (onboardingOpen || immersiveUpdateOpen || modal || releaseWelcomeOpen) return
-    if (hasSeenReleaseWelcome()) return
-    const timer = window.setTimeout(() => {
-      if (!hasSeenReleaseWelcome()) {
-        setReleaseWelcomeOpen(true)
-      }
-    }, 650)
-    return () => window.clearTimeout(timer)
-  }, [onboardingOpen, immersiveUpdateOpen, modal, releaseWelcomeOpen])
+
 
   /* ---------------- 演示模式与首次引导分流 ---------------- */
   const applyDemoBundle = useCallback(() => {
@@ -2081,7 +2019,6 @@ export default function App() {
 
   const handleOnboardingBind = useCallback(() => {
     markOnboardingCompleted()
-    markReleaseWelcomeSeen()
     const isReplay = onboardingReplay
     setOnboardingOpen(false)
     setOnboardingReplay(false)
@@ -2099,7 +2036,6 @@ export default function App() {
 
   const handleOnboardingDemo = useCallback(() => {
     markOnboardingCompleted()
-    markReleaseWelcomeSeen()
     const isReplay = onboardingReplay
     setOnboardingOpen(false)
     setOnboardingReplay(false)
@@ -2116,7 +2052,6 @@ export default function App() {
   const handleOnboardingSkip = useCallback(() => {
     if (onboardingReplay) {
       markOnboardingCompleted()
-      markReleaseWelcomeSeen()
       setOnboardingOpen(false)
       setOnboardingReplay(false)
       return
@@ -2174,44 +2109,7 @@ export default function App() {
 
   const renderModal = () => {
     if (!modal) return null
-    if (modal.kind === 'collegeSubscriptions') {
-      const { draft } = modal
-      const colleges = isNativePlatform() || demoMode
-        ? COLLEGES
-        : COLLEGES.filter(({ id }) => id === 'cl' || subscribedColleges.includes(id))
-      return (
-        <Modal title="学院通知订阅" onClose={() => setModal(null)}>
-          <p>已选 {draft.length} / {MAX_SUBSCRIBED_COLLEGES}</p>
-          <div className="filterbar" style={{ flexWrap: 'wrap' }}>
-            {colleges.map(({ id, shortName, fullName }) => {
-              const selected = draft.includes(id)
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`chip${selected ? ' selected' : ''}`}
-                  title={fullName}
-                  aria-pressed={selected}
-                  disabled={!selected && draft.length >= MAX_SUBSCRIBED_COLLEGES}
-                  onClick={() => setModal({
-                    kind: 'collegeSubscriptions',
-                    draft: selected ? draft.filter((item) => item !== id) : [...draft, id]
-                  })}
-                >
-                  {shortName}
-                </button>
-              )
-            })}
-          </div>
-          <button type="button" className="mark-all-btn" onClick={() => {
-            if (draft.join(',') !== subscribedColleges.join(',')) handleChangeSubscribedColleges(draft)
-            setModal(null)
-          }}>
-            保存订阅
-          </button>
-        </Modal>
-      )
-    }
+
     if (modal.kind === 'dorm') {
       if (!supportsDormElectricity()) {
         return (
@@ -2486,6 +2384,15 @@ export default function App() {
         </Modal>
       )
     }
+    if (modal.kind === 'campusCustomize') {
+      return (
+        <CampusCustomizeModal
+          homeModules={campusHomeModules}
+          onChange={(next) => setCampusHomeModules(writeCampusHomeModules(next))}
+          onClose={() => setModal(null)}
+        />
+      )
+    }
     if (modal.kind === 'theme') return <ThemeModal theme={theme} onChange={setTheme} onClose={() => setModal(null)} />
     if (modal.kind === 'about') return <AboutModal connected={isConnected()} onClose={() => setModal(null)} />
     if (modal.kind === 'logoutChaoxing') {
@@ -2495,7 +2402,7 @@ export default function App() {
             退出后将仅清除学习通的登录会话、Cookie、已保存凭据和本地任务缓存，避免考试期间触发多端检测。
           </p>
           <p className="bodycopy" style={{ marginTop: 6, color: 'var(--muted)' }}>
-            教务课表、考试安排、空调/宿舍电费和校园卡的登录态将完整保留。
+            教务课表、考试安排、宿舍电费和校园卡的登录态将完整保留。
           </p>
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
             <button type="button" className="softbtn" style={{ flex: 1 }} onClick={() => setModal(null)}>
@@ -2519,131 +2426,12 @@ export default function App() {
         </Modal>
       )
     }
-    if (modal.kind === 'revokeChargeDevice') {
-      return (
-        <Modal title="注销并重置充电设备" onClose={() => setModal(null)}>
-          <p className="bodycopy">
-            将吊销当前匿名设备凭证并清除本机密钥。下次启动后会注册新设备，原收藏与空闲提醒不会自动转移。
-          </p>
-          <p className="bodycopy" style={{ marginTop: 6, color: 'var(--ik-grey)' }}>
-            仅影响充电后端（charge.qianze.top），不会清除教务、学习通、电费或校园卡数据。
-          </p>
-          <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-            <button type="button" className="softbtn" style={{ flex: 1 }} onClick={() => setModal(null)}>
-              取消
-            </button>
-            <button
-              type="button"
-              className="primary"
-              style={{ flex: 1, background: 'var(--ik-hue-rose)' }}
-              disabled={chargeDeviceBusy}
-              onClick={() => void handleRevokeChargeDevice()}
-            >
-              确认注销
-            </button>
-          </div>
-        </Modal>
-      )
-    }
-    if (modal.kind === 'chargeLiveGuide') {
-      const notifOk = Boolean(chargeLiveStatus.notificationsEnabled && chargeLiveStatus.permissionGranted)
-      const isApi36 = chargeLiveStatus.sdkInt >= 36
-      const promotedOk = Boolean(chargeLiveStatus.promotedAllowed)
-      return (
-        <Modal title="充电灵动岛开启引导" onClose={() => setModal(null)}>
-          <p className="bodycopy">
-            点进任意充电中的插口详情页并点击「开启实况」，即可在状态栏/通知栏实时跟踪充电进度，每 5 分钟检查一次，变空闲后立即提醒并自动关闭。
-          </p>
-          <div className="cc-guide-list">
-            <div className="cc-guide-item">
-              <span>系统通知权限</span>
-              <b>{notifOk ? '已开启' : '未开启（必需）'}</b>
-            </div>
-            <div className="cc-guide-item">
-              <span>实况展示形态</span>
-              <b>
-                {isApi36
-                  ? promotedOk
-                    ? 'Android 16 实况胶囊已就绪'
-                    : '需开启「实况通知」胶囊权限'
-                  : '常驻进度通知（Android 8–15）'}
-              </b>
-            </div>
-            <div className="cc-guide-item">
-              <span>后台 15 分钟空闲轮询</span>
-              <b>{chargeLiveStatus.backgroundPollEnabled ? '已开启' : '未开启'}</b>
-            </div>
-          </div>
-          <div className="cc-guide-actions">
-            {!notifOk ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void openChargeNotificationSettings()}
-              >
-                前往开启系统通知权限
-              </button>
-            ) : isApi36 && !promotedOk ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void openChargeLiveSettings()}
-              >
-                前往开启实况胶囊权限
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={notifOk && (!isApi36 || promotedOk) ? 'primary' : 'softbtn'}
-              onClick={() => {
-                setModal(null)
-                setSub(null)
-                setTab('chargers')
-              }}
-            >
-              去充电桩挑选插口
-            </button>
-            {!chargeLiveStatus.backgroundPollEnabled ? (
-              <button
-                type="button"
-                className="softbtn"
-                disabled={chargeDeviceBusy}
-                onClick={() => void handleToggleChargeBackgroundPoll()}
-              >
-                同步开启 15 分钟后台轮询
-              </button>
-            ) : null}
-            <button type="button" className="softbtn" onClick={() => setModal(null)}>
-              关闭
-            </button>
-          </div>
-        </Modal>
-      )
-    }
-    if (modal.kind === 'chargeBgPermGuide') {
-      return (
-        <Modal title="需要开启系统通知权限" onClose={() => setModal(null)}>
-          <p className="bodycopy">
-            后台空闲轮询会在系统后台定期检查关注的充电桩，需要允许科小喵发送系统通知，才能在出现空口时提醒你。
-          </p>
-          <div className="cc-guide-actions">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setModal(null)
-                void openChargeNotificationSettings()
-              }}
-            >
-              前往系统通知设置
-            </button>
-            <button type="button" className="softbtn" onClick={() => setModal(null)}>
-              稍后再说
-            </button>
-          </div>
-        </Modal>
-      )
-    }
+    void openChargeNotificationSettings
+    void openChargeLiveSettings
+    void handleToggleChargeBackgroundPoll
+    void handleRevokeChargeDevice
+    void chargeLiveStatus
+    void chargeDeviceBusy
     if (modal.kind === 'updateSettings') {
       return (
         <UpdateSettingsModal
@@ -2698,6 +2486,95 @@ export default function App() {
     </button>
   ))
 
+  const refreshExamsOnly = useCallback(async () => {
+    if (demoMode) return
+    setExamsMeta((prev) => ({ ...prev, loading: true, error: undefined }))
+    try {
+      const res = await data.exams()
+      if (res) {
+        setExams(res.exams || [])
+        setExamsMeta({
+          loading: false,
+          error: res.error,
+          stale: res.stale,
+          authRequired: res.authRequired
+        })
+      } else {
+        setExamsMeta({ loading: false, error: '考试安排接口暂不可用' })
+      }
+    } catch {
+      setExamsMeta({ loading: false, error: '考试安排查询失败' })
+    }
+  }, [demoMode])
+
+  const openCampusSub = (target: Sub, fromMore = false) => {
+    setSubReturnTo(fromMore ? 'campus-more' : null)
+    setSub(target)
+  }
+
+  const handleSubBack = () => {
+    if (sub !== 'campus-more' && subReturnTo) {
+      setSub(subReturnTo)
+      setSubReturnTo(null)
+      return
+    }
+    setSubReturnTo(null)
+    setSub(null)
+  }
+
+  const buildCampusSummaries = (fromMore: boolean): CampusModuleSummaryMap => {
+    const dormStatus = formatDormStatus(dormRoom, dormResult, supportsDormElectricity())
+    const gSum = gradesResult?.items?.length ? summarizeGrades(gradesResult.items) : null
+    const gradesDesc = gSum
+      ? `${gSum.weightedGpa !== null ? `GPA ${gSum.weightedGpa.toFixed(2)}` : `${gSum.passedCredits} 学分`} · ${gSum.totalCourses} 门`
+      : '历年成绩与绩点'
+    const cardDesc = cdView?.balance
+      ? `余额 ¥${cdView.balance}`
+      : supportsCardAuth()
+        ? '点击授权'
+        : '校园一卡通服务'
+    const examDesc = examList.length ? `${examList.length} 场考试安排` : '考场与座位查询'
+    const calDesc = `第 ${currentWeek} 周${table?.term ? ` · ${table.term.replace(/学年\s*/, ' ')}` : ''}`
+
+    return {
+      dorm: {
+        desc: dormStatus.value || '智慧用电查询',
+        onOpen: () => setModal({ kind: 'dorm' })
+      },
+      card: {
+        desc: cardDesc,
+        onOpen: () => openCampusSub('card', fromMore)
+      },
+      notices: {
+        desc: unreadNotices.length > 0 ? `${unreadNotices.length} 条未读公告` : '校内教务公告',
+        badge: unreadNotices.length > 0 ? `${unreadNotices.length}` : undefined,
+        onOpen: () => openCampusSub('notices', fromMore)
+      },
+      grades: {
+        desc: gradesDesc,
+        onOpen: () => {
+          openCampusSub('grades', fromMore)
+          if (!demoMode && status?.loggedIn && !gradesLoading && !gradesResult?.items?.length) {
+            void refreshGrades()
+          }
+        }
+      },
+      exams: {
+        desc: examDesc,
+        onOpen: () => {
+          openCampusSub('exam', fromMore)
+          if (!demoMode && status?.loggedIn && !examsMeta.loading && !exams.length) {
+            void refreshExamsOnly()
+          }
+        }
+      },
+      calendar: {
+        desc: calDesc,
+        onOpen: () => openCampusSub('calendar', fromMore)
+      }
+    }
+  }
+
   const body = (() => {
     if (sub === 'notices')
       return (
@@ -2707,23 +2584,15 @@ export default function App() {
           stale={noticesStale}
           authRequired={noticesAuthRequired && !demoMode}
           refreshing={refreshing}
-          subscribedColleges={subscribedColleges}
-          onChangeSubscribedColleges={handleChangeSubscribedColleges}
+
           onRefresh={manualRefresh}
-          onBack={() => setSub(null)}
+          onBack={handleSubBack}
           onOpen={openNotice}
           onMarkAllRead={markAllNoticesRead}
           onLogin={onLoginTap}
         />
       )
     if (!sub && tab === 'chargers') {
-      const gSum = gradesResult?.items?.length ? summarizeGrades(gradesResult.items) : null
-      const gradesTileSummary = gSum
-        ? {
-            gpaText: gSum.weightedGpa !== null ? `GPA ${gSum.weightedGpa.toFixed(2)}` : `${gSum.passedCredits} 学分`,
-            count: gSum.totalCourses
-          }
-        : null
       return (
         <CampusHub
           dateText={dateText}
@@ -2731,7 +2600,8 @@ export default function App() {
           week={currentWeek}
           noticeUnread={unreadNotices.length}
           recentNotices={visibleNotices}
-          gradesSummary={gradesTileSummary}
+          homeModules={campusHomeModules}
+          summaries={buildCampusSummaries(false)}
           card={cdView}
           cardSupported={supportsCardAuth()}
           dormRoom={dormRoom}
@@ -2739,21 +2609,32 @@ export default function App() {
           dormSupported={supportsDormElectricity()}
           refreshing={refreshing}
           onRefresh={manualRefresh}
-          onOpenNotices={() => setSub('notices')}
+          onOpenNotices={() => openCampusSub('notices', false)}
           onOpenNotice={openNotice}
-          onOpenGrades={() => {
-            setSub('grades')
-            if (!demoMode && status?.loggedIn && !gradesLoading && !gradesResult?.items?.length) {
-              void refreshGrades()
-            }
-          }}
-          onOpenCard={() => setSub('card')}
+          onOpenCard={() => openCampusSub('card', false)}
           onBindDormRoom={() => {
             setModal({ kind: 'dorm' })
           }}
+          onOpenMore={() => {
+            setSubReturnTo(null)
+            setSub('campus-more')
+          }}
+          onOpenCustomize={() => setModal({ kind: 'campusCustomize' })}
         />
       )
     }
+    if (sub === 'campus-more')
+      return (
+        <CampusMorePage
+          homeModules={campusHomeModules}
+          summaries={buildCampusSummaries(true)}
+          onOpenCustomize={() => setModal({ kind: 'campusCustomize' })}
+          onBack={() => {
+            setSubReturnTo(null)
+            setSub(null)
+          }}
+        />
+      )
     if (sub === 'grades')
       return (
         <GradesPage
@@ -2763,8 +2644,18 @@ export default function App() {
           supported={supportsGrades()}
           onRefresh={() => void refreshGrades('')}
           onFetchTerm={(code) => void refreshGrades(code)}
-          onBack={() => setSub(null)}
+          onBack={handleSubBack}
           onLogin={onLoginTap}
+        />
+      )
+    if (sub === 'calendar')
+      return (
+        <CalendarPage
+          term={table?.term || ''}
+          currentWeek={currentWeek}
+          courses={table?.courses || []}
+          loadMonth={(month) => data.monthCalendar(month)}
+          onBack={handleSubBack}
         />
       )
     if (sub === 'card')
@@ -2814,11 +2705,33 @@ export default function App() {
               await data.openExternal(LIT_ECARD_HOME_URL)
             }
           }}
-          onBack={() => setSub(null)}
+          onBack={handleSubBack}
         />
       )
     if (sub === 'exam')
-      return <ExamPage exams={examList} refreshing={refreshing} onRefresh={manualRefresh} onBack={() => setSub(null)} />
+      return (
+        <ExamsPage
+          exams={examList}
+          loading={examsMeta.loading || refreshing}
+          loggedIn={Boolean(status?.loggedIn) && !demoMode}
+          authRequired={examsMeta.authRequired}
+          stale={examsMeta.stale}
+          error={examsMeta.error}
+          onRefresh={() => void refreshExamsOnly()}
+          onLogin={onLoginTap}
+          onOpenPortal={() => {
+            const url = 'https://lljw.lit.edu.cn/'
+            if (isNativePlatform()) {
+              void data.openInApp(url, '洛理教务系统').then((ok) => {
+                if (!ok) void data.openExternal(url)
+              })
+            } else {
+              void data.openExternal(url)
+            }
+          }}
+          onBack={handleSubBack}
+        />
+      )
     if (sub === 'schedule')
       return (
         <Schedule
@@ -3048,8 +2961,8 @@ export default function App() {
           replayMode={onboardingReplay}
           theme={theme}
           onChangeTheme={setTheme}
-          subscribedColleges={subscribedColleges}
-          onChangeSubscribedColleges={(ids) => setSubscribedColleges(writeSubscribedColleges(ids))}
+          subscribedColleges={[]}
+          onChangeSubscribedColleges={() => {}}
           onStepChange={setOnboardingStep}
           onBindAccount={handleOnboardingBind}
           onStartDemo={handleOnboardingDemo}
@@ -3148,21 +3061,7 @@ export default function App() {
         })}
       </nav>
       {renderModal()}
-      <ReleaseWelcomeModal
-        open={releaseWelcomeOpen}
-        onClose={() => {
-          markReleaseWelcomeSeen()
-          setReleaseWelcomeOpen(false)
-        }}
-        onOpenFeedback={() => {
-          markReleaseWelcomeSeen()
-          setReleaseWelcomeOpen(false)
-          setSub(null)
-          setTab('profile')
-          setProfileSubPage('feedback')
-        }}
-        onToast={toast}
-      />
+
       <ImmersiveUpdateView
         open={immersiveUpdateOpen}
         settings={updateSettings}

@@ -110,7 +110,9 @@ export const data = {
   status: () => guard<SessionStatus | null>(haust()?.status, null),
   login: (schoolLogin?: SchoolLogin) => guard<SessionStatus | null>(() => haust()?.login?.(schoolLogin) ?? Promise.resolve(null), null),
   courses: () => guard<CourseTable | null>(haust()?.refreshCourses, null),
-  exams: () => guard<{ fetchedAt: string; exams: Exam[]; error?: string } | null>(haust()?.refreshExams, null),
+  exams: () => guard<{ fetchedAt: string; exams: Exam[]; stale?: boolean; authRequired?: boolean; error?: string } | null>(haust()?.refreshExams, null),
+  monthCalendar: (month: string) =>
+    guard<import('./types').SchoolCalendarMonth | null>(() => haust()?.monthCalendar?.(month) ?? Promise.resolve(null), null),
   grades: (termCode?: string) => guard<GradeResult | null>(() => haust()?.refreshGrades?.(termCode) ?? Promise.resolve(null), null),
   notices: () => guard<{ fetchedAt: string; items: NoticeItem[]; stale?: boolean; authRequired?: boolean } | null>(haust()?.refreshNotices, null),
   chargers: async (opts?: { poll?: boolean }): Promise<ChargerData | null> => haust()?.refreshChargers?.(opts) ?? null,

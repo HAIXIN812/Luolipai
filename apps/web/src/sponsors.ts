@@ -1,4 +1,3 @@
-import rewardQrImg from './assets/reward-qr.jpg'
 import type { SponsorEntry } from './sponsors-remote.ts'
 
 export {
@@ -20,6 +19,6 @@ export {
 export const SPONSORS: SponsorEntry[] = []
 
 /**
- * 微信赞赏码图片（隐藏实名，仅显示微信昵称）。
+ * 微信赞赏码图片（洛理派版本已移除原版赞赏码图片）。
  */
-export const REWARD_QR_IMAGE: string | null = rewardQrImg
+export const REWARD_QR_IMAGE: string | null = null

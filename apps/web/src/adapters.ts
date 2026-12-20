@@ -16,6 +16,7 @@ import type {
 } from './types'
 import type {
   LitCalendarDay,
+  LitExamRow,
   LitGradeRow,
   LitNoticeRow,
   LitPracticeRow,
@@ -759,7 +760,7 @@ function formatUtcDate(ms: number): string {
   return `${y}-${m}-${d}`
 }
 
-function addDaysToIsoDate(isoDate: string, deltaDays: number): string | null {
+export function addDaysToIsoDate(isoDate: string, deltaDays: number): string | null {
   const base = parseIsoDateUtc(isoDate)
   if (base === null) return null
   return formatUtcDate(base + deltaDays * DAY_MS)
@@ -1170,6 +1171,46 @@ export function litGradeRowsToRecords(rows: LitGradeRow[]): GradeRecord[] {
       gradingMode: String(row.cjfsmc ?? '').trim(),
       isActive: String(row.isactive ?? '').trim() === '1'
     }
+  })
+}
+
+/** 将乘方教务考试安排记录映射为通用 Exam[] */
+export function litExamRowsToExams(rows: LitExamRow[]): Exam[] {
+  const seen = new Set<string>()
+  const out: Exam[] = []
+  for (let i = 0; i < (rows || []).length; i++) {
+    const row = rows[i]
+    const name = String(row.kcmc ?? '').trim()
+    if (!name) continue
+    const code = String(row.kcbh ?? row.kcdm ?? `lit-exam-${i + 1}`).trim()
+    const rawDate = String(row.ksrq ?? '').trim()
+    const rawTime = String(row.kssj ?? row.kssd ?? row.ksjcsj ?? '').trim()
+    const combined = `${rawDate} ${rawTime}`.trim()
+    const dateMatch = /(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/.exec(combined)
+    const date = dateMatch
+      ? dateMatch[1]
+          .replace(/[/.]/g, '-')
+          .replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (_, y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`)
+      : rawDate
+    const timeRangeMatch = /(\d{1,2}:\d{2}\s*[-~～]\s*\d{1,2}:\d{2})/.exec(combined)
+    const time = timeRangeMatch
+      ? timeRangeMatch[1].replace(/\s+/g, '').replace(/[~～]/g, '-')
+      : rawTime.replace(dateMatch?.[1] || '', '').replace(/[()（）]/g, '').trim()
+    const room = String(row.jxcdmc ?? row.ksdd ?? row.cdmc ?? '').trim() || '待教务公布'
+    const seat = String(row.zwh ?? row.kszw ?? row.zw ?? '').trim()
+    const type = String(row.kslx ?? row.ksfs ?? '').trim() || '期末考试'
+    const status = String(row.kszt ?? '').trim() || '正常'
+    const note = [String(row.xqmc ?? '').trim(), String(row.bz ?? '').trim()].filter(Boolean).join(' · ')
+    const dedupKey = `${code}|${name}|${date}|${time}|${room}`
+    if (seen.has(dedupKey)) continue
+    seen.add(dedupKey)
+    const batch = String(row.xnxqdm ?? '').trim()
+    out.push({ batch, code, name, type, date, time, room, seat, status, note })
+  }
+  return out.sort((a, b) => {
+    const ka = `${a.date || '9999-99-99'} ${a.time || ''}`
+    const kb = `${b.date || '9999-99-99'} ${b.time || ''}`
+    return ka.localeCompare(kb)
   })
 }
 

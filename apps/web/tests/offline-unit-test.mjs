@@ -19,14 +19,6 @@ import {
   toDirectUrl,
   buildCandidateUrls
 } from '../src/android/lib/notices.ts'
-import {
-  COLLEGES,
-  MAX_SUBSCRIBED_COLLEGES,
-  SUBSCRIBED_COLLEGES_KEY,
-  readSubscribedColleges,
-  sanitizeCollegeIds,
-  writeSubscribedColleges
-} from '../src/college-notices.ts'
 import { createCloudPaymentSession } from '../../desktop/src/lib/aircon-session.mjs'
 import {
   NOTICE_DB_NAME,
@@ -390,31 +382,6 @@ async function testRefreshAdapters() {
 }
 
 async function runTests() {
-  assert.equal(COLLEGES.length, 30)
-  assert.equal(new Set(COLLEGES.map(({ id }) => id)).size, 30)
-  for (const college of COLLEGES) {
-    const url = new URL(college.listUrl)
-    assert.equal(url.protocol, 'https:')
-    assert.match(url.hostname, /^[a-z0-9-]+\.haust\.edu\.cn$/)
-    assert.equal(url.hostname, college.host)
-  }
-  assert.equal(MAX_SUBSCRIBED_COLLEGES, 5)
-  const collegeIds = [' jd ', 'jd', 'unknown', 'cl', 'ng', 'dx', 'wl', 'ty']
-  const cleanCollegeIds = ['jd', 'cl', 'ng', 'dx', 'wl']
-  assert.deepEqual(sanitizeCollegeIds(collegeIds), cleanCollegeIds)
-  assert.deepEqual(sanitizeCollegeIds('jd'), [])
-  const subscriptionStorage = new Map()
-  const collegeStorage = {
-    getItem: (key) => subscriptionStorage.get(key) ?? null,
-    setItem: (key, value) => subscriptionStorage.set(key, value)
-  }
-  assert.deepEqual(readSubscribedColleges(collegeStorage), [])
-  assert.deepEqual(writeSubscribedColleges(collegeIds, collegeStorage), cleanCollegeIds)
-  assert.deepEqual(readSubscribedColleges(collegeStorage), cleanCollegeIds)
-  assert.deepEqual(writeSubscribedColleges([], collegeStorage), [])
-  assert.deepEqual(readSubscribedColleges(collegeStorage), [])
-  collegeStorage.setItem(SUBSCRIBED_COLLEGES_KEY, 'invalid JSON')
-  assert.deepEqual(readSubscribedColleges(collegeStorage), [])
 
   // 1. card.ts: 落地到登录页应立刻抛出 NO_SESSION
   await assert.rejects(
@@ -532,121 +499,7 @@ async function runTests() {
   const jwcItem = listRes.items.find((x) => x.source === 'jwc')
   assert.equal(jwcItem.mirrorUrl, 'https://www.haust.edu.cn/info/201.htm')
 
-  // Android 隐藏 WebView 注入的学院列表脚本：静态/动态链接、日期、翻页和故障隔离。
-  const jd = COLLEGES.find(({ id }) => id === 'jd')
-  const ng = COLLEGES.find(({ id }) => id === 'ng')
-  const cl = COLLEGES.find(({ id }) => id === 'cl')
-  const jdNext = 'https://jd.haust.edu.cn/xwtz/tzgg/2.htm'
-  const collegeLink = (href, title, date, tag = 'li') => {
-    const row = { innerText: `${title} ${date}`, matches: () => false }
-    return {
-      getAttribute: () => href,
-      title: '',
-      textContent: title,
-      parentElement: row,
-      closest: () => tag === 'div' ? null : row
-    }
-  }
-  const collegePages = new Map([
-    [jd.listUrl, [
-      collegeLink('../info/1001/1.htm', '首页', ''),
-      collegeLink('../info/1001/1.htm', '机电学院公告一', '2026-1-2'),
-      collegeLink('list.jsp?wbnewsid=1', '重复的动态链接', '2026-1-2')
-    ]],
-    [jdNext, [
-      collegeLink('http://jd.haust.edu.cn/info/1001/2.htm', '机电学院公告二', '2026/2/3', 'tr'),
-      collegeLink('/info/1001/3.htm', '机电学院公告三', '2026.3.4', 'div')
-    ]],
-    [ng.listUrl, [
-      collegeLink('article.jsp?urltype=news.NewsContentUrl&wbnewsid=4', '农业装备学院公告四', '2026年4月5日'),
-      collegeLink('/info/1037/5.htm', '农业装备学院公告五', '5-6')
-    ]]
-  ])
-  const collegeLoads = []
-  let collegePageUrl
-  const collegeEngine = {
-    load: async (url) => {
-      collegeLoads.push(url)
-      if (url === cl.listUrl) throw new Error('timeout')
-      collegePageUrl = url
-      return url
-    },
-    run: async (js) => {
-      if (js.includes('__haustPortalNotices')) return 'started'
-      if (js.includes("source: 'jwc'")) return JSON.stringify([jwcItem])
-      const links = js.includes('const next =') ? (
-        collegePageUrl === jd.listUrl ? [collegeLink('tzgg/2.htm', '下一页', '')] : []
-      ) : collegePages.get(collegePageUrl)
-      return vm.runInNewContext(js, {
-        URL,
-        location: new URL(collegePageUrl),
-        document: { querySelectorAll: () => links }
-      })
-    },
-    waitFor: async () => ({ okCount: 2, items: [
-      { source: 'school', id: '201', title: '全校通知测试' },
-      { source: 'news', id: '202', title: '校园新闻测试' }
-    ] })
-  }
-  const coreKeys = ['school:201', 'news:202', 'jwc:101']
-  const coreList = await fetchList(collegeEngine, { existingKeys: coreKeys })
-  const coreLoads = collegeLoads.splice(0)
-  assert.equal(coreLoads.length, 2)
-  assert.deepEqual(coreList.items.map(({ source }) => source).sort(), ['jwc', 'news', 'school'])
-  const subscribedList = await fetchList(collegeEngine, {
-    existingKeys: coreKeys,
-    collegeIds: ['jd', 'cl', 'ng', 'jd', 'unknown']
-  })
-  assert.deepEqual(collegeLoads.splice(0), [...coreLoads, jd.listUrl, jdNext, cl.listUrl, ng.listUrl])
-  const jdItems = subscribedList.items.filter(({ source }) => source === 'jd').reverse()
-  assert.deepEqual(jdItems.map(({ date, url }) => [date, url]), [
-    ['2026-01-02', 'https://jd.haust.edu.cn/info/1001/1.htm'],
-    ['2026-02-03', 'https://jd.haust.edu.cn/info/1001/2.htm'],
-    ['2026-03-04', 'https://jd.haust.edu.cn/info/1001/3.htm']
-  ])
-  assert.equal(jdItems[0].sourceName, jd.shortName)
-  assert.equal(jdItems[0].dept, jd.fullName)
-  const ngItems = subscribedList.items.filter(({ source }) => source === 'ng')
-  assert.equal(ngItems.find(({ id }) => id === '4').date, '2026-04-05')
-  assert.equal(ngItems.find(({ id }) => id === '1037_5').date, `${new Date().getFullYear()}-05-06`)
-  await fetchList(collegeEngine, { existingKeys: [...coreKeys, 'jd:1001_1'], collegeIds: ['jd'] })
-  assert.deepEqual(collegeLoads.splice(0), [...coreLoads, jd.listUrl])
 
-  const publicBodyUrl = jdItems[0].url
-  const collegeBody = await fetchBody({
-    load: async (url) => {
-      collegeLoads.push(url)
-      return url
-    },
-    run: async (js) => {
-      const domEl = (tag, attrs = {}, children = []) => ({
-        nodeType: 1,
-        localName: tag,
-        attributes: Object.entries(attrs).map(([name, value]) => ({ name, value })),
-        childNodes: children
-      })
-      const domText = (value) => ({ nodeType: 3, nodeValue: value })
-      return vm.runInNewContext(js, {
-        location: new URL(publicBodyUrl),
-        URL,
-        document: {
-          documentElement: domEl('html', {}, [
-            domEl('head', {}, [domEl('title', {}, [domText('机电工程学院')])]),
-            domEl('body', {}, [
-              domEl('header', { class: 'site-header' }, [domEl('a', {}, [domText('统一身份认证')])]),
-              domEl('div', { id: 'vsb_content' }, [
-                domEl('h1', {}, [domText(jdItems[0].title)]),
-                domEl('p', {}, [domText('学院公告正文')])
-              ])
-            ])
-          ])
-        }
-      })
-    }
-  }, { ...jdItems[0], url: publicBodyUrl.replace('https:', 'http:') })
-  assert.deepEqual(collegeLoads, [publicBodyUrl])
-  assert.equal(collegeBody.sourceUrl, publicBodyUrl)
-  assert.equal(collegeBody.text, '学院公告正文')
 
   // 7. notices.ts: 校内域名 <-> WebVPN 代理域名双向转换
   assert.equal(
@@ -1281,28 +1134,6 @@ async function runTests() {
   assert.equal(jwcParsed.items[0].date, '2026-11-24')
   assert.equal(jwcParsed.nextPageUrl, 'https://jwc.haust.edu.cn/tzgg/2.htm')
 
-  const firstCollege = COLLEGES[0]
-  const secondCollege = COLLEGES[1]
-  const colParsed = parseCollegeListHtml(
-    `<ul><li><a href="http://${firstCollege.host}/info/1045/7777.htm">学院学术报告通知</a><span>2026-11-25</span></li></ul>`,
-    firstCollege.listUrl,
-    firstCollege
-  )
-  assert.equal(colParsed.items.length, 1)
-  assert.equal(colParsed.items[0].url, `https://${firstCollege.host}/info/1045/7777.htm`)
-  assert.equal(colParsed.items[0].date, '2026-11-25')
-
-  const bodyParsed = parseNoticeBodyHtml(
-    '<html><head><title>学院学术报告通知</title></head><body><div id="vsb_content"><h1>学院学术报告通知</h1><p>时间：2026年11月25日下午</p><img src="/_upload/pic.png" /><a href="/_upload/file.pdf">报告日程.pdf</a></div></body></html>',
-    `https://${firstCollege.host}/info/1045/7777.htm`,
-    { expectedTitle: '学院学术报告通知', expectedId: '7777', publicCollege: true }
-  )
-  assert.equal(bodyParsed.pageType, 'article')
-  assert.equal(bodyParsed.articleMatch, true)
-  assert.ok(bodyParsed.text.includes('2026年11月25日下午'))
-  assert.equal(bodyParsed.imgs[0], `https://${firstCollege.host}/_upload/pic.png`)
-  assert.equal(bodyParsed.attachments[0].url, `https://${firstCollege.host}/_upload/file.pdf`)
-
   const loginParsed = parseNoticeBodyHtml(
     '<html><body><h1>统一身份认证</h1><form><input type="password" /></form></body></html>',
     'https://cas.haust.edu.cn/cas/login',
@@ -1337,23 +1168,14 @@ async function runTests() {
             data: '<ul><li><a href="info/1001/202.htm?wbnewsid=202">全校大会通知</a><span>2026年11月25日</span></li></ul>'
           }
         }
-        if (url.includes(firstCollege.host)) {
-          return {
-            status: 200,
-            url,
-            data: '<ul><li><a href="/info/1045/303.htm">学院同步测试通知</a><span>2026-11-24</span></li></ul>'
-          }
-        }
         throw new Error('timeout')
       }
     },
-    { collegeIds: [firstCollege.id, secondCollege.id], maxInitialPages: 1 }
+    { collegeIds: [], maxInitialPages: 1 }
   )
   assert.equal(fastRes.portalAuthRequired, false)
   assert.ok(fastRes.items.some((x) => x.source === 'school' && x.title === '全校大会通知'))
   assert.ok(fastRes.items.some((x) => x.source === 'jwc' && x.mirrorUrl === 'https://www.haust.edu.cn/info/1/101.htm'))
-  assert.ok(fastRes.items.some((x) => x.source === firstCollege.id && x.title === '学院同步测试通知'))
-  assert.ok(fastRes.failedSources.includes(secondCollege.id))
 
   const fastNoCookie = await fetchListFast(
     {
@@ -1378,7 +1200,7 @@ async function runTests() {
         data: '<html><body><div id="vsb_content"><h1>学院同步测试通知</h1><p>这是极速 HTTP 正文</p></div></body></html>'
       })
     },
-    { source: firstCollege.id, sourceName: firstCollege.shortName, id: '303', title: '学院同步测试通知', date: '2026-11-24', dept: firstCollege.fullName, url: `https://${firstCollege.host}/info/1045/303.htm` }
+    { source: 'jwc', sourceName: '教务处', id: '303', title: '学院同步测试通知', date: '2026-11-24', dept: '教务处', url: 'https://lljw.lit.edu.cn/' }
   )
   assert.equal(fastBodyOk.failure, undefined)
   assert.ok(fastBodyOk.text.includes('这是极速 HTTP 正文'))
@@ -1558,31 +1380,7 @@ async function runTests() {
   assert.equal(vsbMetaParsed.articleMatch, true)
   assert.deepEqual(vsbMetaParsed.imgs, ['https://cl.haust.edu.cn/__local/F/85/2C/poster.jpg'])
 
-  // 42. notices.ts: 公网直连返回「系统提示：您无权访问此页面」时自动切去 WebVPN 读取正文
-  const jdTried = []
-  const jdVpnFallback = await fetchBodyFast(
-    {
-      getCookies: async () => 'wengine_vpn_ticket=ok',
-      get: async (url) => {
-        jdTried.push(url)
-        if (url === 'https://jd.haust.edu.cn/info/1001/901.htm') {
-          return { status: 200, url, data: '<html><head><title>系统提示</title></head><body><p>您无权访问此页面</p></body></html>' }
-        }
-        return {
-          status: 200,
-          url,
-          data: '<html><body><form name="_newscontent_fromname"><h1>机电学院退学公示</h1><h2>发布时间：2026-11-25</h2><div id="vsb_content"><p>校内公示正文</p></div></form></body></html>'
-        }
-      }
-    },
-    { source: 'jd', sourceName: '机电学院', id: '901', title: '机电学院退学公示', date: '2026-11-25', dept: '机电工程学院', url: 'https://jd.haust.edu.cn/info/1001/901.htm' }
-  )
-  assert.equal(jdVpnFallback.failure, undefined)
-  assert.ok(jdVpnFallback.text.includes('校内公示正文'))
-  assert.deepEqual(jdTried, [
-    'https://jd.haust.edu.cn/info/1001/901.htm',
-    'https://jd-haust-edu-cn-s.haust.edu.cn/info/1001/901.htm'
-  ])
+
 
   // 43. Notice schema v4 clears both stores on upgrade without changing read state.
   assert.equal(NOTICE_DB_VERSION, 4)
@@ -1661,18 +1459,7 @@ async function runTests() {
     { ...freshNotice, id: '1024_302' }
   ])
 
-  // 45. notices.ts: parseCollegeListHtml 自动跳过导航栏菜单链接（如农学院 #nav 里的学院简介/现任领导）
-  const nxCollege = COLLEGES.find((c) => c.id === 'nx')
-  const nxNavHtml = `
-    <html><body>
-      <div id="nav"><a href="../info/1264/23986.htm">学院简介</a><a href="../content.jsp?wbnewsid=8266">现任领导</a></div>
-      <div id="passage"><ul>
-        <li><a href="../content.jsp?wbtreeid=1096&wbnewsid=31356" title="农学院2026年研究生评优公示">农学院2026年研究生评优公示</a></li>
-      </ul></div>
-    </body></html>
-  `
-  const nxParsed = parseCollegeListHtml(nxNavHtml, 'https://nx.haust.edu.cn/index/tzgg.htm', nxCollege)
-  assert.deepEqual(nxParsed.items.map((x) => x.title), ['农学院2026年研究生评优公示'])
+
 
   // 46. chaoxing.ts: 课堂活动 URL 净化，杜绝回退到 /v2/apis/ JSON 接口导致 WebView 乱码
   const {
@@ -2363,31 +2150,7 @@ async function runTests() {
   assert.equal(thirdPass, true)
   assert.deepEqual(runs, { reminders: 1, credentials: 1, cookies: 2 })
 
-  console.log('61. Testing Phase 3 offline 3D campus map GeoJSON & classroom-to-building matcher...')
-  const {
-    KAIYUAN_BUILDINGS,
-    KAIYUAN_POIS,
-    matchRoomToBuilding,
-    buildExternalNavUrl
-  } = await import('../src/campus-map.ts')
-  assert.equal(KAIYUAN_BUILDINGS.length >= 65, true)
-  assert.equal(KAIYUAN_POIS.filter((p) => p.category === 'express').length >= 5, true)
-  assert.equal(KAIYUAN_POIS.filter((p) => p.category === 'bath').length >= 3, true)
-  assert.equal(matchRoomToBuilding('博园')?.name, '博园')
-  assert.equal(matchRoomToBuilding('开元公教5-515')?.name, '公教5教学楼')
-  assert.equal(matchRoomToBuilding('计算机基础机房1(开元公教5-515)')?.name, '公教5教学楼')
-  assert.equal(matchRoomToBuilding('开元工科6号楼工6-103多媒体')?.name, '工科6号楼')
-  assert.equal(matchRoomToBuilding('电子技术实验室(开元工科2-307)')?.name, '工科2号楼')
-  assert.equal(matchRoomToBuilding('河南科技大学图书馆')?.name, '图书馆')
-  assert.equal(matchRoomToBuilding('校医院')?.name, '校医院')
-  assert.equal(matchRoomToBuilding('文科一号楼203')?.name, '文科1号楼')
-  assert.equal(matchRoomToBuilding('工程训练中心')?.name, '工程试验中心')
-  assert.equal(matchRoomToBuilding('嘉园4号楼')?.name, '嘉园4号楼')
-  assert.equal(matchRoomToBuilding('嘉园6号楼')?.name, '嘉园6号楼')
-  assert.equal(matchRoomToBuilding('菁园餐厅')?.name, '菁园餐厅')
-  assert.equal(matchRoomToBuilding('乾元餐厅')?.name, '乾元餐厅')
-  assert.equal(matchRoomToBuilding('体育(1)')?.name, '体育馆')
-  assert.match(buildExternalNavUrl('博园', [112.415, 34.603]), /^https:\/\/uri\.amap\.com\/marker\?position=112\.415,34\.603/)
+
 
   console.log('62. Testing idle classrooms slot merger, free-run calculator, and building matcher...')
   const {
@@ -2703,64 +2466,7 @@ async function runTests() {
     }
   }
 
-  // 西苑校区离线地图、自动识别与跨校区教室匹配单测
-  {
-    const {
-      XIYUAN_CAMPUS,
-      XIYUAN_BUILDINGS,
-      XIYUAN_POIS,
-      detectCampusFromText,
-      detectDefaultCampus,
-      matchRoomToCampusBuilding,
-      buildAmapAppUrl,
-      buildBaiduAppUrl
-    } = await import('../src/campus-map.ts')
-    assert.equal(XIYUAN_CAMPUS.campusId, 'xiyuan')
-    assert.equal(XIYUAN_CAMPUS.campus.features.length, 2, 'Xiyuan campus should include both north and south yards')
-    assert.ok(XIYUAN_BUILDINGS.length >= 70, 'Xiyuan should have full OSM building footprints')
-    assert.ok(XIYUAN_POIS.some((p) => p.category === 'gate') && XIYUAN_POIS.some((p) => p.category === 'express'))
 
-    assert.equal(detectCampusFromText('西苑北院10号楼-201'), 'xiyuan')
-    assert.equal(detectCampusFromText('南院3号学生公寓'), 'xiyuan')
-    assert.equal(detectCampusFromText('开元公教2-311'), 'kaiyuan')
-    assert.equal(detectCampusFromText('乾园8号楼'), 'kaiyuan')
-    assert.equal(detectDefaultCampus({ rooms: ['西苑北院10-201', '西苑南院2-103'] }), 'xiyuan')
-    assert.equal(detectDefaultCampus({ rooms: ['开元公教1-101'], dormRoom: '嘉园10号楼' }), 'kaiyuan')
-    assert.equal(detectDefaultCampus({ rooms: [] }), 'kaiyuan')
-
-    const m1 = matchRoomToCampusBuilding('西苑北院10号楼102')
-    assert.equal(m1?.campusId, 'xiyuan')
-    assert.equal(m1?.building.name, '10号楼')
-    const m2 = matchRoomToCampusBuilding('西苑图书馆')
-    assert.equal(m2?.campusId, 'xiyuan')
-    assert.equal(m2?.building.name, '图书馆')
-    const m3 = matchRoomToCampusBuilding('开元公教5-515', 'xiyuan')
-    assert.equal(m3?.campusId, 'kaiyuan')
-    assert.equal(m3?.building.name, '公教5教学楼')
-    const m4 = matchRoomToCampusBuilding('开元嘉园17号楼')
-    assert.equal(m4?.campusId, 'kaiyuan')
-    assert.equal(m4?.building.name, '嘉园17号楼')
-    const m5 = matchRoomToCampusBuilding('龙门实验室')
-    assert.equal(m5?.campusId, 'kaiyuan')
-    assert.equal(m5?.building.name, '龙门实验室')
-
-    assert.ok(decodeURIComponent(buildAmapAppUrl('北院10号楼', [112.367, 34.666], 'xiyuan')).includes('西苑校区'))
-    assert.ok(decodeURIComponent(buildBaiduAppUrl('西苑图书馆', [112.369, 34.662], 'xiyuan')).includes('西苑校区'))
-
-    const { KAIYUAN_CAMPUS } = await import('../src/campus-map.ts')
-    const { getCampusMapDetails } = await import('../src/map-details.ts')
-    const kyDetails = getCampusMapDetails('kaiyuan', KAIYUAN_CAMPUS)
-    const xyDetails = getCampusMapDetails('xiyuan', XIYUAN_CAMPUS)
-    assert.ok(kyDetails.sportsLines.features.some((f) => f.properties.kind === 'track-lane'))
-    assert.ok(kyDetails.sportsLines.features.some((f) => f.properties.kind === 'pitch-line'))
-    assert.ok(kyDetails.sportsLines.features.some((f) => f.properties.kind === 'court-line'))
-    assert.ok(kyDetails.elevated.features.some((f) => f.properties.kind === 'bridge-deck'))
-    assert.ok(xyDetails.sportsLines.features.some((f) => f.properties.kind === 'track-lane'))
-    assert.ok(xyDetails.sportsLines.features.some((f) => f.properties.kind === 'court-line'))
-    assert.ok(xyDetails.elevated.features.some((f) => f.properties.kind === 'overpass-deck'))
-    assert.ok(xyDetails.elevated.features.some((f) => f.properties.kind === 'overpass-stair'))
-    assert.ok(kyDetails.roadLabels.length >= 6 && xyDetails.roadLabels.length >= 6)
-  }
 
   console.log('66. Testing Chaoxing exam window expiration/countdown & updated dual-campus labels...')
   {
@@ -2784,14 +2490,7 @@ async function runTests() {
     assert.equal(filteredTodos[0].title, activeExam.title)
     assert.equal(filteredTodos[0].minutes, 40 * 60)
 
-    const { KAIYUAN_BUILDINGS, XIYUAN_BUILDINGS, matchRoomToCampusBuilding } = await import('../src/campus-map.ts')
-    assert.equal(XIYUAN_BUILDINGS.some((b) => b.name === '12号公寓楼'), false)
-    assert.equal(XIYUAN_BUILDINGS.some((b) => b.id === 'w-370032591'), false)
-    assert.equal(matchRoomToCampusBuilding('西苑南院食堂')?.building.name, '南院食堂（南苑餐厅）')
-    assert.equal(matchRoomToCampusBuilding('西苑大学生活动中心')?.building.name, '南院食堂（南苑餐厅）')
-    const jy4 = KAIYUAN_BUILDINGS.find((b) => b.name === '嘉园4号楼')
-    const jy8 = KAIYUAN_BUILDINGS.find((b) => b.name === '嘉园8号楼')
-    assert.ok(jy4 && jy8 && jy4.center[0] > jy8.center[0], '嘉园4号楼应在东侧、嘉园8号楼应在西侧')
+
 
     // 宿舍电费三级选项缓存 & 高/低优先级验证
     const { createDormElectricityService } = await import('../src/android/lib/dorm-electricity.ts')

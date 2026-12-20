@@ -25,6 +25,7 @@ import type {
   SessionStatus
 } from '../types.ts'
 import {
+  litExamRowsToExams,
   litFirstMonday,
   litGradeRowsToRecords,
   litNoticeRowsToItems,
@@ -362,11 +363,98 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     }
   }
 
-  async function refreshExams(): Promise<{ fetchedAt: string; exams: Exam[]; error?: string }> {
-    // 当前乘方教务适配未接入考试查询接口，诚实返回空列表
-    return {
-      fetchedAt: new Date().toISOString(),
-      exams: []
+  async function refreshExams(): Promise<{ fetchedAt: string; exams: Exam[]; stale?: boolean; authRequired?: boolean; error?: string }> {
+    const myVersion = sessionVersion
+    const fetchedAt = new Date().toISOString()
+    try {
+      const cal = await resolveCalendar().catch(() => null)
+      const res = await client.getExams({ xnxqdm: cal?.xnxqdm || '' })
+      const exams = litExamRowsToExams(res.rows)
+      if (myVersion === sessionVersion) {
+        writeCache('exams', { fetchedAt, exams })
+      }
+      return { fetchedAt, exams }
+    } catch (err) {
+      const cached = readCache<{ fetchedAt?: string; exams?: Exam[] }>('exams')
+      if (err instanceof LitAuthExpiredError) {
+        markLoggedOut('教务会话已过期')
+        return {
+          fetchedAt,
+          exams: cached?.exams ?? [],
+          stale: Boolean(cached?.exams?.length),
+          authRequired: true,
+          error: err.message
+        }
+      }
+      return {
+        fetchedAt,
+        exams: cached?.exams ?? [],
+        stale: Boolean(cached?.exams?.length),
+        error: err instanceof Error ? err.message : '考试安排查询失败'
+      }
+    }
+  }
+
+  async function monthCalendar(month: string): Promise<{
+    month: string
+    xnxqdm: string
+    firstMonday: string
+    days: Array<{ rq: string; xnxqdm: string; zc: number | null; xqxh: number; xqmc: string; zt: string }>
+    fromServer: boolean
+  }> {
+    const targetMonth = /^\d{4}-\d{2}$/.test(String(month || '').trim())
+      ? String(month).trim()
+      : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
+    const cacheKey = `monthCal:${targetMonth}`
+    try {
+      const rawDays = await client.getCurMonthCalendar(targetMonth)
+      const first = litFirstMonday(rawDays)
+      if (first && (!calendarCache || calendarCache.xnxqdm === first.xnxqdm)) {
+        calendarCache = {
+          xnxqdm: first.xnxqdm,
+          firstMonday: first.firstMonday,
+          resolvedAt: new Date().toISOString()
+        }
+        writeCache('calendar', calendarCache)
+      }
+      const normalized = rawDays.map((d) => {
+        const zcNum = Number(d.zc)
+        const xqNum = Number(d.xqxh)
+        return {
+          rq: String(d.rq || '').trim(),
+          xnxqdm: String(d.xnxqdm || '').trim(),
+          zc: Number.isInteger(zcNum) && zcNum >= 1 && zcNum <= 30 ? zcNum : null,
+          xqxh: Number.isInteger(xqNum) && xqNum >= 1 && xqNum <= 7 ? xqNum : 1,
+          xqmc: String(d.xqmc || '').trim(),
+          zt: String(d.zt ?? '').trim()
+        }
+      }).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.rq))
+      const payload = {
+        month: targetMonth,
+        xnxqdm: first?.xnxqdm || calendarCache?.xnxqdm || '',
+        firstMonday: first?.firstMonday || calendarCache?.firstMonday || '',
+        days: normalized,
+        fromServer: true
+      }
+      if (normalized.length) writeCache(cacheKey, payload)
+      return payload
+    } catch {
+      const cached = readCache<{
+        month: string
+        xnxqdm: string
+        firstMonday: string
+        days: Array<{ rq: string; xnxqdm: string; zc: number | null; xqxh: number; xqmc: string; zt: string }>
+      }>(cacheKey)
+      if (cached?.days?.length) {
+        return { ...cached, fromServer: false }
+      }
+      return {
+        month: targetMonth,
+        xnxqdm: calendarCache?.xnxqdm || '',
+        firstMonday: calendarCache?.firstMonday || '',
+        days: [],
+        fromServer: false
+      }
     }
   }
 
@@ -601,6 +689,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     status,
     refreshCourses,
     refreshExams,
+    monthCalendar,
     refreshGrades,
     refreshNotices,
     noticeBody,
@@ -633,6 +722,7 @@ export function createLitHaust(options: CreateLitHaustOptions = {}): Haust {
     }),
     refreshCourses: () => school.refreshCourses(),
     refreshExams: () => school.refreshExams(),
+    monthCalendar: (month: string) => school.monthCalendar(month),
     refreshGrades: (termCode?: string) => school.refreshGrades(termCode),
     refreshNotices: () => school.refreshNotices(),
     refreshChargers: async (): Promise<ChargerData> => ({
@@ -710,6 +800,7 @@ export function createLitHaustOverrides(
     }),
     refreshCourses: () => school.refreshCourses(),
     refreshExams: () => school.refreshExams(),
+    monthCalendar: (month: string) => school.monthCalendar(month),
     refreshGrades: (termCode?: string) => school.refreshGrades(termCode),
     refreshNotices: () => school.refreshNotices(),
     refreshCard: () => card.refresh(),

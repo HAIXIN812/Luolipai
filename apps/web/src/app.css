@@ -1,5 +1,5 @@
 /* ============================================================================
-   科小喵 · 校园助手 —— Iris Keepsake（克制靛蓝校准版）
+   洛理派 · 洛阳理工学院校园助手 —— 洛理青瓷（Porcelain Cobalt & Warm Ivory）
    设计令牌统一由 ./styles/tokens.css 提供，此处为布局与组件样式。
    ============================================================================ */
 
@@ -68,7 +68,7 @@ b, strong { font-weight: 650; }
 .spin svg { animation: rotate .8s linear infinite; }
 
 /* ── 通用组件 ─────────────────────────────────────────────────────────── */
-.card { background: var(--ik-card); border: 0; border-radius: var(--ik-radius-card); box-shadow: var(--ik-shadow-card); }
+.card { background: var(--ik-card); border: 1px solid var(--ik-hairline); border-radius: var(--ik-radius-card); box-shadow: var(--ik-shadow-card); }
 .link { color: var(--brand); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; font-weight: 550; }
 .link svg { width: 15px; height: 15px; }
 .link:disabled { opacity: .4; }
@@ -87,9 +87,9 @@ b, strong { font-weight: 650; }
 .softbtn:active { opacity: .82; transform: scale(.965); }
 .softbtn:disabled { opacity: .5; }
 .primary {
-  background: linear-gradient(135deg, #5e44ff 0%, #7c3aed 56%, #c039b6 100%);
+  background: linear-gradient(135deg, #0f52ba 0%, #155eef 62%, #0d9488 100%);
   color: #ffffff;
-  border-radius: 999px;
+  border-radius: 12px;
   padding: 13px 20px;
   width: 100%;
   margin-top: 20px;
@@ -100,8 +100,8 @@ b, strong { font-weight: 650; }
   justify-content: center;
   gap: 8px;
   box-shadow:
-    0 8px 22px rgba(109, 61, 245, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    0 6px 18px rgba(21, 94, 239, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .primary:active { transform: scale(.968); }
 .primary:disabled { opacity: .5; box-shadow: none; }
@@ -1248,118 +1248,62 @@ b, strong { font-weight: 650; }
   body { padding-top: var(--safe-top); }
   .shell { display: block; max-width: 520px; }
   .sidebar { display: none; }
-  .content { padding: 14px 16px calc(var(--nav-h) + var(--safe-bottom) + 52px); }
-  h1 { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: 0; }
-  /* 洛理派 · 棱镜液态玻璃悬浮导航岛 */
+  .content { padding: 14px 16px calc(var(--nav-h) + var(--safe-bottom) + 28px); }
+  h1 { font-size: 28px; font-weight: 700; line-height: 1.18; letter-spacing: -0.02em; }
+  /* 洛理派 · 贴底通栏轻毛玻璃底栏（Porcelain Dock） */
   .mobile-nav {
     position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: calc(var(--safe-bottom) + 10px);
-    max-width: 440px;
-    margin: 0 auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 20;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 5px;
-    border-radius: 999px;
-    background: linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.72) 0%,
-      rgba(242, 246, 255, 0.62) 55%,
-      rgba(252, 242, 250, 0.68) 100%
-    );
-    -webkit-backdrop-filter: blur(30px) saturate(220%);
-    backdrop-filter: blur(30px) saturate(220%);
+    padding: 6px 10px calc(var(--safe-bottom) + 6px);
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.90);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
     contain: layout style;
-    border: 1px solid rgba(255, 255, 255, 0.86);
-    box-shadow:
-      0 14px 36px rgba(32, 22, 84, 0.14),
-      0 2px 6px rgba(6, 182, 212, 0.08),
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
-      inset 0 -1px 0 rgba(109, 61, 245, 0.09);
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: var(--ik-shadow-tab);
     isolation: isolate;
     overflow: hidden;
     transform: translate3d(0, 0, 0);
     opacity: 1;
     will-change: transform, opacity;
-    transition: transform 320ms var(--ik-spring), opacity 220ms ease;
+    transition: transform 280ms var(--ik-spring), opacity 200ms ease;
   }
   .mobile-nav.in-sub {
-    transform: translate3d(0, calc(100% + var(--safe-bottom) + 28px), 0);
+    transform: translate3d(0, calc(100% + var(--safe-bottom) + 12px), 0);
     opacity: 0;
     pointer-events: none;
   }
   .mobile-nav::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.42) 0%,
-      rgba(255, 255, 255, 0) 48%
-    );
-    pointer-events: none;
-    z-index: 0;
+    display: none;
   }
   [data-theme="dark"] .mobile-nav {
-    background: linear-gradient(
-      135deg,
-      rgba(22, 24, 38, 0.72) 0%,
-      rgba(16, 17, 29, 0.64) 55%,
-      rgba(28, 20, 38, 0.70) 100%
-    );
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow:
-      0 16px 40px rgba(0, 0, 0, 0.58),
-      0 0 0 0.5px rgba(139, 92, 246, 0.22),
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
-      inset 0 -1px 0 rgba(34, 211, 238, 0.14);
-  }
-  [data-theme="dark"] .mobile-nav::before {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.12) 0%,
-      rgba(255, 255, 255, 0) 46%
-    );
+    background: rgba(14, 18, 26, 0.92);
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: var(--ik-shadow-tab);
   }
   .mobile-nav-pill {
     position: absolute;
-    top: 5px;
-    left: 5px;
-    width: calc((100% - 10px) / 4);
-    height: calc(100% - 10px);
-    border-radius: 999px;
-    background: linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.96) 0%,
-      rgba(235, 243, 255, 0.88) 48%,
-      rgba(244, 234, 255, 0.92) 100%
-    );
-    border: 1px solid rgba(109, 61, 245, 0.20);
-    box-shadow:
-      0 6px 18px rgba(109, 61, 245, 0.18),
-      0 1px 3px rgba(6, 182, 212, 0.12),
-      inset 0 1.5px 0 rgba(255, 255, 255, 1),
-      inset 0 -1px 0 rgba(109, 61, 245, 0.10);
+    top: 6px;
+    left: 10px;
+    width: calc((100% - 20px) / 4);
+    height: 46px;
+    border-radius: 12px;
+    background: rgba(21, 94, 239, 0.09);
+    border: 1px solid rgba(21, 94, 239, 0.14);
     will-change: transform;
-    transition: transform 360ms cubic-bezier(0.24, 1.12, 0.36, 1), opacity 200ms ease;
+    transition: transform 300ms var(--ik-spring), opacity 180ms ease;
     pointer-events: none;
     z-index: 0;
   }
   [data-theme="dark"] .mobile-nav-pill {
-    background: linear-gradient(
-      135deg,
-      rgba(34, 211, 238, 0.20) 0%,
-      rgba(139, 92, 246, 0.26) 54%,
-      rgba(244, 63, 94, 0.18) 100%
-    );
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    box-shadow:
-      0 6px 20px rgba(109, 61, 245, 0.30),
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
-      inset 0 -1px 0 rgba(34, 211, 238, 0.16);
+    background: rgba(76, 141, 255, 0.15);
+    border: 1px solid rgba(76, 141, 255, 0.22);
   }
   .mobile-nav.is-dragging .mobile-nav-pill {
     transition: none;
@@ -1382,8 +1326,8 @@ b, strong { font-weight: 650; }
   .mobile-nav button {
     position: relative;
     z-index: 1;
-    height: 50px;
-    border-radius: 999px;
+    height: 46px;
+    border-radius: 12px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1391,34 +1335,30 @@ b, strong { font-weight: 650; }
     gap: 2px;
     font-size: 10.5px;
     font-weight: 550;
-    color: #5b6278;
-    transition: color 220ms ease, transform 180ms var(--ik-spring);
+    color: #64748b;
+    transition: color 200ms ease, transform 180ms var(--ik-spring);
   }
   [data-theme="dark"] .mobile-nav button {
-    color: #8f96ad;
+    color: #94a3b8;
   }
-  .mobile-nav button:active { transform: scale(.92); }
+  .mobile-nav button:active { transform: scale(.94); }
   .mobile-nav button .navicon {
-    width: 26px;
-    height: 22px;
-    border-radius: 99px;
+    width: 24px;
+    height: 20px;
+    border-radius: 8px;
     display: grid;
     place-items: center;
     will-change: transform;
-    transition: transform 280ms var(--ik-spring), filter 220ms ease;
+    transition: transform 240ms var(--ik-spring);
   }
-  .mobile-nav button.active { color: #6d3df5; font-weight: 700; }
-  [data-theme="dark"] .mobile-nav button.active { color: #f6f4ff; }
+  .mobile-nav button.active { color: #155eef; font-weight: 700; }
+  [data-theme="dark"] .mobile-nav button.active { color: #60a5fa; }
   .mobile-nav button.active .navicon {
-    transform: translate3d(0, -1px, 0) scale(1.07);
-    filter: drop-shadow(0 2px 6px rgba(109, 61, 245, 0.32));
-  }
-  [data-theme="dark"] .mobile-nav button.active .navicon {
-    filter: drop-shadow(0 0 8px rgba(162, 132, 255, 0.65));
+    transform: translate3d(0, -1px, 0) scale(1.05);
   }
   .backdrop { align-items: flex-end; padding: 10px 10px calc(10px + var(--safe-bottom)); }
-  .dialog { border-radius: 26px 26px 20px 20px; }
-  .toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 26px); }
+  .dialog { border-radius: 20px 20px 16px 16px; }
+  .toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 18px); }
   .power-main strong { font-size: 58px; }
   .content.schedule-page { padding-left: 14px; padding-right: 14px; }
   @media (prefers-reduced-motion: reduce) {

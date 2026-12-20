@@ -14,7 +14,7 @@
         try {
           var saved = localStorage.getItem('haust-theme');
           var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var bg = dark ? '#000000' : '#F4F6FA';
+          var bg = dark ? '#0B0E14' : '#F6F7F5';
           var el = document.documentElement;
           el.dataset.theme = dark ? 'dark' : 'light';
           el.style.backgroundColor = bg;
@@ -25,8 +25,8 @@
     </script>
     <style>
       html, body, #root { margin: 0; min-height: 100%; }
-      html[data-theme="dark"], html[data-theme="dark"] body { background: #000000; color: #f3f4f8; }
-      html[data-theme="light"], html[data-theme="light"] body { background: #F4F6FA; color: #151822; }
+      html[data-theme="dark"], html[data-theme="dark"] body { background: #0B0E14; color: #f1f5f9; }
+      html[data-theme="light"], html[data-theme="light"] body { background: #F6F7F5; color: #0f172a; }
     </style>
   </head>
   <body>

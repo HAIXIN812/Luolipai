@@ -43,9 +43,6 @@
             android:name=".LiveCourseActionReceiver"
             android:exported="false" />
 
-        <receiver
-            android:name=".ChargeLiveActionReceiver"
-            android:exported="false" />
 
         <service
             android:name=".LiveCourseForegroundService"
@@ -56,14 +53,6 @@
                 android:value="Live course countdown and class progress notification while a class reminder is active" />
         </service>
 
-        <service
-            android:name=".ChargeLiveIslandService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Real-time campus bike charging progress live update notification while user monitors a charging port" />
-        </service>
 
         <receiver
             android:name=".NativePushBootReceiver"
@@ -135,7 +124,6 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <queries>
-        <package android:name="com.lantu.MobileCampus.haust" />
         <package android:name="com.chaoxing.mobile" />
         <package android:name="com.autonavi.minimap" />
     </queries>

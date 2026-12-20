@@ -1,72 +1,73 @@
 /* ============================================================================
-   洛理派 · Aurora Prism（霓虹极光棱镜）统一设计令牌
-   色系取自「洛」字图标：青蓝 #06B6D4 → 霓虹紫 #7C3AED → 珊瑚粉 #EC4899 → 暖琥珀 #F59E0B
+   洛理派 · 洛理青瓷（Porcelain Cobalt & Warm Ivory）统一设计令牌
+   品牌主色：钴青蓝 #155EEF / 深海钴 #0F52BA · 辅助青瓷绿 #0D9488 · 暖琥珀 #D97706
+   底面体系：暖纸灰 #F6F7F5（浅色） / 深炭蓝 #0B0E14（深色），轻描边 + 紧凑结构
    ============================================================================ */
 
 :root {
   color-scheme: light;
 
-  /* ── 1. 品牌与主动作色（洛理派 Prism Violet + Aurora） ──────────────────── */
-  --ik-iris: #6d3df5;
-  --ik-iris-top: #7e52ff;
-  --ik-iris-pale: #b39aff;
-  --ik-iris-tint: rgba(109, 61, 245, 0.11);
-  --llp-cyan: #06b6d4;
-  --llp-pink: #ec4899;
-  --llp-amber: #f59e0b;
-  --llp-aurora: linear-gradient(135deg, #06b6d4 0%, #7c3aed 52%, #ec4899 100%);
-  --llp-aurora-warm: linear-gradient(135deg, #22d3ee 0%, #7c3aed 48%, #f43f5e 80%, #f59e0b 100%);
-  --llp-aurora-soft: linear-gradient(135deg, rgba(6, 182, 212, 0.12) 0%, rgba(124, 58, 237, 0.13) 54%, rgba(236, 72, 153, 0.10) 100%);
+  /* ── 1. 品牌与主动作色（Porcelain Cobalt） ──────────────────────────────── */
+  --ik-iris: #155eef;
+  --ik-iris-top: #2563eb;
+  --ik-iris-pale: #93c5fd;
+  --ik-iris-tint: rgba(21, 94, 239, 0.10);
+  --llp-cyan: #0d9488;
+  --llp-pink: #e11d48;
+  --llp-amber: #d97706;
+  --llp-aurora: linear-gradient(135deg, #0f3d91 0%, #155eef 56%, #0d9488 100%);
+  --llp-aurora-warm: linear-gradient(135deg, #0f52ba 0%, #0d9488 62%, #d97706 100%);
+  --llp-aurora-soft: linear-gradient(135deg, rgba(21, 94, 239, 0.10) 0%, rgba(13, 148, 136, 0.10) 100%);
 
-  /* ── 2. 顶部唯一焦点卡渐变（Aurora Wash） ─────────────────────────────── */
-  --ik-wash-top: #0891b2;
-  --ik-wash-bottom: #6d3df5;
+  /* ── 2. 顶部焦点卡渐变（Cobalt -> Porcelain Teal） ──────────────────────── */
+  --ik-wash-top: #0f3d91;
+  --ik-wash-bottom: #0e7c86;
 
-  /* ── 3. 底面、卡片与分隔线（Mist Pearl Ground & Luminous White Cards） ─── */
-  --ik-ground: #f3f5fb;
-  --ik-ground-top: #eef2fc;
-  --ik-page: #f7f8fd;
-  --ik-card: rgba(255, 255, 255, 0.92);
-  --ik-chip: #ecebf5;
-  --ik-chip-ground: #e3e2f0;
-  --ik-hairline: rgba(20, 24, 48, 0.075);
-  --ik-outline: rgba(109, 61, 245, 0.16);
+  /* ── 3. 底面、卡片与分隔线（Warm Ivory Ground & Crisp White Cards） ─────── */
+  --ik-ground: #f6f7f5;
+  --ik-ground-top: #f2f4f0;
+  --ik-page: #f6f7f5;
+  --ik-card: #ffffff;
+  --ik-chip: #eef1f5;
+  --ik-chip-ground: #e5eaf0;
+  --ik-hairline: rgba(15, 23, 42, 0.08);
+  --ik-outline: rgba(21, 94, 239, 0.18);
 
   /* ── 4. 文字层级 ─────────────────────────────────────────────────────── */
-  --ik-ink: #111114;
-  --ik-body: #1f1f24;
-  --ik-grey: #8a8a92;
-  --ik-faint: #b9b8c0;
-  --ik-slate: #47465e;
+  --ik-ink: #0f172a;
+  --ik-body: #1e293b;
+  --ik-grey: #64748b;
+  --ik-faint: #94a3b8;
+  --ik-slate: #334155;
 
   /* ── 5. 内容柔色（Tier 3: Soft Content Hues） ────────────────────────── */
-  --ik-hue-apricot: #f0a23a;
-  --ik-hue-rose: #ec6f78;
-  --ik-hue-blue: #5c82c0;
-  --ik-hue-iris: #5548d9;
-  --ik-hue-teal: #3fafb8;
-  --ik-hue-neutral: #8e8e96;
+  --ik-hue-apricot: #d97706;
+  --ik-hue-rose: #dc2626;
+  --ik-hue-blue: #155eef;
+  --ik-hue-iris: #0f52ba;
+  --ik-hue-teal: #0d9488;
+  --ik-hue-neutral: #64748b;
 
-  /* ── 6. AI 柔光晕（Halo · 仅限主动建议/AI 场景） ─────────────────────── */
-  --ik-halo-ice: #d6e8fb;
-  --ik-halo-lilac: #dcd5fb;
-  --ik-halo-mist: #e5ecfc;
+  /* ── 6. 柔光晕（Halo） ────────────────────────────────────────────────── */
+  --ik-halo-ice: #dbeafe;
+  --ik-halo-lilac: #ccfbf1;
+  --ik-halo-mist: #e0f2fe;
 
-  /* ── 7. 紫灰柔光阴影（Wide & Barely-There Violet-Grey Shadows） ──────── */
-  --ik-shadow-card: 0 6px 28px rgba(58, 46, 92, 0.068), 0 1px 4px rgba(58, 46, 92, 0.028);
-  --ik-shadow-control: 0 3px 14px rgba(58, 46, 92, 0.1);
-  --ik-shadow-tab: 0 6px 28px rgba(58, 46, 92, 0.11), 0 1px 4px rgba(58, 46, 92, 0.04);
-  --ik-shadow-wash: 0 8px 28px rgba(82, 79, 208, 0.28);
-  --ik-shadow-iris: 0 4px 16px rgba(85, 72, 217, 0.34);
-  --ik-shadow-sheet: 0 -6px 44px rgba(90, 62, 140, 0.14);
+  /* ── 7. 极轻结构阴影（Crisp Slate Shadows） ────────────────────────────── */
+  --ik-shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.025);
+  --ik-shadow-control: 0 2px 8px rgba(15, 23, 42, 0.07);
+  --ik-shadow-tab: 0 -2px 14px rgba(15, 23, 42, 0.06);
+  --ik-shadow-wash: 0 8px 22px rgba(15, 61, 145, 0.22);
+  --ik-shadow-iris: 0 4px 14px rgba(21, 94, 239, 0.26);
+  --ik-shadow-sheet: 0 -6px 32px rgba(15, 23, 42, 0.12);
 
-  /* ── 8. 圆角刻度（Continuous / Squircle Scale） ──────────────────────── */
-  --ik-radius-thumb: 10px;
-  --ik-radius-picture: 13px;
-  --ik-radius-tile: 18px;
-  --ik-radius-card: 20px;
-  --ik-radius-suggestion: 22px;
-  --ik-radius-sheet: 34px;
+  /* ── 8. 圆角刻度（紧凑工科结构圆角） ──────────────────────────────────── */
+  --ik-radius-thumb: 8px;
+  --ik-radius-picture: 10px;
+  --ik-radius-tile: 12px;
+  --ik-radius-card: 16px;
+  --ik-radius-suggestion: 16px;
+  --ik-radius-sheet: 24px;
   --ik-radius-full: 9999px;
 
   /* ── 9. 间距与控件尺寸 ───────────────────────────────────────────────── */
@@ -90,6 +91,7 @@
   --muted: var(--ik-grey);
   --line: var(--ik-hairline);
   --brand: var(--ik-iris);
+  --accent: var(--brand);
   --brand-ink: #ffffff;
   --tint: var(--ik-iris-tint);
   --danger: var(--ik-hue-rose);
@@ -99,68 +101,68 @@
 
   --focus-from: var(--ik-wash-top);
   --focus-to: var(--ik-wash-bottom);
-  --power-from: #2d9aa3;
-  --power-to: #3fafb8;
-  --warn-from: #d95d67;
-  --warn-to: #ec6f78;
+  --power-from: #0f766e;
+  --power-to: #0d9488;
+  --warn-from: #b91c1c;
+  --warn-to: #dc2626;
 
-  --c-math: #5c82c0;
-  --c-mech: #3fafb8;
-  --c-elec: #4a96e2;
-  --c-polit: #8677d8;
-  --c-sport: #f0a23a;
-  --c-lab: #ec6f78;
+  --c-math: #1d4ed8;
+  --c-mech: #0d9488;
+  --c-elec: #0284c7;
+  --c-polit: #4f46e5;
+  --c-sport: #d97706;
+  --c-lab: #e11d48;
 
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
-  --nav-h: 60px;
+  --nav-h: 58px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --ik-iris: #a284ff;
-  --ik-iris-top: #b69dff;
-  --ik-iris-pale: #cab9ff;
-  --ik-iris-tint: rgba(162, 132, 255, 0.18);
-  --llp-cyan: #22d3ee;
-  --llp-pink: #f472b6;
+  --ik-iris: #4c8dff;
+  --ik-iris-top: #60a5fa;
+  --ik-iris-pale: #93c5fd;
+  --ik-iris-tint: rgba(76, 141, 255, 0.16);
+  --llp-cyan: #2dd4bf;
+  --llp-pink: #fb7185;
   --llp-amber: #fbbf24;
-  --llp-aurora: linear-gradient(135deg, #22d3ee 0%, #8b5cf6 52%, #f43f5e 100%);
-  --llp-aurora-warm: linear-gradient(135deg, #22d3ee 0%, #a855f7 48%, #fb7185 80%, #fbbf24 100%);
-  --llp-aurora-soft: linear-gradient(135deg, rgba(34, 211, 238, 0.16) 0%, rgba(139, 92, 246, 0.2) 54%, rgba(244, 63, 94, 0.14) 100%);
+  --llp-aurora: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 54%, #0f766e 100%);
+  --llp-aurora-warm: linear-gradient(135deg, #1d4ed8 0%, #0d9488 60%, #d97706 100%);
+  --llp-aurora-soft: linear-gradient(135deg, rgba(76, 141, 255, 0.16) 0%, rgba(45, 212, 191, 0.14) 100%);
 
-  --ik-wash-top: #0e7490;
-  --ik-wash-bottom: #6d28d9;
+  --ik-wash-top: #102a5c;
+  --ik-wash-bottom: #0f5d66;
 
-  --ik-ground: #08090f;
-  --ik-ground-top: #0e101c;
-  --ik-page: #08090f;
-  --ik-card: rgba(24, 25, 36, 0.88);
-  --ik-chip: #232436;
-  --ik-chip-ground: #1c1d2c;
+  --ik-ground: #0b0e14;
+  --ik-ground-top: #0f131c;
+  --ik-page: #0b0e14;
+  --ik-card: #141923;
+  --ik-chip: #1c2331;
+  --ik-chip-ground: #171d29;
   --ik-hairline: rgba(255, 255, 255, 0.085);
-  --ik-outline: rgba(162, 132, 255, 0.24);
+  --ik-outline: rgba(76, 141, 255, 0.24);
 
-  --ik-ink: #f4f3f7;
-  --ik-body: #d8d7e0;
-  --ik-grey: #a3a2ac;
-  --ik-faint: #686774;
-  --ik-slate: #c9c7db;
+  --ik-ink: #f1f5f9;
+  --ik-body: #cbd5e1;
+  --ik-grey: #94a3b8;
+  --ik-faint: #64748b;
+  --ik-slate: #cbd5e1;
 
-  --ik-hue-apricot: #f2b45a;
-  --ik-hue-rose: #f2838c;
-  --ik-hue-blue: #7aa0db;
-  --ik-hue-iris: #9e95ff;
-  --ik-hue-teal: #58c4cc;
-  --ik-hue-neutral: #9897a4;
+  --ik-hue-apricot: #fbbf24;
+  --ik-hue-rose: #f87171;
+  --ik-hue-blue: #60a5fa;
+  --ik-hue-iris: #4c8dff;
+  --ik-hue-teal: #2dd4bf;
+  --ik-hue-neutral: #94a3b8;
 
   --ik-shadow-card: none;
-  --ik-shadow-control: 0 2px 10px rgba(0, 0, 0, 0.32);
-  --ik-shadow-tab: 0 8px 28px rgba(0, 0, 0, 0.45);
-  --ik-shadow-wash: 0 8px 24px rgba(0, 0, 0, 0.36);
-  --ik-shadow-iris: 0 4px 16px rgba(94, 85, 214, 0.42);
-  --ik-shadow-sheet: 0 -8px 36px rgba(0, 0, 0, 0.5);
+  --ik-shadow-control: 0 2px 10px rgba(0, 0, 0, 0.34);
+  --ik-shadow-tab: 0 -2px 18px rgba(0, 0, 0, 0.42);
+  --ik-shadow-wash: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --ik-shadow-iris: 0 4px 16px rgba(37, 99, 235, 0.38);
+  --ik-shadow-sheet: 0 -8px 36px rgba(0, 0, 0, 0.55);
 
   --bg: var(--ik-ground);
   --card: var(--ik-card);
@@ -169,7 +171,8 @@
   --muted: var(--ik-grey);
   --line: var(--ik-hairline);
   --brand: var(--ik-iris);
-  --brand-ink: #0f1018;
+  --accent: var(--brand);
+  --brand-ink: #0b0e14;
   --tint: var(--ik-iris-tint);
   --danger: var(--ik-hue-rose);
   --nav: var(--ik-card);
@@ -177,15 +180,15 @@
 
   --focus-from: var(--ik-wash-top);
   --focus-to: var(--ik-wash-bottom);
-  --power-from: #1b5e66;
-  --power-to: #267c85;
-  --warn-from: #8c3b44;
-  --warn-to: #b34d57;
+  --power-from: #115e59;
+  --power-to: #0d9488;
+  --warn-from: #991b1b;
+  --warn-to: #dc2626;
 
-  --c-math: #8aa8e6;
-  --c-mech: #58c4cc;
-  --c-elec: #6eb3f0;
-  --c-polit: #b5a6f5;
-  --c-sport: #f2b45a;
-  --c-lab: #f2838c;
+  --c-math: #60a5fa;
+  --c-mech: #2dd4bf;
+  --c-elec: #38bdf8;
+  --c-polit: #818cf8;
+  --c-sport: #fbbf24;
+  --c-lab: #fb7185;
 }

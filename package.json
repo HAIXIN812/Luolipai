@@ -1,14 +1,14 @@
 {
-  "name": "haust-campus-app",
+  "name": "@llp/root",
   "private": true,
   "version": "0.1.1",
-  "description": "河南科技大学校园助手（本地运行，数据不出本机）",
+  "description": "洛理派 · 洛阳理工学院校园助手（本地运行，数据不出本机）",
   "scripts": {
-    "build:web": "pnpm --filter @haust/web build",
-    "test": "pnpm --filter @haust/web test",
-    "typecheck": "pnpm --filter @haust/web exec tsc --noEmit",
+    "build:web": "pnpm --filter @llp/web build",
+    "test": "pnpm --filter @llp/web test",
+    "typecheck": "pnpm --filter @llp/web exec tsc --noEmit",
     "start": "pnpm build:web && pnpm --filter @haust/desktop start",
     "verify": "pnpm build:web && pnpm --filter @haust/desktop verify",
-    "dev:web": "pnpm --filter @haust/web dev"
+    "dev:web": "pnpm --filter @llp/web dev"
   }
 }

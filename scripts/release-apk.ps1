@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  科小喵一键云端发版脚本：
+  洛理派一键云端发版脚本：
   自动递增 versionCode -> 校验单测与构建固定签名 Release APK -> 计算 SHA256 -> 更新 update-manifest.json -> 推送 GitHub 公开分发仓库。
 .EXAMPLE
   .\scripts\release-apk.ps1 -Channel beta -VersionName 0.2.0-beta.1 -Notes "1. 新增云端自动更新`n2. 优化登录动效"
@@ -100,9 +100,9 @@ if (-not (Test-Path $builtApk)) {
 $outDir = Join-Path $repoRoot "out\releases"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $tag = "v$VersionName"
-$apkName = "kexiaomiao-$tag.apk"
+$apkName = "luolipai-$tag.apk"
 $outApk = Join-Path $outDir $apkName
-$cnApk = Join-Path $outDir "科小喵-$tag.apk"
+$cnApk = Join-Path $outDir "洛理派-$tag.apk"
 Copy-Item -Force $builtApk $outApk
 Copy-Item -Force $builtApk $cnApk
 
@@ -165,7 +165,7 @@ if (-not $gh) {
 }
 
 Write-Host "正在创建 GitHub Release $tag 并上传 APK..." -ForegroundColor Cyan
-$ghArgs = @("release", "create", $tag, $outApk, "--repo", $Repo, "--title", "科小喵 $tag", "--notes", $Notes)
+$ghArgs = @("release", "create", $tag, $outApk, "--repo", $Repo, "--title", "洛理派 $tag", "--notes", $Notes)
 if ($Channel -eq "beta") { $ghArgs += "--prerelease" }
 & $gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw "gh release create 失败" }
@@ -183,11 +183,11 @@ $payload = @{
     branch  = $Branch
 }
 if ($existingSha) { $payload.sha = $existingSha }
-$payloadFile = Join-Path $env:TEMP "kxm-manifest-payload.json"
+$payloadFile = Join-Path $env:TEMP "llp-manifest-payload.json"
 [System.IO.File]::WriteAllText($payloadFile, ($payload | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 
 & $gh api --method PUT "repos/$Repo/contents/update-manifest.json" --input $payloadFile | Out-Null
 Remove-Item -Force $payloadFile -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) { throw "更新 update-manifest.json 失败" }
 
-Write-Host "云端发版完成！朋友手机打开科小喵即可自动收到 $tag ($Channel) 更新推送。" -ForegroundColor Green
+Write-Host "云端发版完成！打开洛理派即可自动收到 $tag ($Channel) 更新推送。" -ForegroundColor Green

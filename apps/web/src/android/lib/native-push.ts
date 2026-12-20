@@ -388,7 +388,7 @@ export function buildNativePushSchedules(
               id: stablePushId(`digest:${dayKey}`),
               triggerAt: digestAt,
               channel: 'haust_digest',
-              title: `科小喵早报 · 第 ${weekNum} 周`,
+              title: `洛理派早报 · 第 ${weekNum} 周`,
               body: parts.join('；'),
               route: 'schedule'
             })
@@ -759,7 +759,7 @@ export async function sendNativePushTest(): Promise<boolean> {
     const res = await NativePush.notifyNow({
       id: stablePushId('test:notification'),
       channel: 'haust_course',
-      title: '科小喵原生推送测试成功',
+      title: '洛理派原生推送测试成功',
       body: '通知渠道工作正常！上课提醒、考试倒计时、作业截止与低电量预警将准时送达。',
       route: 'schedule'
     })

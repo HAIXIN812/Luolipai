@@ -35,7 +35,8 @@ declare global {
       status: () => Promise<import('./types').SessionStatus>
       login: (schoolLogin?: import('./types').SchoolLogin) => Promise<import('./types').SessionStatus>
       refreshCourses: () => Promise<import('./types').CourseTable>
-      refreshExams: () => Promise<{ fetchedAt: string; exams: import('./types').Exam[]; error?: string }>
+      refreshExams: () => Promise<{ fetchedAt: string; exams: import('./types').Exam[]; stale?: boolean; authRequired?: boolean; error?: string }>
+      monthCalendar?: (month: string) => Promise<import('./types').SchoolCalendarMonth>
       refreshGrades?: (termCode?: string) => Promise<import('./types').GradeResult>
       refreshNotices: () => Promise<{ fetchedAt: string; items: import('./types').NoticeItem[]; stale?: boolean; authRequired?: boolean }>
       refreshChargers: (opts?: { poll?: boolean }) => Promise<import('./types').ChargerData>

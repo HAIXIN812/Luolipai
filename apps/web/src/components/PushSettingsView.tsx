@@ -223,7 +223,7 @@ export function PushSettingsView({
     const applied = await nativePush.setNativeHideFromRecents(nextVal)
     setStatus((prev) => (prev ? { ...prev, hideFromRecents: applied } : prev))
     haptic('light')
-    onToast?.(applied ? '已开启：退后台后自动隐藏最近任务卡片，防一键清理误杀' : '已关闭：恢复在最近任务列表显示科小喵卡片')
+    onToast?.(applied ? '已开启：退后台后自动隐藏最近任务卡片，防一键清理误杀' : '已关闭：恢复在最近任务列表显示洛理派卡片')
   }
 
   const handleOpenBattery = async () => {
@@ -575,31 +575,10 @@ export function PushSettingsView({
         </div>
       </section>
 
-      {/* 分组 5：科小喵校园提醒 */}
+      {/* 分组 5：洛理派校园提醒 */}
       <section className="sd-group">
-        <div className="sd-group-title">校园通知与待办</div>
+        <div className="sd-group-title">校园待办与预警</div>
         <div className={`sd-card${!prefs.enabled ? ' is-dimmed' : ''}`}>
-          <div className="sd-row">
-            <span className="sd-row-copy">
-              <span className="sd-row-title">校园通知午报（过去 24h）</span>
-              <span className="sd-row-desc">定时后台汇总全校、新闻、教务处与订阅学院新通知</span>
-            </span>
-            <AppSwitch
-              checked={prefs.noticeDigest}
-              disabled={!prefs.enabled}
-              onChange={(v) => patchPrefs({ noticeDigest: v })}
-              label="校园通知午报"
-            />
-          </div>
-          <button type="button" className="sd-row" disabled={!prefs.enabled || !prefs.noticeDigest} onClick={() => setPicker('noticeDigestTime')}>
-            <span className="sd-row-copy">
-              <span className="sd-row-title">午报推送时间</span>
-            </span>
-            <span className="sd-row-trailing">
-              <span>{prefs.noticeDigestTime}</span>
-              <Icon name="arrow" />
-            </span>
-          </button>
           <div className="sd-row">
             <span className="sd-row-copy">
               <span className="sd-row-title">考试倒计时提醒</span>
@@ -617,7 +596,7 @@ export function PushSettingsView({
           <div className="sd-row">
             <span className="sd-row-copy">
               <span className="sd-row-title">低电量预警</span>
-              <span className="sd-row-desc">宿舍或空调剩余电量低于阈值时即时弹窗（24h 内防重复）</span>
+              <span className="sd-row-desc">宿舍剩余电量低于阈值时即时提醒（24h 内防重复）</span>
             </span>
             <AppSwitch checked={prefs.power} disabled={!prefs.enabled} onChange={(v) => patchPrefs({ power: v })} label="低电量预警" />
           </div>

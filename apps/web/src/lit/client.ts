@@ -12,6 +12,7 @@ import type {
   LitApiEnvelope,
   LitCalendarDay,
   LitEasyUiResponse,
+  LitExamRow,
   LitGradeRow,
   LitLoginData,
   LitNoticeRow,
@@ -306,6 +307,78 @@ export class LitClient {
     const rows = Array.isArray(data?.rows) ? data.rows : []
     const total = Number.isFinite(Number(data?.total)) ? Number(data.total) : rows.length
     return { total, rows }
+  }
+
+  /** 7.5 考试安排查询：按乘方常见考务端点顺序探测 */
+  async getExams(
+    opts: { xnxqdm?: string; page?: number; rows?: number } = {},
+    signal?: AbortSignal
+  ): Promise<{ total: number; rows: LitExamRow[]; endpoint: string }> {
+    const candidates: Array<{ path: string; referer: string; form: Record<string, string | number> }> = [
+      {
+        path: '/new/student/xsksap/xsksapDatas',
+        referer: '/new/student/xsksap/main.page',
+        form: {
+          xnxqdm: opts.xnxqdm ?? '',
+          page: opts.page ?? 1,
+          rows: opts.rows ?? 100
+        }
+      },
+      {
+        path: '/new/student/xsksrw/paginateXsksrw',
+        referer: '/new/student/xsksrw/main.page',
+        form: {
+          xnxqdm: opts.xnxqdm ?? '',
+          page: opts.page ?? 1,
+          rows: opts.rows ?? 100
+        }
+      },
+      {
+        path: '/new/student/xsks/xsksDatas',
+        referer: '/new/student/xsks/main.page',
+        form: {
+          xnxqdm: opts.xnxqdm ?? '',
+          page: opts.page ?? 1,
+          rows: opts.rows ?? 100
+        }
+      }
+    ]
+
+    let lastErr: unknown = null
+    for (const cand of candidates) {
+      try {
+        const raw = await this.postForm<
+          LitEasyUiResponse<LitExamRow> | LitApiEnvelope<LitExamRow[] | LitEasyUiResponse<LitExamRow>>
+        >(cand.path, cand.form, cand.referer, signal)
+
+        if (raw && typeof raw === 'object') {
+          if ('rows' in raw && Array.isArray(raw.rows)) {
+            const total = Number.isFinite(Number(raw.total)) ? Number(raw.total) : raw.rows.length
+            return { total, rows: raw.rows, endpoint: cand.path }
+          }
+          if ('code' in raw) {
+            if (Number(raw.code) !== 0) {
+              const msg = String(raw.message || raw.msg || '获取考试安排失败')
+              if (/登录|超时|过期|未认证/.test(msg)) throw new LitAuthExpiredError(msg)
+              lastErr = new LitApiError(msg, { apiCode: Number(raw.code) })
+              continue
+            }
+            if (Array.isArray(raw.data)) {
+              return { total: raw.data.length, rows: raw.data, endpoint: cand.path }
+            }
+            if (raw.data && typeof raw.data === 'object' && Array.isArray((raw.data as LitEasyUiResponse<LitExamRow>).rows)) {
+              const d = raw.data as LitEasyUiResponse<LitExamRow>
+              const total = Number.isFinite(Number(d.total)) ? Number(d.total) : d.rows.length
+              return { total, rows: d.rows, endpoint: cand.path }
+            }
+          }
+        }
+      } catch (err) {
+        if (err instanceof LitAuthExpiredError) throw err
+        lastErr = err
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new LitApiError('教务考试查询接口暂不可用')
   }
 
   /** 8. 未读通知：POST /new/notice/getNotRead */

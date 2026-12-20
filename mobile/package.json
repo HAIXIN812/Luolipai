@@ -1,8 +1,8 @@
 {
-  "name": "haust-mobile",
+  "name": "@llp/mobile",
   "private": true,
   "version": "0.1.6",
-  "description": "河科大校园助手 · 安卓外壳（Capacitor）",
+  "description": "洛理派 · 安卓外壳（Capacitor）",
   "scripts": {
     "sync": "cap sync android",
     "open": "cap open android",

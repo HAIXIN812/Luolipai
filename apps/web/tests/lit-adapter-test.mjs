@@ -10,8 +10,16 @@ import { LitClient, LitAuthExpiredError } from '../src/lit/client.ts'
 import { isLitCasAuthPage, parseLitDormHtml } from '../src/lit/dorm-parser.ts'
 import { parseLitCardHtml } from '../src/lit/card-parser.ts'
 import {
+  DEFAULT_CAMPUS_HOME_MODULES,
+  getSecondaryCampusModules,
+  moveCampusModule,
+  normalizeCampusHomeModules,
+  toggleCampusModule
+} from '../src/lib/campus-layout.ts'
+import {
   BELL_TABLES,
   extractLitTimeHm,
+  litExamRowsToExams,
   litFirstMonday,
   litGradeRowsToRecords,
   litNoticeRowsToItems,
@@ -419,6 +427,55 @@ async function main() {
     'http://ids.lit.edu.cn/authserver/login?service=http%3A%2F%2Fecard.lit.edu.cn%2Fhomesso%2FopenHomePage'
   )
   assert.equal(cardCas.status, 'auth_required')
+
+  // 11. 考试安排映射与多端点探测测试
+  const mappedExams = litExamRowsToExams([
+    { kcbh: 'EX02', kcmc: '数据结构', kssj: '2026-12-30(14:30-16:30)', jxcdmc: 'DE302', zwh: '18', ksfs: '闭卷' },
+    { kcbh: 'EX01', kcmc: '高等数学A', ksrq: '2026-12-28', kssd: '08:30-10:30', ksdd: 'FE201', zw: '05', kslx: '期末考试' }
+  ])
+  assert.equal(mappedExams.length, 2)
+  assert.equal(mappedExams[0].name, '高等数学A')
+  assert.equal(mappedExams[0].date, '2026-12-28')
+  assert.equal(mappedExams[0].time, '08:30-10:30')
+  assert.equal(mappedExams[0].room, 'FE201')
+  assert.equal(mappedExams[0].seat, '05')
+  assert.equal(mappedExams[1].name, '数据结构')
+  assert.equal(mappedExams[1].date, '2026-12-30')
+  assert.equal(mappedExams[1].time, '14:30-16:30')
+
+  const examProbeClient = new LitClient({
+    fetcher: {
+      async request(req) {
+        if (req.path === '/new/student/xsksap/xsksapDatas') {
+          return { status: 404, headers: {}, text: 'Not Found', contentType: 'text/html', url: 'https://lljw.lit.edu.cn/404' }
+        }
+        if (req.path === '/new/student/xsksrw/paginateXsksrw') {
+          return {
+            status: 200,
+            headers: {},
+            text: JSON.stringify({
+              total: 1,
+              rows: [{ kcbh: 'EX09', kcmc: '大学物理', ksrq: '2027-01-05', kssj: '09:00-11:00', jxcdmc: 'CE105', zwh: '12' }]
+            }),
+            contentType: 'application/json',
+            url: 'https://lljw.lit.edu.cn/new/student/xsksrw/paginateXsksrw'
+          }
+        }
+        return { status: 404, headers: {}, text: '', contentType: 'text/plain', url: 'https://lljw.lit.edu.cn/' }
+      }
+    }
+  })
+  const probedExams = await examProbeClient.getExams({ xnxqdm: '202601' })
+  assert.equal(probedExams.endpoint, '/new/student/xsksrw/paginateXsksrw')
+  assert.equal(probedExams.rows.length, 1)
+
+  // 12. 校园主页自定义布局（默认仅宿舍电费与一卡通在一级菜单，其余归入二级菜单）
+  assert.deepEqual([...DEFAULT_CAMPUS_HOME_MODULES], ['dorm', 'card'])
+  assert.deepEqual(getSecondaryCampusModules(DEFAULT_CAMPUS_HOME_MODULES), ['notices', 'grades', 'exams', 'calendar'])
+  const added = toggleCampusModule(DEFAULT_CAMPUS_HOME_MODULES, 'exams')
+  assert.deepEqual(added, ['dorm', 'card', 'exams'])
+  assert.deepEqual(moveCampusModule(added, 'exams', -1), ['dorm', 'exams', 'card'])
+  assert.deepEqual(normalizeCampusHomeModules(['card', 'invalid', 'card', 'calendar']), ['card', 'calendar'])
 
   console.log('ALL LIT ADAPTER & CLIENT TESTS PASSED')
 }

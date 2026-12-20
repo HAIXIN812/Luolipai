@@ -1,7 +1,10 @@
 // @ts-nocheck —— 从桌面端逐行移植并增强的纯逻辑模块（支持双网 ID 归一化 + 第 1 页增量截断）。
 import { WebVpnAuthError, compactNoticeTitle, normalizeNoticeItem } from '../../notice-db.ts'
-import { getSubscribedCollegeSources, isCollegeSource, type CollegeSource } from '../../college-notices.ts'
 import type { NoticeBody, NoticeItem } from '../../types'
+
+type CollegeSource = { id: string; shortName: string; fullName: string; listUrl: string }
+const getSubscribedCollegeSources = (_ids?: string[]): CollegeSource[] => []
+const isCollegeSource = (_source?: string) => false
 
 /**
  * 通知聚合适配器

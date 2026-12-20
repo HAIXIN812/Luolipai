@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-  一次性生成科小喵 Android 固定 Release 签名密钥库（Keystore）与 keystore.properties。
+  一次性生成洛理派 Android 固定 Release 签名密钥库（Keystore）与 keystore.properties。
   生成的文件均已被 .gitignore 忽略，绝不会提交进 Git 仓库。
 .EXAMPLE
   .\scripts\init-release-keystore.ps1
@@ -8,13 +8,13 @@
 [CmdletBinding()]
 param(
     [string]$JdkHome = "",
-    [string]$KeyAlias = "kexiaomiao"
+    [string]$KeyAlias = "luolipai"
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $androidDir = Join-Path $repoRoot "mobile\android"
-$jksPath = Join-Path $androidDir "kexiaomiao-release.jks"
+$jksPath = Join-Path $androidDir "luolipai-release.jks"
 $propsPath = Join-Path $androidDir "keystore.properties"
 
 if (Test-Path $jksPath) {
@@ -46,14 +46,14 @@ Write-Host "正在生成固定发布签名密钥库..." -ForegroundColor Cyan
     -alias $KeyAlias `
     -storepass $password `
     -keypass $password `
-    -dname "CN=KeXiaoMiao, OU=CampusAssistant, O=HAUST, L=Luoyang, ST=Henan, C=CN"
+    -dname "CN=LuoLiPai, OU=CampusAssistant, O=LIT, L=Luoyang, ST=Henan, C=CN"
 
 if ($LASTEXITCODE -ne 0) {
     throw "keytool 生成失败（exit=$LASTEXITCODE）"
 }
 
 $propsContent = @"
-storeFile=../kexiaomiao-release.jks
+storeFile=../luolipai-release.jks
 storePassword=$password
 keyAlias=$KeyAlias
 keyPassword=$password

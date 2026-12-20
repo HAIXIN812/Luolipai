@@ -119,47 +119,41 @@ export function buildDemoBundle() {
       url: 'https://lljw.lit.edu.cn/'
     },
     {
-      source: 'school',
-      sourceName: '全校通知',
-      id: 'demo-school-1',
-      title: '【示例】关于图书馆期末延长开放时间的通知',
+      source: 'jwc',
+      sourceName: '教务处',
+      id: 'demo-jwc-2',
+      title: '【示例】关于本学期实验与实践周教学安排的通知',
       date: todayIsoDate(-1),
-      dept: '图书馆',
-      url: 'https://www.haust.edu.cn/'
+      dept: '教务处',
+      url: 'https://lljw.lit.edu.cn/'
     },
     {
-      source: 'news',
-      sourceName: '校园新闻',
-      id: 'demo-news-1',
-      title: '【示例】我校学子在全国大学生学科竞赛中斩获佳绩',
+      source: 'jwc',
+      sourceName: '教务处',
+      id: 'demo-jwc-3',
+      title: '【示例】关于开放图书馆期末延时自习室的通知',
       date: todayIsoDate(-2),
-      dept: '党委宣传部',
-      url: 'https://www.haust.edu.cn/'
+      dept: '图书馆',
+      url: 'https://www.lit.edu.cn/'
     },
     {
-      source: 'cl',
-      sourceName: '材料学院',
-      id: 'demo-cl-1',
-      title: '【示例】学术前沿系列讲座与实验室安全培训预告',
+      source: 'jwc',
+      sourceName: '教务处',
+      id: 'demo-jwc-4',
+      title: '【示例】关于开展本科生学科竞赛报名的通知',
       date: todayIsoDate(-3),
-      dept: '材料科学与工程学院',
-      url: 'https://cl.haust.edu.cn/'
+      dept: '创新创业学院',
+      url: 'https://www.lit.edu.cn/'
     }
   ]
 
   const chargers: ChargerData = {
     fetchedAt: nowIso,
-    anchor: { name: '开元校区', lat: 34.602, lng: 112.42 },
-    rows: [
-      { area: '嘉园', display: '嘉园示例点位', raw: '嘉园示例点位', devices: 'D1', deviceCount: 2, points: 2, total: 20, free: 12, charging: 8, distance: 120 },
-      { area: '菁园', display: '菁园示例点位', raw: '菁园示例点位', devices: 'D2', deviceCount: 2, points: 2, total: 20, free: 7, charging: 13, distance: 260 }
-    ],
-    byArea: {
-      嘉园: { points: 2, devices: 2, total: 20, free: 12 },
-      菁园: { points: 2, devices: 2, total: 20, free: 7 }
-    },
-    totals: { points: 4, devices: 4, total: 40, free: 19 },
-    coverageNote: '演示模式示例数据'
+    anchor: { name: '洛阳理工学院', lat: 34.624, lng: 112.422 },
+    rows: [],
+    byArea: {},
+    totals: { points: 0, devices: 0, total: 0, free: 0 },
+    coverageNote: '当前版本未接入充电桩服务'
   }
 
   const card: CardInfo = {

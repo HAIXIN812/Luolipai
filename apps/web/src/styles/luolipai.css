@@ -1,5 +1,5 @@
 /* ============================================================================
-   洛理派专属视觉体系（Aurora Prism Bento · Virtual E-Card · GPA Hero）
+   洛理派专属视觉体系（Porcelain Cobalt · Dual Live Metrics · Compact Bento）
    ============================================================================ */
 
 .llp-campus-hero {
@@ -8,37 +8,35 @@
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  border-radius: 24px;
-  padding: 18px 18px 16px;
-  background: linear-gradient(135deg, #0b0e1e 0%, #1b1442 54%, #2b123c 100%);
-  color: #f8f9ff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    0 16px 36px rgba(26, 18, 72, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  padding: 16px 16px 15px;
+  background: linear-gradient(135deg, #0f3d91 0%, #155eef 58%, #0e7c86 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 22px rgba(15, 61, 145, 0.20);
 }
 
 .llp-campus-hero::before {
   content: '';
   position: absolute;
-  width: 220px;
-  height: 220px;
-  top: -96px;
-  right: -60px;
+  width: 180px;
+  height: 180px;
+  top: -80px;
+  right: -46px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.42) 0%, rgba(124, 58, 237, 0.28) 45%, transparent 72%);
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.34) 0%, rgba(56, 189, 248, 0.16) 50%, transparent 74%);
   pointer-events: none;
 }
 
 .llp-campus-hero::after {
   content: '';
   position: absolute;
-  width: 190px;
-  height: 190px;
-  bottom: -100px;
-  left: -40px;
+  width: 150px;
+  height: 150px;
+  bottom: -86px;
+  left: -30px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(244, 63, 94, 0.34) 0%, rgba(245, 158, 11, 0.22) 48%, transparent 74%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, transparent 72%);
   pointer-events: none;
 }
 
@@ -54,23 +52,23 @@
 .llp-hero-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   min-width: 0;
 }
 
 .llp-hero-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.24);
   flex-shrink: 0;
 }
 
 .llp-hero-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 760;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -79,17 +77,15 @@
 .llp-hero-sub {
   margin-top: 3px;
   font-size: 12px;
-  color: rgba(235, 238, 255, 0.78);
+  color: rgba(241, 245, 249, 0.84);
 }
 
 .llp-hero-sync {
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.12);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.14);
   color: #fff;
   display: grid;
   place-items: center;
@@ -111,23 +107,21 @@
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 7px;
+  margin-top: 12px;
 }
 
 .llp-hero-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  color: rgba(248, 250, 255, 0.94);
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  color: rgba(248, 250, 252, 0.96);
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .llp-hero-pill svg {
@@ -135,11 +129,110 @@
   height: 13px;
 }
 
-/* ── 校园 2x2 Bento 极光服务网格 ── */
+/* ── 顶部双核心实时仪表卡（宿舍电费 + 校园一卡通并排） ── */
+.llp-metric-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.llp-metric-row.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.llp-metric-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 112px;
+  padding: 14px 14px 13px;
+  border-radius: 16px;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--ik-shadow-card);
+  transition: transform 180ms var(--ik-spring), border-color 180ms ease;
+}
+
+.llp-metric-card:active {
+  transform: scale(0.97);
+}
+
+.llp-metric-card.is-teal {
+  border-top: 3px solid #0d9488;
+}
+
+.llp-metric-card.is-amber {
+  border-top: 3px solid #d97706;
+}
+
+[data-theme="dark"] .llp-metric-card {
+  background: var(--card);
+  border-color: rgba(255, 255, 255, 0.085);
+}
+
+[data-theme="dark"] .llp-metric-card.is-teal {
+  border-top-color: #2dd4bf;
+}
+
+[data-theme="dark"] .llp-metric-card.is-amber {
+  border-top-color: #fbbf24;
+}
+
+.llp-metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.llp-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.llp-metric-label svg {
+  width: 15px;
+  height: 15px;
+}
+
+.llp-metric-card.is-teal .llp-metric-label svg { color: #0d9488; }
+.llp-metric-card.is-amber .llp-metric-label svg { color: #d97706; }
+[data-theme="dark"] .llp-metric-card.is-teal .llp-metric-label svg { color: #2dd4bf; }
+[data-theme="dark"] .llp-metric-card.is-amber .llp-metric-label svg { color: #fbbf24; }
+
+.llp-metric-value {
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.llp-metric-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 校园紧凑功能网格 ── */
 .llp-bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -152,26 +245,24 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
-  min-height: 118px;
-  padding: 15px 14px 14px;
-  border-radius: 22px;
+  min-height: 98px;
+  padding: 13px 13px 12px;
+  border-radius: 14px;
   text-align: left;
   background: var(--card);
   border: 1px solid var(--line);
-  box-shadow: 0 8px 24px rgba(24, 24, 62, 0.055);
-  transition: transform 200ms var(--ik-spring), box-shadow 200ms ease, border-color 200ms ease;
+  box-shadow: var(--ik-shadow-card);
+  transition: transform 180ms var(--ik-spring), border-color 180ms ease;
 }
 
 .llp-bento-tile:active {
-  transform: scale(0.965);
+  transform: scale(0.97);
 }
 
 [data-theme="dark"] .llp-bento-tile {
-  background: linear-gradient(160deg, rgba(30, 31, 46, 0.92) 0%, rgba(20, 21, 33, 0.92) 100%);
-  border-color: rgba(255, 255, 255, 0.09);
-  box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--card);
+  border-color: rgba(255, 255, 255, 0.085);
+  box-shadow: none;
 }
 
 .llp-bento-head {
@@ -183,60 +274,73 @@
 }
 
 .llp-bento-ico {
-  width: 44px;
-  height: 44px;
-  border-radius: 15px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
 .llp-bento-ico svg {
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
 }
 
 .llp-bento-ico.is-rose {
-  background: linear-gradient(135deg, rgba(244, 63, 94, 0.16) 0%, rgba(236, 72, 153, 0.12) 100%);
-  color: #e11d48;
-  border: 1px solid rgba(244, 63, 94, 0.22);
+  background: rgba(220, 38, 38, 0.10);
+  color: #dc2626;
+  border: 1px solid rgba(220, 38, 38, 0.18);
 }
 
 .llp-bento-ico.is-indigo {
-  background: linear-gradient(135deg, rgba(109, 61, 245, 0.16) 0%, rgba(139, 92, 246, 0.12) 100%);
-  color: #6d3df5;
-  border: 1px solid rgba(109, 61, 245, 0.22);
+  background: rgba(21, 94, 239, 0.10);
+  color: #155eef;
+  border: 1px solid rgba(21, 94, 239, 0.18);
 }
 
 .llp-bento-ico.is-teal {
-  background: linear-gradient(135deg, rgba(6, 182, 212, 0.18) 0%, rgba(16, 185, 129, 0.12) 100%);
-  color: #0891b2;
-  border: 1px solid rgba(6, 182, 212, 0.24);
+  background: rgba(13, 148, 136, 0.10);
+  color: #0d9488;
+  border: 1px solid rgba(13, 148, 136, 0.20);
 }
 
 .llp-bento-ico.is-amber {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(249, 115, 22, 0.12) 100%);
+  background: rgba(217, 119, 6, 0.10);
   color: #d97706;
-  border: 1px solid rgba(245, 158, 11, 0.24);
+  border: 1px solid rgba(217, 119, 6, 0.20);
 }
 
-[data-theme="dark"] .llp-bento-ico.is-rose { color: #fb7185; }
-[data-theme="dark"] .llp-bento-ico.is-indigo { color: #b69dff; }
-[data-theme="dark"] .llp-bento-ico.is-teal { color: #22d3ee; }
+.llp-bento-ico.is-violet {
+  background: rgba(79, 70, 229, 0.10);
+  color: #4f46e5;
+  border: 1px solid rgba(79, 70, 229, 0.18);
+}
+
+.llp-bento-ico.is-sky {
+  background: rgba(2, 132, 199, 0.10);
+  color: #0284c7;
+  border: 1px solid rgba(2, 132, 199, 0.18);
+}
+
+[data-theme="dark"] .llp-bento-ico.is-rose { color: #f87171; }
+[data-theme="dark"] .llp-bento-ico.is-indigo { color: #60a5fa; }
+[data-theme="dark"] .llp-bento-ico.is-teal { color: #2dd4bf; }
 [data-theme="dark"] .llp-bento-ico.is-amber { color: #fbbf24; }
+[data-theme="dark"] .llp-bento-ico.is-violet { color: #818cf8; }
+[data-theme="dark"] .llp-bento-ico.is-sky { color: #38bdf8; }
 
 .llp-bento-badge {
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
   color: #fff;
-  background: linear-gradient(135deg, #f43f5e, #ec4899);
-  box-shadow: 0 4px 10px rgba(244, 63, 94, 0.34);
+  background: #dc2626;
 }
 
 .llp-bento-copy {
-  margin-top: 12px;
+  margin-top: 10px;
   width: 100%;
 }
 
@@ -376,4 +480,493 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* ── 校园二级菜单入口 & 自定义弹窗 ── */
+.llp-more-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 15px;
+  text-align: left;
+  transition: transform 180ms var(--ik-spring);
+}
+
+.llp-more-entry:active {
+  transform: scale(0.98);
+}
+
+.llp-more-entry-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--llp-aurora-soft);
+  color: var(--brand);
+  border: 1px solid var(--ik-outline);
+}
+
+.llp-more-entry-ico svg {
+  width: 20px;
+  height: 20px;
+}
+
+.llp-more-entry-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.llp-more-entry-copy b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.llp-more-entry-copy small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.llp-more-entry-count {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  background: var(--raised);
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.llp-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+}
+
+.llp-custom-row + .llp-custom-row {
+  border-top: 1px solid var(--line);
+}
+
+.llp-custom-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--raised);
+  color: var(--brand);
+}
+
+.llp-custom-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+.llp-custom-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.llp-custom-copy b {
+  display: block;
+  font-size: 13.5px;
+}
+
+.llp-custom-copy small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.llp-custom-ops {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.llp-mini-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.llp-mini-btn:disabled {
+  opacity: 0.35;
+}
+
+.llp-mini-btn.is-add {
+  background: var(--brand);
+  border-color: transparent;
+  color: #fff;
+}
+
+.llp-mini-btn.is-remove {
+  color: var(--danger);
+}
+
+/* ── 校历查询月历与作息表 ── */
+.llp-cal-progress-track {
+  position: relative;
+  z-index: 1;
+  margin-top: 14px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.llp-cal-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22d3ee 0%, #8b5cf6 58%, #f472b6 100%);
+}
+
+.llp-cal-card {
+  padding: 12px 10px 14px;
+}
+
+.llp-cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+
+.llp-cal-month-label {
+  font-size: 15.5px;
+  font-weight: 720;
+}
+
+.llp-cal-head-row,
+.llp-cal-row {
+  display: grid;
+  grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+}
+
+.llp-cal-head-row {
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.llp-cal-body {
+  display: grid;
+  gap: 4px;
+}
+
+.llp-cal-wk-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--raised);
+}
+
+.llp-cal-wk-tag.is-now {
+  background: var(--brand);
+  color: #fff;
+}
+
+.llp-cal-cell {
+  position: relative;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  transition: background-color 140ms ease, transform 140ms var(--ik-spring);
+}
+
+.llp-cal-cell:active {
+  transform: scale(0.92);
+}
+
+.llp-cal-cell.is-muted {
+  opacity: 0.32;
+}
+
+.llp-cal-cell.is-weekend {
+  color: var(--muted);
+}
+
+.llp-cal-cell.is-today {
+  border: 1.5px solid var(--brand);
+  color: var(--brand);
+}
+
+.llp-cal-cell.is-selected {
+  background: var(--brand);
+  color: #fff;
+  border-color: transparent;
+}
+
+.llp-cal-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.llp-cal-cell.is-selected .llp-cal-dot {
+  background: #fff;
+}
+
+.llp-bell-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+}
+
+.llp-bell-item {
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--raised);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.llp-bell-no {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.llp-bell-item b {
+  font-size: 13px;
+  font-weight: 680;
+}
+
+/* ── 关于应用重构：晴海沉浸式 Hero + 指标 Bento + 缓存清理 ── */
+.llp-about-ocean-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  min-height: 224px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: #072235;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 20px 44px rgba(4, 34, 62, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.llp-about-ocean-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  display: block;
+}
+
+.llp-about-ocean-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(6, 28, 48, 0.08) 0%, rgba(5, 22, 42, 0.32) 48%, rgba(4, 16, 32, 0.86) 100%);
+  pointer-events: none;
+}
+
+.llp-about-ocean-content {
+  position: relative;
+  z-index: 1;
+  padding: 18px 18px 18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.llp-about-ocean-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.llp-about-ocean-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+  flex-shrink: 0;
+}
+
+.llp-about-ocean-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.llp-about-ocean-title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
+}
+
+.llp-about-ocean-ver {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e0f2fe;
+  background: rgba(14, 165, 233, 0.32);
+  border: 1px solid rgba(186, 230, 253, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.llp-about-ocean-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: rgba(224, 242, 254, 0.88);
+}
+
+.llp-about-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.llp-about-metric {
+  border-radius: 18px;
+  padding: 12px 10px;
+  text-align: center;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.llp-about-metric span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.llp-about-metric b {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 720;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.llp-about-cache-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: 20px;
+  margin-bottom: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.llp-about-cache-copy {
+  min-width: 0;
+}
+
+.llp-about-cache-copy b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.llp-about-cache-copy small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.llp-about-cache-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #0ea5e9 0%, #6d3df5 100%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 680;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.28);
+  transition: transform 160ms var(--ik-spring), opacity 160ms ease;
+}
+
+.llp-about-cache-btn:active {
+  transform: scale(0.95);
+}
+
+.llp-about-cache-btn:disabled {
+  opacity: 0.55;
+}
+
+.llp-about-stack-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.llp-about-stack-tag {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
 }

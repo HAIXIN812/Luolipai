@@ -37,7 +37,7 @@ import {
 } from './lib/auth-flow'
 import { CHAOXING_LAST_ACCOUNT_KEY, driveChaoxingAuth, isChaoxingDestination, rememberChaoxingAccount } from './lib/chaoxing-auth'
 import { HOME_SNAPSHOT_KEY, readChaoxingSnapshot, type HomeSnapshot } from '../snapshot'
-import { readSubscribedColleges } from '../college-notices'
+
 import { createCloudPaymentSession } from '../../../desktop/src/lib/aircon-session.mjs'
 import {
   NOTICE_DB_VERSION,
@@ -2255,7 +2255,7 @@ export const androidApi = {
     return single('notices:' + version, async () => {
       checkSchoolSession(version)
       const existingKeys = await getAllNoticeKeys().catch(() => new Set<string>())
-      const collegeIds = readSubscribedColleges()
+      const collegeIds: string[] = []
       const options = { existingKeys, collegeIds }
       const allFailed = (result: Awaited<ReturnType<typeof notices.fetchListFast>>) =>
         result.failedSources.length === 3 + collegeIds.length

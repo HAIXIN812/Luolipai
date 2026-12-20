@@ -417,6 +417,23 @@ export type AuthResult =
 export type GalleryResult = { saved: boolean; message?: string }
 
 /** 课程成绩单条记录（洛阳理工乘方教务 kccjDatas 1:1 映射） */
+export type SchoolCalendarDay = {
+  rq: string
+  xnxqdm: string
+  zc: number | null
+  xqxh: number
+  xqmc: string
+  zt: string
+}
+
+export type SchoolCalendarMonth = {
+  month: string
+  xnxqdm: string
+  firstMonday: string
+  days: SchoolCalendarDay[]
+  fromServer: boolean
+}
+
 export type GradeRecord = {
   id: string
   termCode: string

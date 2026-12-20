@@ -300,6 +300,13 @@ export function createDevPreviewHaust(): NonNullable<Window['haust']> {
     chaoxingCourseCache: () => buildDemoChaoxingCourses(),
     refreshCourses: async () => PREVIEW_COURSES,
     refreshExams: async () => ({ fetchedAt: today.toISOString(), exams: PREVIEW_EXAMS }),
+    monthCalendar: async (month: string) => ({
+      month,
+      xnxqdm: '202601',
+      firstMonday: '2026-09-07',
+      days: [],
+      fromServer: false
+    }),
     refreshNotices: async () => ({ fetchedAt: today.toISOString(), items: PREVIEW_NOTICES }),
     refreshChargers: async () => PREVIEW_CHARGERS,
     refreshCard: async () => PREVIEW_CARD,

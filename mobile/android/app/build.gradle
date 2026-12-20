@@ -7,13 +7,13 @@ if (keystorePropsFile.exists()) {
 }
 
 android {
-    namespace = "cn.edu.haust.campusassistant"
+    namespace = "cn.edu.lit.campusassistant"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "cn.edu.lit.campusassistant"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 50
+        versionCode 52
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

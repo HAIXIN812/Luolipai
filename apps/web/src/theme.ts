@@ -37,7 +37,7 @@ export function applyTheme(theme: Theme) {
     localStorage.setItem(KEY, theme)
   } catch (_) {}
   // 让 Electron 的标题栏 / 安卓状态栏跟上
-  const bg = actual === 'dark' ? '#000000' : '#F4F6FA'
+  const bg = actual === 'dark' ? '#0B0E14' : '#F6F7F5'
   document.documentElement.style.backgroundColor = bg
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', bg)

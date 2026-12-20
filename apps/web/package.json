@@ -1,32 +1,27 @@
 {
-  "name": "@haust/web",
+  "name": "@llp/web",
   "private": true,
   "version": "0.1.1",
+  "description": "洛理派 · Web 前端应用",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node tests/lit-adapter-test.mjs && node tests/offline-unit-test.mjs && node tests/charge-backend-test.mjs && node tests/charge-stage2-test.mjs && node tests/charge-track-test.mjs"
+    "test": "node tests/lit-adapter-test.mjs && node tests/offline-unit-test.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.6.0",
     "@capacitor/local-notifications": "^8.3.0",
-    "@types/three": "0.187.0",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",
     "crypto-js": "^4.2.0",
-    "mammoth": "^1.13.1",
-    "maplibre-gl": "^6.20.0",
-    "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "three": "0.187.0"
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
     "@types/crypto-js": "^4.2.2",
-    "@types/geojson": "^7946.0.16",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

@@ -4,6 +4,12 @@ import appIconUrl from '../assets/app-icon.png'
 import type { cardView } from '../adapters'
 import type { NoticeItem } from '../types'
 import type { DormElectricityResult, DormRoom } from '../types/dorm-electricity'
+import {
+  getCampusModuleMeta,
+  getSecondaryCampusModules,
+  type CampusModuleId
+} from '../lib/campus-layout'
+import type { CampusModuleSummaryMap } from './CampusMorePage'
 
 export type CampusHubProps = {
   dateText: string
@@ -11,7 +17,8 @@ export type CampusHubProps = {
   week: number
   noticeUnread: number
   recentNotices?: NoticeItem[]
-  gradesSummary?: { gpaText: string; count: number } | null
+  homeModules: CampusModuleId[]
+  summaries: CampusModuleSummaryMap
   card: ReturnType<typeof cardView>
   cardSupported?: boolean
   dormRoom: DormRoom | null
@@ -21,28 +28,19 @@ export type CampusHubProps = {
   onRefresh: () => void
   onOpenNotices: () => void
   onOpenNotice?: (item: NoticeItem) => void
-  onOpenGrades: () => void
   onOpenCard: () => void
   onBindDormRoom?: () => void
+  onOpenMore: () => void
+  onOpenCustomize: () => void
 }
 
-type BentoTile = {
-  key: string
-  title: string
-  desc: string
-  badge?: string
-  icon: string
-  tone: 'teal' | 'rose' | 'indigo' | 'amber'
-  onClick: () => void
-}
-
-function formatDormStatus(
+export function formatDormStatus(
   room: DormRoom | null,
   result: DormElectricityResult | null,
   supported?: boolean
 ): { value: string; sub: string } {
   if (!supported) {
-    return { value: '安卓端可用', sub: '已适配洛理智慧用电，点击查看或打开官网' }
+    return { value: '', sub: '已适配洛理智慧用电，点击查看或打开官网' }
   }
   if (result?.status === 'ok') {
     const unit = result.reading.quantityUnit || '度'
@@ -68,53 +66,23 @@ function formatDormStatus(
 }
 
 export function CampusHub(props: CampusHubProps) {
-  const { week, dateText, dayText, noticeUnread, card, cardSupported } = props
+  const { week, dateText, dayText, noticeUnread, card, cardSupported, homeModules, summaries } = props
   const dormSummary = formatDormStatus(props.dormRoom, props.dormElectricity, props.dormSupported)
-  const cardValue = card?.balance ? `¥${card.balance}` : cardSupported ? '点击授权' : '安卓端可用'
+  const cardValue = card?.balance ? `¥${card.balance}` : cardSupported ? '点击授权' : ''
   const cardSub = card?.balance
     ? (card.context || '点击查看余额、NCT 水控与一卡通服务')
     : cardSupported
       ? '与宿舍电费共享统一认证，授权一次两项互通'
       : '已适配洛理校园一卡通，点击查看或打开官网'
-  const recentNotices = (props.recentNotices || []).slice(0, 3)
 
-  const bentoTiles: BentoTile[] = [
-    {
-      key: 'notices',
-      title: '教务通知',
-      desc: noticeUnread > 0 ? `${noticeUnread} 条未读公告` : '校内教务公告',
-      badge: noticeUnread > 0 ? `${noticeUnread}` : undefined,
-      icon: 'bell',
-      tone: 'rose',
-      onClick: props.onOpenNotices
-    },
-    {
-      key: 'grades',
-      title: '成绩查询',
-      desc: props.gradesSummary
-        ? `${props.gradesSummary.gpaText} · ${props.gradesSummary.count} 门`
-        : '历年成绩与绩点',
-      icon: 'cap',
-      tone: 'indigo',
-      onClick: props.onOpenGrades
-    },
-    {
-      key: 'dorm',
-      title: '宿舍电费',
-      desc: dormSummary.value,
-      icon: 'bolt',
-      tone: 'teal',
-      onClick: () => props.onBindDormRoom?.()
-    },
-    {
-      key: 'card',
-      title: '一卡通 · 水控',
-      desc: card?.balance ? `余额 ¥${card.balance}` : cardValue,
-      icon: 'card',
-      tone: 'amber',
-      onClick: props.onOpenCard
-    }
-  ]
+  const pinnedSet = new Set(homeModules)
+  const secondaryIds = getSecondaryCampusModules(homeModules)
+  const secondaryNames = secondaryIds.map((id) => getCampusModuleMeta(id).title)
+  const showDormCard = pinnedSet.has('dorm')
+  const showCardCard = pinnedSet.has('card')
+  const metricCount = (showDormCard ? 1 : 0) + (showCardCard ? 1 : 0)
+  const gridModules = homeModules.filter((id) => id !== 'dorm' && id !== 'card')
+  const recentNotices = (props.recentNotices || []).slice(0, 3)
 
   return (
     <div className="dashboard">
@@ -129,105 +97,153 @@ export function CampusHub(props: CampusHubProps) {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            className="llp-hero-sync"
-            aria-label="刷新校园数据"
-            disabled={props.refreshing}
-            onClick={() => {
-              haptic('light')
-              props.onRefresh()
-            }}
-          >
-            <Icon name="refresh" className={props.refreshing ? 'spin' : undefined} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="llp-hero-sync"
+              aria-label="自定义校园主页"
+              title="自定义校园主页"
+              onClick={() => {
+                haptic('light')
+                props.onOpenCustomize()
+              }}
+            >
+              <Icon name="settings" />
+            </button>
+            <button
+              type="button"
+              className="llp-hero-sync"
+              aria-label="刷新校园数据"
+              disabled={props.refreshing}
+              onClick={() => {
+                haptic('light')
+                props.onRefresh()
+              }}
+            >
+              <Icon name="refresh" className={props.refreshing ? 'spin' : undefined} />
+            </button>
+          </div>
         </div>
 
-        <div className="llp-hero-pills">
-          <span className="llp-hero-pill">
-            <Icon name="bolt" />
-            <span>电费 {dormSummary.value}</span>
-          </span>
-          <span className="llp-hero-pill">
-            <Icon name="card" />
-            <span>一卡通 {card?.balance ? `¥${card.balance}` : cardValue}</span>
-          </span>
-          {noticeUnread > 0 ? (
-            <span className="llp-hero-pill">
+        {noticeUnread > 0 ? (
+          <div className="llp-hero-pills">
+            <button
+              type="button"
+              className="llp-hero-pill"
+              onClick={() => {
+                haptic('light')
+                props.onOpenNotices()
+              }}
+            >
               <Icon name="bell" />
-              <span>{noticeUnread} 条未读</span>
-            </span>
+              <span>{noticeUnread} 条未读教务公告</span>
+            </button>
+          </div>
+        ) : null}
+      </section>
+
+      {metricCount > 0 ? (
+        <section
+          className={`llp-metric-row${metricCount === 1 ? ' is-single' : ''}`}
+          aria-label="宿舍电费与校园一卡通"
+        >
+          {showDormCard ? (
+            <button
+              type="button"
+              className="llp-metric-card is-teal"
+              onClick={() => {
+                haptic('light')
+                props.onBindDormRoom?.()
+              }}
+            >
+              <div className="llp-metric-head">
+                <span className="llp-metric-label">
+                  <Icon name="bolt" />
+                  <span>宿舍电费</span>
+                </span>
+                <Icon name="arrow" />
+              </div>
+              {dormSummary.value ? <div className="llp-metric-value">{dormSummary.value}</div> : null}
+              <div className="llp-metric-sub">{dormSummary.sub}</div>
+            </button>
           ) : null}
-        </div>
-      </section>
 
-      <section className="llp-bento-grid" aria-label="校园服务快捷入口">
-        {bentoTiles.map((tile) => (
+          {showCardCard ? (
+            <button
+              type="button"
+              className="llp-metric-card is-amber"
+              onClick={() => {
+                haptic('light')
+                props.onOpenCard()
+              }}
+            >
+              <div className="llp-metric-head">
+                <span className="llp-metric-label">
+                  <Icon name="card" />
+                  <span>一卡通 · 水控</span>
+                </span>
+                <Icon name="arrow" />
+              </div>
+              {cardValue ? <div className="llp-metric-value">{cardValue}</div> : null}
+              <div className="llp-metric-sub">{cardSub}</div>
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
+      {gridModules.length > 0 ? (
+        <section className="llp-bento-grid" aria-label="校园服务快捷入口">
+          {gridModules.map((id) => {
+            const meta = getCampusModuleMeta(id)
+            const summary = summaries[id]
+            return (
+              <button
+                key={id}
+                type="button"
+                className="llp-bento-tile"
+                onClick={() => {
+                  haptic('light')
+                  summary.onOpen()
+                }}
+              >
+                <div className="llp-bento-head">
+                  <span className={`llp-bento-ico is-${meta.tone}`} aria-hidden="true">
+                    <Icon name={meta.icon} />
+                  </span>
+                  {summary.badge ? <span className="llp-bento-badge">{summary.badge}</span> : null}
+                </div>
+                <div className="llp-bento-copy">
+                  <b>{meta.title}</b>
+                  <small>{summary.desc}</small>
+                </div>
+              </button>
+            )
+          })}
+        </section>
+      ) : null}
+
+      {secondaryIds.length > 0 ? (
+        <section aria-label="更多校园服务">
           <button
-            key={tile.key}
             type="button"
-            className="llp-bento-tile"
+            className="card llp-more-entry"
             onClick={() => {
               haptic('light')
-              tile.onClick()
+              props.onOpenMore()
             }}
           >
-            <div className="llp-bento-head">
-              <span className={`llp-bento-ico is-${tile.tone}`} aria-hidden="true">
-                <Icon name={tile.icon} />
-              </span>
-              {tile.badge ? <span className="llp-bento-badge">{tile.badge}</span> : null}
-            </div>
-            <div className="llp-bento-copy">
-              <b>{tile.title}</b>
-              <small>{tile.desc}</small>
-            </div>
-          </button>
-        ))}
-      </section>
-
-      <section aria-label="生活服务状态">
-        <div className="group-label">宿舍电费与一卡通</div>
-        <div className="card" style={{ marginBottom: 14 }}>
-          <button
-            type="button"
-            className="setting taskrow"
-            style={{ width: '100%', textAlign: 'left' }}
-            onClick={() => {
-              haptic('light')
-              props.onBindDormRoom?.()
-            }}
-          >
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <b>宿舍电费</b>
-              <br />
-              <small>{dormSummary.sub}</small>
+            <span className="llp-more-entry-ico" aria-hidden="true">
+              <Icon name="grid" />
             </span>
-            <span className="due" style={{ flexShrink: 0, marginRight: 6 }}>{dormSummary.value}</span>
+            <span className="llp-more-entry-copy">
+              <b>更多校园服务</b>
+              <small>{secondaryNames.join(' · ')}</small>
+            </span>
+            <span className="llp-more-entry-count">{secondaryIds.length} 项</span>
             <Icon name="arrow" />
           </button>
-
-          <button
-            type="button"
-            className="setting taskrow"
-            style={{ width: '100%', textAlign: 'left' }}
-            onClick={() => {
-              haptic('light')
-              props.onOpenCard()
-            }}
-          >
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <b>校园一卡通 · NCT 水控</b>
-              <br />
-              <small>{cardSub}</small>
-            </span>
-            <span className="due" style={{ flexShrink: 0, marginRight: 6 }}>
-              {cardValue}
-            </span>
-            <Icon name="arrow" />
-          </button>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       {recentNotices.length > 0 ? (
         <section aria-label="最新教务通知">

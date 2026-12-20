@@ -2,7 +2,25 @@
  * 适配层：把主进程抓到的真实数据（教务课表 / 考试 / 通知 / 充电桩 / 校园卡 / 学习通任务）
  * 映射成科小喵原型需要的视图模型。这里不做任何"补数据"——缺什么就让它空着，由界面显示暂无。
  */
-import type { CardInfo, ChargerData, Course, CourseTable, Exam, NoticeItem, TaskData } from './types'
+import type {
+  CardInfo,
+  ChargerData,
+  Course,
+  CourseTable,
+  Exam,
+  GradeRecord,
+  NoticeItem,
+  PracticeScheduleItem,
+  Slot,
+  TaskData
+} from './types'
+import type {
+  LitCalendarDay,
+  LitGradeRow,
+  LitNoticeRow,
+  LitPracticeRow,
+  LitWeekCourseRow
+} from './lit/types'
 
 export type Cat = 'math' | 'mech' | 'elec' | 'polit' | 'sport' | 'lab'
 
@@ -19,6 +37,8 @@ export type Sess = {
   end: number
   weeks: string
   conflictIds: string[]
+  startTime?: string
+  endTime?: string
   kind?: 'course' | 'lab'
   labCourse?: string
   labProject?: string
@@ -90,10 +110,11 @@ export function taskIdentityKey(task: Pick<TaskVM, 'kind' | 'course' | 'title' |
 }
 
 /**
- * 作息时间：教务课表只给「第几节」，不给钟点。这里用学校官方作息表补上。
- * 学校分两套（按日期自动切换）：
- *   第一套 夏季 05-01 ~ 09-30；第二套 冬季 10-01 ~ 04-30
- * 每套 12 节 + 一节「课间操」（id=0 / isBreak），钟点按校方公布的来。
+ * 作息时间：洛阳理工学院标准作息表（第 1–8 节按校方真实钟点，第 9–12 节为晚间参考时段）。
+ * - 第 1-2 节：08:00 - 09:40
+ * - 第 3-4 节：10:00 - 11:40
+ * - 第 5-6 节：14:30 - 16:10（5-7 连节：14:30 - 17:15）
+ * - 第 7-8 节：16:30 - 18:10
  */
 export type BellPeriod = {
   id: number
@@ -120,50 +141,38 @@ const period = (
   end: string
 ): BellPeriod => ({ id, name: `第${['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'][id - 1] || id}节`, section, start, end })
 
+const LIT_PERIODS: BellPeriod[] = [
+  period(1, '上午', '08:00', '08:45'),
+  period(2, '上午', '08:55', '09:40'),
+  { id: 0, name: '大课间', section: '上午', start: '09:40', end: '10:00', isBreak: true },
+  period(3, '上午', '10:00', '10:45'),
+  period(4, '上午', '10:55', '11:40'),
+  period(5, '下午', '14:30', '15:15'),
+  period(6, '下午', '15:25', '16:10'),
+  period(7, '下午', '16:30', '17:15'),
+  period(8, '下午', '17:25', '18:10'),
+  period(9, '晚上', '19:00', '19:45'),
+  period(10, '晚上', '19:55', '20:40'),
+  period(11, '晚上', '20:50', '21:35'),
+  period(12, '晚上', '21:45', '22:30')
+]
+
 export const BELL_TABLES: Record<'summer' | 'winter', BellTable> = {
   summer: {
     key: 'summer',
-    name: '第一套',
-    season: '夏季',
-    startDate: '05-01',
-    endDate: '09-30',
-    periods: [
-      period(1, '上午', '08:00', '08:45'),
-      period(2, '上午', '08:55', '09:40'),
-      { id: 0, name: '课间操', section: '上午', start: '09:40', end: '10:00', isBreak: true },
-      period(3, '上午', '10:00', '10:45'),
-      period(4, '上午', '10:55', '11:40'),
-      period(5, '下午', '14:30', '15:15'),
-      period(6, '下午', '15:20', '16:05'),
-      period(7, '下午', '16:25', '17:10'),
-      period(8, '下午', '17:20', '18:05'),
-      period(9, '下午', '18:10', '18:55'),
-      period(10, '晚上', '19:30', '20:15'),
-      period(11, '晚上', '20:20', '21:05'),
-      period(12, '晚上', '21:10', '21:55')
-    ]
+    name: '洛阳理工作息',
+    season: '全年',
+    startDate: '01-01',
+    endDate: '12-31',
+    periods: LIT_PERIODS
   },
   winter: {
     key: 'winter',
-    name: '第二套',
-    season: '冬季',
-    startDate: '10-01',
-    endDate: '04-30',
-    periods: [
-      period(1, '上午', '08:00', '08:45'),
-      period(2, '上午', '08:55', '09:40'),
-      { id: 0, name: '课间操', section: '上午', start: '09:40', end: '10:00', isBreak: true },
-      period(3, '上午', '10:00', '10:45'),
-      period(4, '上午', '10:55', '11:40'),
-      period(5, '下午', '14:00', '14:45'),
-      period(6, '下午', '14:50', '15:35'),
-      period(7, '下午', '15:55', '16:40'),
-      period(8, '下午', '16:50', '17:35'),
-      period(9, '下午', '17:40', '18:25'),
-      period(10, '晚上', '19:00', '19:45'),
-      period(11, '晚上', '19:50', '20:35'),
-      period(12, '晚上', '20:40', '21:25')
-    ]
+    name: '洛阳理工作息',
+    season: '全年',
+    startDate: '01-01',
+    endDate: '12-31',
+    periods: LIT_PERIODS
   }
 }
 
@@ -538,13 +547,15 @@ export function sessionsForWeek(table: CourseTable | null, week: number): Sess[]
           no: c.no,
           name: c.name,
           teacher: c.teacher || '',
-          room: slot.room || '',
+          room: slot.roomByWeek?.[week] || slot.room || '',
           cat: categoryOf(c),
           day: slot.weekday,
           start,
           end,
           weeks: slot.weeks || c.weeks || '',
           conflictIds: [],
+          startTime: slot.startTime,
+          endTime: slot.endTime,
           kind: 'course'
         })
       }
@@ -702,7 +713,13 @@ export function chargerView(c: ChargerData | null) {
 
 export function cardView(c: CardInfo | null) {
   if (!c) return null
-  return { balance: c.balance, at: c.fetchedAt, stale: !!c.stale }
+  return {
+    balance: c.balance,
+    at: c.fetchedAt,
+    stale: !!c.stale,
+    context: c.context,
+    authRequired: !!c.authRequired
+  }
 }
 
 export function noticeKey(n: NoticeItem) {
@@ -713,4 +730,532 @@ export function noticeDate(n: NoticeItem) {
   const m = String(n.date || '').match(/(\d{4})-(\d{2})-(\d{2})/)
   if (m) return `${Number(m[2])}月${Number(m[3])}日`
   return n.date || ''
+}
+
+/* ============================================================================
+ * 洛阳理工学院（乘方教务 https://lljw.lit.edu.cn）数据 1:1 映射适配器
+ * ============================================================================ */
+
+const DAY_MS = 86_400_000
+
+function parseIsoDateUtc(raw: string): number | null {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(raw || '').trim())
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  if (!Number.isInteger(y) || !Number.isInteger(mo) || !Number.isInteger(d)) return null
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null
+  return Date.UTC(y, mo - 1, d)
+}
+
+function formatUtcDate(ms: number): string {
+  const dt = new Date(ms)
+  const y = dt.getUTCFullYear()
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(dt.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function addDaysToIsoDate(isoDate: string, deltaDays: number): string | null {
+  const base = parseIsoDateUtc(isoDate)
+  if (base === null) return null
+  return formatUtcDate(base + deltaDays * DAY_MS)
+}
+
+function localTodayIso(now: Date = new Date()): string {
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/**
+ * 从 /new/curMonthXnxq 的任意有效教学日反推第 1 周周一日期：
+ * firstMonday = rq - ((zc - 1) * 7 + (xqxh - 1)) 天，无需硬编码开学日期。
+ */
+export function litFirstMonday(
+  days: LitCalendarDay[]
+): { xnxqdm: string; firstMonday: string; sampleDate: string } | null {
+  for (const day of days || []) {
+    const xnxqdm = String(day?.xnxqdm || '').trim()
+    const rq = String(day?.rq || '').trim()
+    const zc = Number(day?.zc)
+    const xqxh = Number(day?.xqxh)
+    if (!xnxqdm || !Number.isInteger(zc) || zc < 1 || zc > 30) continue
+    if (!Number.isInteger(xqxh) || xqxh < 1 || xqxh > 7) continue
+    const offset = (zc - 1) * 7 + (xqxh - 1)
+    const monday = addDaysToIsoDate(rq, -offset)
+    if (monday) {
+      return { xnxqdm, firstMonday: monday, sampleDate: rq }
+    }
+  }
+  return null
+}
+
+/** 按第一周周一日期推算指定日期所在教学周（1 起；超出 [1, 30] 返回 null） */
+export function litWeekOfDate(firstMonday: string, dateOrIso: Date | string = new Date()): number | null {
+  const startMs = parseIsoDateUtc(firstMonday)
+  const targetIso = typeof dateOrIso === 'string' ? dateOrIso : localTodayIso(dateOrIso)
+  const targetMs = parseIsoDateUtc(targetIso)
+  if (startMs === null || targetMs === null) return null
+  const diffDays = Math.floor((targetMs - startMs) / DAY_MS)
+  const week = Math.floor(diffDays / 7) + 1
+  if (week < 1 || week > 30) return null
+  return week
+}
+
+/** 由第一周周一构造 getCalendarWeekDatas 所需的全学期时间范围（YYYY-MM-DD HH:mm:ss） */
+export function litSemesterDateRange(firstMonday: string, totalWeeks = 25): { d1: string; d2: string } {
+  const end = addDaysToIsoDate(firstMonday, Math.max(1, totalWeeks) * 7 - 1) || firstMonday
+  return {
+    d1: `${firstMonday} 00:00:00`,
+    d2: `${end} 23:59:59`
+  }
+}
+
+/** 将学年学期代码（如 "202601"）格式化为可读学期名称 */
+export function litFormatTermName(xnxqdm: string): string {
+  const m = /^(\d{4})(\d{2})$/.exec(String(xnxqdm || '').trim())
+  if (!m) return String(xnxqdm || '').trim()
+  const year = Number(m[1])
+  const term = Number(m[2])
+  return `${year}-${year + 1}学年 第${term}学期`
+}
+
+/** 解析逗号分隔且可能乱序的周次字符串（如 "3,1,5,7"）为升序去重数字数组 */
+export function parseLitWeeks(zc: string | number | undefined | null): number[] {
+  const raw = String(zc ?? '').trim()
+  if (!raw) return []
+  const nums = new Set<number>()
+  for (const part of raw.split(/[,，、;\s]+/)) {
+    const token = part.trim()
+    if (!token) continue
+    const rangeMatch = /^(\d+)[-~～](\d+)$/.exec(token)
+    if (rangeMatch) {
+      const from = Number(rangeMatch[1])
+      const to = Number(rangeMatch[2])
+      if (Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from && to <= 30) {
+        for (let w = from; w <= to; w++) nums.add(w)
+      }
+      continue
+    }
+    const n = Number(token)
+    if (Number.isInteger(n) && n >= 1 && n <= 30) nums.add(n)
+  }
+  return Array.from(nums).sort((a, b) => a - b)
+}
+
+/** 将升序周次数组折叠为紧凑区间串（如 [1,2,3,5,7] -> "1-3,5,7"） */
+export function formatLitWeeks(weeks: number[]): string {
+  const sorted = Array.from(new Set(weeks.filter((w) => Number.isInteger(w) && w >= 1 && w <= 30))).sort((a, b) => a - b)
+  if (!sorted.length) return ''
+  const parts: string[] = []
+  let start = sorted[0]
+  let prev = sorted[0]
+  for (let i = 1; i <= sorted.length; i++) {
+    const cur = sorted[i]
+    if (cur === prev + 1) {
+      prev = cur
+      continue
+    }
+    parts.push(start === prev ? `${start}` : `${start}-${prev}`)
+    start = cur
+    prev = cur
+  }
+  return parts.join(',')
+}
+
+/**
+ * 解析逐周教室明细 jxcdmc2（如 "XC110-7,XB109-11" 或 "教A-101-7" 或 "XC110-1~8"）
+ * 返回 { [week]: room } 映射表。
+ */
+export function parseLitRoomByWeek(jxcdmc2: string | undefined | null): Record<number, string> {
+  const raw = String(jxcdmc2 || '').trim()
+  if (!raw) return {}
+  const map: Record<number, string> = {}
+  for (const entry of raw.split(/[,，;；]+/)) {
+    const token = entry.trim()
+    if (!token) continue
+    // 形式 1：教室-起始周~结束周，如 "XC110-1~8"
+    const rangeMatch = /^(.+?)-(\d+)[~～](\d+)$/.exec(token)
+    if (rangeMatch) {
+      const room = rangeMatch[1].trim()
+      const from = Number(rangeMatch[2])
+      const to = Number(rangeMatch[3])
+      if (room && Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from && to <= 30) {
+        for (let w = from; w <= to; w++) map[w] = room
+        continue
+      }
+    }
+    // 形式 2：教室-单周，如 "XC110-7"、"教A-101-12"（取最后一个 -数字）
+    const singleMatch = /^(.+)-(\d+)$/.exec(token)
+    if (singleMatch) {
+      const room = singleMatch[1].trim()
+      const week = Number(singleMatch[2])
+      if (room && Number.isInteger(week) && week >= 1 && week <= 30) {
+        map[week] = room
+      }
+    }
+  }
+  return map
+}
+
+/** 从 qssj / jssj 中截取 HH:mm（兼容 "08:00"、"08:00:00"、"2026-12-21 08:00:00"） */
+export function extractLitTimeHm(raw: string | undefined | null): string | undefined {
+  const s = String(raw || '').trim()
+  if (!s) return undefined
+  const m = /(\d{1,2}):(\d{2})/.exec(s)
+  if (!m) return undefined
+  return `${m[1].padStart(2, '0')}:${m[2]}`
+}
+
+function parseLitPeriodRange(ps: string | number | undefined, pe: string | number | undefined): number[] {
+  const start = parseInt(String(ps ?? '').trim(), 10)
+  const endRaw = parseInt(String(pe ?? '').trim(), 10)
+  if (!Number.isInteger(start) || start < 1 || start > 20) return []
+  const end = Number.isInteger(endRaw) && endRaw >= start && endRaw <= 20 ? endRaw : start
+  const out: number[] = []
+  for (let p = start; p <= end; p++) out.push(p)
+  return out
+}
+
+/**
+ * 将乘方教务个人周课表（getCalendarWeekDatas）映射为原项目 Course[]。
+ * 严格遵循乘方数据契约：
+ * - 星期仅使用 xq（1=周一 ~ 7=周日），严禁读取 qsxq
+ * - zc 乱序周次转数字并排序去重
+ * - jxcdmc2 逐周教室按教室拆分 Slot，确保同一课程不同周次换教室能准确展示
+ * - bapjxcd === "1" 且无教室时展示为 "未安排场地"
+ * - 节次取 ps/pe，起止时间截取 qssj/jssj 的 HH:mm
+ */
+export function litWeekRowsToCourses(rows: LitWeekCourseRow[]): Course[] {
+  const byCourse = new Map<string, { course: Course; allWeeks: Set<number>; slotKeys: Set<string> }>()
+  let seq = 0
+
+  for (const row of rows || []) {
+    if (!row) continue
+    // 严格只读 xq（1=周一 ~ 7=周日），绝不碰 qsxq
+    const weekday = Number(row.xq)
+    if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) continue
+
+    const periods = parseLitPeriodRange(row.ps, row.pe)
+    if (!periods.length) continue
+
+    const roomByWeek = parseLitRoomByWeek(row.jxcdmc2)
+    let weeks = parseLitWeeks(row.zc)
+    if (!weeks.length) {
+      weeks = Object.keys(roomByWeek).map(Number).sort((a, b) => a - b)
+    }
+    if (!weeks.length) continue
+
+    const name = String(row.kcmc || '').trim() || '未命名课程'
+    const code = String(row.kcdm || row.kcbh || row.kcrwdm || '').trim()
+    const teacher = String(row.teaxms || row.jsmc || row.xm || '').trim()
+    const defaultRoomRaw = String(row.jxcdmc || row.jxcdmcs || '').trim()
+    const noRoomScheduled = String(row.bapjxcd ?? '').trim() === '1'
+    const fallbackRoom = defaultRoomRaw || (noRoomScheduled ? '未安排场地' : '')
+    const startTime = extractLitTimeHm(row.qssj)
+    const endTime = extractLitTimeHm(row.jssj)
+
+    const courseKey = `${code || name}|${teacher}`
+    let entry = byCourse.get(courseKey)
+    if (!entry) {
+      seq += 1
+      entry = {
+        course: {
+          no: code || `lit-${seq}`,
+          code: code || `LIT-${seq}`,
+          name,
+          teacher,
+          credits: String(row.xf ?? '').trim(),
+          hours: String(row.zxs ?? '').trim(),
+          weeks: '',
+          attendees: String(row.jxbmc || row.bjmc || '').trim(),
+          category: String(row.kcdlmc || row.kclbmc || '').trim(),
+          examType: String(row.khfsmc || '').trim(),
+          slots: []
+        },
+        allWeeks: new Set<number>(),
+        slotKeys: new Set<string>()
+      }
+      byCourse.set(courseKey, entry)
+    }
+
+    for (const w of weeks) entry.allWeeks.add(w)
+
+    // 按每周波动教室归组，拆成独立 Slot，保证 sessionsForWeek 按周显示对应教室
+    const weeksByRoom = new Map<string, number[]>()
+    for (const w of weeks) {
+      const resolvedRoom = roomByWeek[w] || fallbackRoom
+      const bucket = weeksByRoom.get(resolvedRoom)
+      if (bucket) bucket.push(w)
+      else weeksByRoom.set(resolvedRoom, [w])
+    }
+
+    for (const [room, groupWeeks] of weeksByRoom.entries()) {
+      const weeksStr = formatLitWeeks(groupWeeks)
+      const slotKey = `${weekday}|${periods.join(',')}|${weeksStr}|${room}`
+      if (entry.slotKeys.has(slotKey)) continue
+      entry.slotKeys.add(slotKey)
+
+      const slotRoomMap: Record<number, string> = {}
+      for (const w of groupWeeks) {
+        if (room) slotRoomMap[w] = room
+      }
+
+      const slot: Slot = {
+        weeks: weeksStr,
+        weekday,
+        periods,
+        room,
+        ...(startTime ? { startTime } : {}),
+        ...(endTime ? { endTime } : {}),
+        ...(Object.keys(slotRoomMap).length ? { roomByWeek: slotRoomMap } : {})
+      }
+      entry.course.slots.push(slot)
+    }
+  }
+
+  return Array.from(byCourse.values()).map(({ course, allWeeks }) => {
+    course.weeks = formatLitWeeks(Array.from(allWeeks))
+    return course
+  })
+}
+
+/**
+ * 解析整周/实践环节课表（zthbDatas）：
+ * 根据 xslxmc 区分 "周"（qsrq/jsrq 为周次）和 "天"（qsrq/jsrq 为 YYYY-MM-DD 日期）。
+ */
+export function litPracticeToItems(
+  rows: LitPracticeRow[],
+  firstMonday?: string | null
+): PracticeScheduleItem[] {
+  const out: PracticeScheduleItem[] = []
+  ;(rows || []).forEach((row, index) => {
+    if (!row) return
+    const courseName = String(row.kcmc || '').trim()
+    const courseCode = String(row.kcdm || row.kcbh || row.kcrwdm || '').trim()
+    const teacher = String(row.teaxms || row.zdjs || row.jsmc || '').trim()
+    const room = String(row.jxcdmc || row.dd || '').trim()
+    const note = String(row.bz || row.sm || '').trim()
+    const unitLabel = String(row.xslxmc || '').trim() || '周'
+    const startValue = String(row.qsrq ?? '').trim()
+    const endValue = String(row.jsrq ?? '').trim() || startValue
+
+    const isDayUnit =
+      unitLabel.includes('天') ||
+      (/^\d{4}-\d{1,2}-\d{1,2}/.test(startValue) && !unitLabel.includes('周'))
+
+    let weeks: number[] = []
+    let weeksText = ''
+    let timeText = ''
+
+    if (isDayUnit) {
+      const startDate = startValue.slice(0, 10)
+      const endDate = endValue.slice(0, 10)
+      if (firstMonday && startDate) {
+        const w1 = litWeekOfDate(firstMonday, startDate)
+        const w2 = endDate ? litWeekOfDate(firstMonday, endDate) : w1
+        if (w1 !== null) {
+          const from = w2 !== null ? Math.min(w1, w2) : w1
+          const to = w2 !== null ? Math.max(w1, w2) : w1
+          for (let w = from; w <= to; w++) weeks.push(w)
+          weeksText = formatLitWeeks(weeks)
+        }
+      }
+      const dateRange = startDate && endDate && startDate !== endDate
+        ? `${startDate} 至 ${endDate}`
+        : startDate || endDate
+      timeText = dateRange
+        ? (weeksText ? `${dateRange}（第${weeksText}周）` : dateRange)
+        : ''
+    } else {
+      const w1 = parseInt(startValue, 10)
+      const w2 = parseInt(endValue, 10)
+      if (Number.isInteger(w1) && w1 >= 1 && w1 <= 30) {
+        const to = Number.isInteger(w2) && w2 >= w1 && w2 <= 30 ? w2 : w1
+        for (let w = w1; w <= to; w++) weeks.push(w)
+        weeksText = formatLitWeeks(weeks)
+        timeText = w1 === to ? `第${w1}周（整周）` : `第${w1}-${to}周（整周）`
+      } else if (startValue) {
+        weeks = parseLitWeeks(startValue)
+        weeksText = formatLitWeeks(weeks)
+        timeText = weeksText ? `第${weeksText}周` : startValue
+      }
+    }
+
+    if (!courseName && !timeText && !room) return
+
+    out.push({
+      id: `${courseCode || 'practice'}-${index + 1}`,
+      termCode: String(row.xnxqdm || '').trim(),
+      courseCode,
+      courseName: courseName || '实践环节',
+      teacher,
+      room,
+      unitType: isDayUnit ? 'day' : 'week',
+      unitLabel,
+      startValue,
+      endValue,
+      weeks,
+      weeksText,
+      timeText,
+      note
+    })
+  })
+  return out
+}
+
+/**
+ * 将整周/实践环节映射为 CourseTable.practice 行（供现有 scheduleExtras 与课表页直接附带展示）。
+ */
+export function litPracticeToTableRows(
+  rows: LitPracticeRow[],
+  firstMonday?: string | null
+): Array<Record<string, string>> {
+  return litPracticeToItems(rows, firstMonday).map((item) => {
+    const rec: Record<string, string> = {
+      课程序号: item.courseCode || item.id,
+      课程名称: item.courseName,
+      周次: item.weeksText,
+      时间: item.timeText
+    }
+    if (item.teacher) rec['指导教师'] = item.teacher
+    if (item.room) rec['地点'] = item.room
+    if (item.note) rec['备注'] = item.note
+    return rec
+  })
+}
+
+/** 将洛阳理工乘方教务课表 + 实践课一步映射为原项目 CourseTable */
+export function litToCourseTable(input: {
+  xnxqdm: string
+  weekRows: LitWeekCourseRow[]
+  practiceRows?: LitPracticeRow[]
+  firstMonday?: string | null
+  fetchedAt?: string
+}): CourseTable {
+  return {
+    fetchedAt: input.fetchedAt || new Date().toISOString(),
+    term: litFormatTermName(input.xnxqdm),
+    courses: litWeekRowsToCourses(input.weekRows),
+    labs: [],
+    practice: litPracticeToTableRows(input.practiceRows || [], input.firstMonday)
+  }
+}
+
+/** 将乘方教务课程成绩（kccjDatas）1:1 映射为 GradeRecord[] */
+export function litGradeRowsToRecords(rows: LitGradeRow[]): GradeRecord[] {
+  const toNullableNumber = (v: unknown): number | null => {
+    if (v === undefined || v === null || String(v).trim() === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) ? n : null
+  }
+  return (rows || []).map((row, index) => {
+    const creditsNum = toNullableNumber(row.xf)
+    return {
+      id: String(row.cjdm ?? `grade-${index + 1}`).trim(),
+      termCode: String(row.xnxqdm ?? '').trim(),
+      termName: String(row.xnxqmc ?? '').trim() || litFormatTermName(String(row.xnxqdm ?? '')),
+      courseName: String(row.kcmc ?? '').trim() || '未命名课程',
+      category: String(row.kcdlmc ?? '').trim(),
+      studyType: String(row.xdfsmc ?? '').trim(),
+      credits: creditsNum ?? 0,
+      scoreText: String(row.zcj ?? '').trim(),
+      scoreNumeric: toNullableNumber(row.zcjfs),
+      gpa: toNullableNumber(row.cjjd),
+      gradingMode: String(row.cjfsmc ?? '').trim(),
+      isActive: String(row.isactive ?? '').trim() === '1'
+    }
+  })
+}
+
+/** 将乘方教务未读通知（getNotRead）映射为原项目 NoticeItem 与正文文本 */
+export function litNoticeRowsToItems(
+  rows: LitNoticeRow[],
+  origin = 'https://lljw.lit.edu.cn'
+): Array<{ item: NoticeItem; bodyText: string }> {
+  const cleanOrigin = origin.replace(/\/+$/, '')
+  return (rows || []).map((row, index) => {
+    const id = String(row.ggdm ?? row.tzdm ?? row.xxdm ?? row.id ?? `lit-notice-${index + 1}`).trim()
+    const title = String(row.bt ?? row.ggbt ?? row.xxbt ?? row.title ?? '').trim() || '教务通知'
+    const rawDate = String(row.fbsj ?? row.cjsj ?? row.fssj ?? row.createTime ?? row.date ?? '').trim()
+    const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(rawDate)
+    const date = dateMatch ? dateMatch[1] : rawDate
+    const dept = String(row.fbdw ?? row.fbr ?? row.dept ?? '').trim() || '教务处'
+    const rawUrl = String(row.url ?? '').trim()
+    const url = rawUrl
+      ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : `${cleanOrigin}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`)
+      : ''
+    const bodyText = String(row.ggnr ?? row.xxnr ?? row.nr ?? row.content ?? '').trim()
+
+    return {
+      item: {
+        source: 'jwc',
+        sourceName: '教务通知',
+        id,
+        title,
+        date,
+        dept,
+        url
+      },
+      bodyText
+    }
+  })
+}
+
+export type GradeSummary = {
+  totalCourses: number
+  activeCourses: number
+  passedCredits: number
+  totalCredits: number
+  weightedGpa: number | null
+  weightedScore: number | null
+}
+
+export function isPassedGrade(item: GradeRecord): boolean {
+  if (item.scoreNumeric !== null) return item.scoreNumeric >= 60
+  if (item.gpa !== null) return item.gpa > 0
+  const t = item.scoreText.trim()
+  if (!t) return false
+  if (/不及格|不合格|未通过|缺考|作弊|取消|缓考/.test(t)) return false
+  return true
+}
+
+/** 汇总成绩列表：优先按有效成绩（isActive）计算加权平均绩点与平均分 */
+export function summarizeGrades(items: GradeRecord[]): GradeSummary {
+  const list = items || []
+  const hasActiveFlag = list.some((x) => x.isActive)
+  const effective = hasActiveFlag ? list.filter((x) => x.isActive) : list
+
+  let gpaCredits = 0
+  let gpaSum = 0
+  let scoreCredits = 0
+  let scoreSum = 0
+  let totalCredits = 0
+  let passedCredits = 0
+
+  for (const item of effective) {
+    const cr = Number.isFinite(item.credits) && item.credits > 0 ? item.credits : 0
+    totalCredits += cr
+    if (isPassedGrade(item)) passedCredits += cr
+    if (cr > 0 && item.gpa !== null && Number.isFinite(item.gpa)) {
+      gpaCredits += cr
+      gpaSum += item.gpa * cr
+    }
+    if (cr > 0 && item.scoreNumeric !== null && Number.isFinite(item.scoreNumeric)) {
+      scoreCredits += cr
+      scoreSum += item.scoreNumeric * cr
+    }
+  }
+
+  return {
+    totalCourses: list.length,
+    activeCourses: effective.length,
+    passedCredits: Math.round(passedCredits * 100) / 100,
+    totalCredits: Math.round(totalCredits * 100) / 100,
+    weightedGpa: gpaCredits > 0 ? Math.round((gpaSum / gpaCredits) * 100) / 100 : null,
+    weightedScore: scoreCredits > 0 ? Math.round((scoreSum / scoreCredits) * 10) / 10 : null
+  }
 }

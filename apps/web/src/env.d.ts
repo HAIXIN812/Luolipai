@@ -31,11 +31,13 @@ declare global {
       airconRequest?: (url: string) => Promise<{ status: number; data: unknown }>
       dormElectricity?: import('./types/dorm-electricity').DormElectricityService
       authorizeDormElectricity?: () => Promise<boolean>
+      authorizeCard?: () => Promise<boolean>
       status: () => Promise<import('./types').SessionStatus>
       login: (schoolLogin?: import('./types').SchoolLogin) => Promise<import('./types').SessionStatus>
       refreshCourses: () => Promise<import('./types').CourseTable>
-      refreshExams: () => Promise<{ fetchedAt: string; exams: import('./types').Exam[] }>
-      refreshNotices: () => Promise<{ fetchedAt: string; items: import('./types').NoticeItem[]; stale?: boolean }>
+      refreshExams: () => Promise<{ fetchedAt: string; exams: import('./types').Exam[]; error?: string }>
+      refreshGrades?: (termCode?: string) => Promise<import('./types').GradeResult>
+      refreshNotices: () => Promise<{ fetchedAt: string; items: import('./types').NoticeItem[]; stale?: boolean; authRequired?: boolean }>
       refreshChargers: (opts?: { poll?: boolean }) => Promise<import('./types').ChargerData>
       /** 充电后端（ADR-006 匿名设备凭证），仅访问 charge.qianze.top */
       chargeStations?: (opts?: { slim?: boolean; onlyFree?: boolean; provider?: string; poll?: boolean }) => Promise<import('./android/lib/charge-core').StationList>
@@ -62,6 +64,7 @@ declare global {
       cached: () => Promise<{
         courses: import('./types').CourseTable | null
         exams: { exams: import('./types').Exam[]; fetchedAt?: string } | null
+        grades?: import('./types').GradeResult | null
         notices: { items: import('./types').NoticeItem[]; fetchedAt?: string } | null
         chargers: import('./types').ChargerData | null
         card: import('./types').CardInfo | null

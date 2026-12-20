@@ -27,6 +27,12 @@ export interface DormElectricityReading {
   remainingKwh: number
   usedKwh: number | null
   quantityUnit: string
+  /** 剩余电费金额（元，洛阳理工智慧用电可选提供） */
+  remainingYuan?: number | null
+  /** 剩余补助电量（度，洛阳理工智慧用电可选提供） */
+  subsidyKwh?: number | null
+  /** 剩余补助金额（元，洛阳理工智慧用电可选提供） */
+  subsidyYuan?: number | null
   fetchedAt: string
 }
 

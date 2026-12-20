@@ -1781,7 +1781,7 @@ async function runTests() {
   assert.equal(dormQuery.reading.remainingKwh, 45.2)
   assert.equal(dormQuery.reading.usedKwh, 100.5)
 
-  // 49. adapters.ts: 9-12 节晚课完整解析与作息时间映射
+  // 49. adapters.ts: 9-12 节晚课完整解析与洛阳理工作息时间映射
   const { sessionsForWeek, periodTime } = await import('../src/adapters.ts')
   const nightTable = {
     fetchedAt: '2026-11-26T00:00:00Z',
@@ -1798,7 +1798,13 @@ async function runTests() {
   assert.equal(nightSessions.length, 1)
   assert.equal(nightSessions[0].start, 9)
   assert.equal(nightSessions[0].end, 12)
-  assert.deepEqual(periodTime(12, new Date('2026-11-26T12:00:00+08:00')), ['20:40', '21:25'])
+  assert.deepEqual(periodTime(1, new Date('2026-11-26T12:00:00+08:00')), ['08:00', '08:45'])
+  assert.deepEqual(periodTime(2, new Date('2026-11-26T12:00:00+08:00')), ['08:55', '09:40'])
+  assert.deepEqual(periodTime(5, new Date('2026-11-26T12:00:00+08:00')), ['14:30', '15:15'])
+  assert.deepEqual(periodTime(6, new Date('2026-11-26T12:00:00+08:00')), ['15:25', '16:10'])
+  assert.deepEqual(periodTime(7, new Date('2026-11-26T12:00:00+08:00')), ['16:30', '17:15'])
+  assert.deepEqual(periodTime(8, new Date('2026-11-26T12:00:00+08:00')), ['17:25', '18:10'])
+  assert.deepEqual(periodTime(12, new Date('2026-11-26T12:00:00+08:00')), ['21:45', '22:30'])
 
   // 50. eams.ts: 带空格的节次区间（"9 - 12" / "9 至 12"）应连续展开不丢中间节次
   const { readFileSync } = await import('node:fs')
@@ -2840,8 +2846,9 @@ async function runTests() {
       sanitizeDiagnosticUrl('https://cas.haust.edu.cn/cas/login;jsessionid=ABCDEF?service=http://jwgl.haust.edu.cn'),
       'https://cas.haust.edu.cn/cas/login;jsessionid=[REDACTED]'
     )
-    const issueUrl = buildGitHubIssueUrl('### test report')
-    assert.ok(issueUrl.startsWith('https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/issues/new?'))
+    assert.equal(buildGitHubIssueUrl('### test report'), '', '未配置仓库时不应指向原河科大仓库')
+    const issueUrl = buildGitHubIssueUrl('### test report', undefined, 'example/luolimiao')
+    assert.ok(issueUrl.startsWith('https://github.com/example/luolimiao/issues/new?'))
     assert.equal(
       classifySchoolPage('https://cas-haust-edu-cn-s.haust.edu.cn/cas/login;jsessionid=ABCDEF?service=https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/'),
       'expired',
@@ -2879,6 +2886,8 @@ async function runTests() {
     }
     try {
       const dau = await import('../src/lib/dau.ts?t=' + Date.now())
+      assert.equal(dau.readDauEnabled(), false, '默认未配置站点时匿名统计必须关闭')
+      dau.setDauWebsiteId('test-umami-site-id')
       dau.writeDauEnabled(true)
       dau.setDauAppVersion('0.3.7')
       dau.trackAppEvent('tab_home')

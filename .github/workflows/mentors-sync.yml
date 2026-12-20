@@ -2,8 +2,6 @@ name: Sync HAUST Mentors Directory
 
 # 每周一 03:30（北京时间）自动抓取各学院官网公开导师名录，有变化才提交 apps/web/src/data/mentors.json。
 on:
-  schedule:
-    - cron: '30 19 * * 0'
   workflow_dispatch:
     inputs:
       target_branch:

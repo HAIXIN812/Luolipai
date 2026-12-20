@@ -37,9 +37,7 @@ function SubShell(props: {
 }
 
 const CORE_NOTICE_FILTERS = [
-  { id: 'jwc', shortName: '教务处' },
-  { id: 'school', shortName: '全校' },
-  { id: 'news', shortName: '新闻' }
+  { id: 'jwc', shortName: '教务处' }
 ]
 
 function localNoticeDate(now: Date, daysAgo = 0) {
@@ -81,8 +79,7 @@ export function NoticesPage(props: {
   const channels = [
     { id: 'all', shortName: '全部' },
     ...(unread > 0 || src === 'unread' ? [{ id: 'unread', shortName: `未读 ${unread}` }] : []),
-    ...CORE_NOTICE_FILTERS,
-    ...collegeSources
+    ...CORE_NOTICE_FILTERS
   ]
   const activeSource = channels.some(({ id }) => id === src) ? src : 'all'
 
@@ -128,32 +125,23 @@ export function NoticesPage(props: {
   return (
     <div className="notices-page">
       <PageHeader
-        title="校园通知"
+        title="教务通知"
         sub={unread > 0 ? `${unread} 条未读` : `全部已读 · 共 ${props.items.length} 条`}
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
+        onBack={props.onBack}
         extra={
-          <>
-            <button
-              ref={searchTrigger}
-              className="iconbtn"
-              type="button"
-              aria-label="搜索通知"
-              aria-expanded={searchOpen}
-              aria-controls={searchOpen ? searchId : undefined}
-              onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}
-            >
-              <Icon name="search" />
-            </button>
-            <button
-              className={`mark-all-btn notice-college-trigger${subscribedColleges.length === 0 ? ' has-dot' : ''}`}
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setPickerOpen(true)}
-            >
-              {collegeSources.length ? `学院(${collegeSources.length})` : '学院'}
-            </button>
-          </>
+          <button
+            ref={searchTrigger}
+            className="iconbtn"
+            type="button"
+            aria-label="搜索通知"
+            aria-expanded={searchOpen}
+            aria-controls={searchOpen ? searchId : undefined}
+            onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}
+          >
+            <Icon name="search" />
+          </button>
         }
       />
       {searchOpen && (
@@ -181,7 +169,7 @@ export function NoticesPage(props: {
       )}
       {!props.refreshing && props.authRequired ? (
         <div className="demo-banner" role="status" style={{ marginBottom: 14 }}>
-          <span className="demo-banner-text">校园网认证已过期，当前显示离线缓存；已缓存正文仍可直接阅读</span>
+          <span className="demo-banner-text">教务登录已过期，当前显示离线缓存；已缓存正文仍可直接阅读</span>
           {props.onLogin ? (
             <button className="demo-banner-btn" type="button" onClick={props.onLogin}>
               去登录
@@ -269,31 +257,81 @@ export function NoticesPage(props: {
 }
 
 export function CardPage(props: {
-  view: { balance: string | null; at: string; stale: boolean } | null
+  view: { balance: string | null; at: string; stale: boolean; context?: string; authRequired?: boolean } | null
+  supported?: boolean
   refreshing: boolean
   onRefresh: () => void
+  onAuthorize?: () => void
+  onOpenHome?: () => void
   onBack: () => void
 }) {
-  const { view } = props
+  const { view, supported } = props
   const at = view?.at ? new Date(view.at) : null
   const atText = at && !Number.isNaN(at.getTime()) ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '—'
+  const subText = view?.balance
+    ? `余额 ¥${view.balance}`
+    : supported
+      ? '授权后自动同步余额'
+      : '安卓端可用'
+
   return (
     <SubShell
-      title="校园卡"
-      sub={view?.balance ? `余额 ¥${view.balance}` : '暂无数据'}
+      title="校园一卡通"
+      sub={subText}
       eyebrow="CAMPUS CARD"
       refreshing={props.refreshing}
       onRefresh={props.onRefresh}
       onBack={props.onBack}
     >
-      <div className="card" style={{ padding: 24, textAlign: 'center' }}>
-        <small>{view?.balance ? '账户余额' : '还没有读到余额'}</small>
-        <div style={{ fontSize: 42, fontWeight: 650, margin: '10px 0', color: 'var(--brand)' }}>
-          {view?.balance ? `¥${view.balance}` : '暂无数据'}
+      {supported && view?.authRequired ? (
+        <div className="demo-banner" role="status" style={{ marginBottom: 14 }}>
+          <span className="demo-banner-text">
+            {view.balance ? '一卡通会话已过期，当前显示上次缓存余额' : '请先授权洛理统一身份认证读取余额'}
+          </span>
+          {props.onAuthorize ? (
+            <button className="demo-banner-btn" type="button" onClick={props.onAuthorize}>
+              去授权
+            </button>
+          ) : null}
         </div>
-        <small>{view?.balance ? `上次同步 ${atText}` : '点右上角刷新重试 · 学校卡片服务偶尔返回“-元”'}</small>
+      ) : null}
+
+      <div className="card" style={{ padding: 24, textAlign: 'center' }}>
+        <small>{view?.balance ? '账户余额' : '校园一卡通余额'}</small>
+        <div style={{ fontSize: 42, fontWeight: 650, margin: '10px 0', color: 'var(--brand)' }}>
+          {view?.balance ? `¥${view.balance}` : supported ? '未授权' : '安卓端可用'}
+        </div>
+        <small style={{ display: 'block', lineHeight: 1.55 }}>
+          {view?.balance
+            ? [view.context, `上次同步 ${atText}`].filter(Boolean).join(' · ')
+            : supported
+              ? '与宿舍电费共用同一套洛理统一身份认证（ids.lit.edu.cn），授权一次两项互通'
+              : '已适配洛阳理工校园一卡通（ecard.lit.edu.cn）；因统一认证跨域限制，打包安装 Android 版后即可应用内扫码查余额'}
+        </small>
       </div>
-      <p className="footer-note">数据来自 i 科大首页卡片，只读，不发起任何支付</p>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+        {supported && props.onAuthorize ? (
+          <button
+            className={view?.balance ? 'softbtn' : 'primary'}
+            type="button"
+            onClick={props.onAuthorize}
+          >
+            {view?.balance ? '重新授权校园一卡通' : '去授权校园一卡通（微信扫码 / 统一认证）'}
+          </button>
+        ) : null}
+        {props.onOpenHome ? (
+          <button
+            className={supported && !view?.balance ? 'softbtn' : 'primary'}
+            type="button"
+            onClick={props.onOpenHome}
+          >
+            {supported ? '打开一卡通服务页（校园码 / 充值 / 账单）' : '在浏览器打开校园一卡通官网'}
+          </button>
+        ) : null}
+      </div>
+
+      <p className="footer-note">只读展示洛阳理工校园一卡通余额，不发起任何支付操作</p>
     </SubShell>
   )
 }

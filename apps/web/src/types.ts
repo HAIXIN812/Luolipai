@@ -159,6 +159,11 @@ export type Slot = {
   weekday: number
   periods: number[]
   room: string
+  /** 教务接口下发的精确上课时间（HH:mm），如乘方教务 qssj/jssj */
+  startTime?: string
+  endTime?: string
+  /** 逐周教室明细（周次 -> 教室名），用于同一课程不同周次换教室 */
+  roomByWeek?: Record<number, string>
 }
 
 export type Course = {
@@ -245,6 +250,7 @@ export type CardInfo = {
   balance: string | null
   context?: string
   stale?: boolean
+  authRequired?: boolean
 }
 
 export type ClassroomWeek = {
@@ -407,4 +413,49 @@ export type AuthResult =
   | ({ ok: false } & AuthFailure)
 
 export type GalleryResult = { saved: boolean; message?: string }
+
+/** 课程成绩单条记录（洛阳理工乘方教务 kccjDatas 1:1 映射） */
+export type GradeRecord = {
+  id: string
+  termCode: string
+  termName: string
+  courseName: string
+  category: string
+  studyType: string
+  credits: number
+  scoreText: string
+  scoreNumeric: number | null
+  gpa: number | null
+  gradingMode: string
+  isActive: boolean
+}
+
+export type GradeResult = {
+  fetchedAt: string
+  total: number
+  items: GradeRecord[]
+  stale?: boolean
+  authRequired?: boolean
+  error?: string
+}
+
+/** 整周/集中实践环节课程（洛阳理工乘方教务 zthbDatas 映射） */
+export type PracticeScheduleItem = {
+  id: string
+  termCode: string
+  courseCode: string
+  courseName: string
+  teacher: string
+  room: string
+  /** "周" 表示起止为周次；"天" 表示起止为 YYYY-MM-DD 日期 */
+  unitType: 'week' | 'day'
+  unitLabel: string
+  startValue: string
+  endValue: string
+  /** 换算后的周次列表（如 [16, 17]），供课表页按周筛选 */
+  weeks: number[]
+  weeksText: string
+  timeText: string
+  note: string
+}
 

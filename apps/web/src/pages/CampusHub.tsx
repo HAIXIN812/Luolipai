@@ -1,41 +1,29 @@
-import { useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
-import type { cardView, chargerView } from '../adapters'
-import type { Exam } from '../types'
-import {
-  CAMPUS_SHORT_LABEL,
-  getCampusBuildings,
-  getCampusPois,
-  type MapCampusId
-} from '../campus-map'
-import { KaiyuanMap } from '../components/KaiyuanMap'
-import mentorsData from '../data/mentors.json'
-
-const MENTOR_TOTAL = (mentorsData.mentors || []).length
-const MENTOR_COLLEGE_COUNT = (mentorsData.colleges || []).length
+import { PageHeader } from '../components/ui'
+import type { cardView } from '../adapters'
+import type { NoticeItem } from '../types'
+import type { DormElectricityResult, DormRoom } from '../types/dorm-electricity'
 
 export type CampusHubProps = {
-  campusId: MapCampusId
   dateText: string
   dayText: string
   week: number
   noticeUnread: number
-  chargers: ReturnType<typeof chargerView>
+  recentNotices?: NoticeItem[]
+  gradesSummary?: { gpaText: string; count: number } | null
   card: ReturnType<typeof cardView>
-  exam: { ex: Exam; days: number | null } | null
+  cardSupported?: boolean
+  dormRoom: DormRoom | null
+  dormElectricity: DormElectricityResult | null
+  dormSupported?: boolean
   refreshing: boolean
   onRefresh: () => void
-  onOpenChargers: () => void
-  onOpenClassrooms: () => void
   onOpenNotices: () => void
-  onOpenSchedule: () => void
-  onOpenExam: () => void
+  onOpenNotice?: (item: NoticeItem) => void
+  onOpenGrades: () => void
   onOpenCard: () => void
-  onOpenGuide: () => void
-  onOpenMentors: () => void
-  onOpenUjing?: () => void
-  onCloseToHome?: () => void
+  onBindDormRoom?: () => void
 }
 
 type CampusOrb = {
@@ -48,208 +36,101 @@ type CampusOrb = {
   onClick: () => void
 }
 
-export function CampusHub(props: CampusHubProps) {
-  const [campusId, setCampusId] = useState<MapCampusId>(props.campusId)
-  const { week, noticeUnread, chargers, card, exam } = props
-  const campusLabel = CAMPUS_SHORT_LABEL[campusId]
-
-  const mapPlaces = useMemo(() => {
-    const named = getCampusBuildings(campusId).filter((b) => b.name && !b.context)
-    const pois = getCampusPois(campusId)
-    return [...named, ...pois].filter(
-      (b) => b.category !== 'express' && b.category !== 'charger' && b.category !== 'bath'
-    )
-  }, [campusId])
-
-  const switchCampus = () => {
-    haptic('light')
-    const next: MapCampusId = campusId === 'kaiyuan' ? 'xiyuan' : 'kaiyuan'
-    setCampusId(next)
-    try {
-      localStorage.setItem('haust-map-campus', next)
-    } catch {
-      /* ignore */
+function formatDormStatus(
+  room: DormRoom | null,
+  result: DormElectricityResult | null,
+  supported?: boolean
+): { value: string; sub: string } {
+  if (!supported) {
+    return { value: '安卓端可用', sub: '已适配洛理智慧用电，点击查看或打开官网' }
+  }
+  if (result?.status === 'ok') {
+    const unit = result.reading.quantityUnit || '度'
+    const label = room ? [room.buildName, room.roomName].filter(Boolean).join(' ') : '已绑定宿舍'
+    const yuanPart = result.reading.remainingYuan != null ? ` · 余额 ¥${result.reading.remainingYuan.toFixed(2)}` : ''
+    return {
+      value: `${result.reading.remainingKwh.toFixed(1)} ${unit}`,
+      sub: `${label}${yuanPart}`
     }
   }
+  if (result?.status === 'auth_required') {
+    const label = room ? [room.buildName, room.roomName].filter(Boolean).join(' ') : ''
+    return { value: '点击授权', sub: label ? `${label} · 需重新授权智慧用电` : '微信扫码或统一认证授权智慧用电' }
+  }
+  if (room) {
+    const label = [room.buildName, room.roomName].filter(Boolean).join(' ')
+    if (result?.status === 'query_failed' || result?.status === 'no_data') {
+      return { value: '点击重试', sub: result.message || label }
+    }
+    return { value: '待刷新', sub: label }
+  }
+  return { value: '点击授权', sub: '授权智慧用电后自动读取宿舍与电量' }
+}
+
+export function CampusHub(props: CampusHubProps) {
+  const { week, dateText, dayText, noticeUnread, card, cardSupported } = props
+  const dormSummary = formatDormStatus(props.dormRoom, props.dormElectricity, props.dormSupported)
+  const cardValue = card?.balance ? `¥${card.balance}` : cardSupported ? '点击授权' : '安卓端可用'
+  const cardSub = card?.balance
+    ? (card.context || '点击查看余额与一卡通服务')
+    : cardSupported
+      ? '与宿舍电费共享统一认证，授权一次两项互通'
+      : '已适配洛理校园一卡通，点击查看或打开官网'
+  const recentNotices = (props.recentNotices || []).slice(0, 3)
 
   const orbTiles: CampusOrb[] = [
     {
-      key: 'chargers',
-      title: '充电桩',
-      desc: chargers ? `空闲 ${chargers.free}/${chargers.total}` : '实时空闲',
-      badge: chargers && chargers.free > 0 ? `${chargers.free}` : undefined,
-      icon: 'bolt',
-      tone: 'teal',
-      onClick: props.onOpenChargers
-    },
-    {
-      key: 'classrooms',
-      title: '空教室',
-      desc: '实时空闲查询',
-      icon: 'grid',
-      tone: 'cyan',
-      onClick: props.onOpenClassrooms
-    },
-    {
-      key: 'mentors',
-      title: '导师查询',
-      desc: `${MENTOR_TOTAL} 位 · ${MENTOR_COLLEGE_COUNT} 院`,
-      icon: 'user',
-      tone: 'indigo',
-      onClick: props.onOpenMentors
-    },
-    {
       key: 'notices',
-      title: '校园资讯',
-      desc: noticeUnread > 0 ? `${noticeUnread} 条未读` : '校内公告',
+      title: '教务通知',
+      desc: noticeUnread > 0 ? `${noticeUnread} 条未读` : '校内教务公告',
       badge: noticeUnread > 0 ? `${noticeUnread}` : undefined,
       icon: 'bell',
       tone: 'rose',
       onClick: props.onOpenNotices
     },
     {
-      key: 'schedule',
-      title: '课表',
-      desc: `第 ${week} 教学周`,
-      icon: 'calendar',
+      key: 'grades',
+      title: '成绩查询',
+      desc: props.gradesSummary
+        ? `${props.gradesSummary.gpaText} · ${props.gradesSummary.count} 门`
+        : '学期成绩与绩点',
+      icon: 'cap',
       tone: 'indigo',
-      onClick: props.onOpenSchedule
+      onClick: props.onOpenGrades
     },
     {
-      key: 'exam',
-      title: '考试日程',
-      desc: exam ? (exam.days == null ? '待定' : exam.days <= 0 ? '今天开考' : `${exam.days} 天后`) : '暂无安排',
-      icon: 'cap',
-      tone: 'violet',
-      onClick: props.onOpenExam
+      key: 'dorm',
+      title: '宿舍电费',
+      desc: dormSummary.value,
+      icon: 'bolt',
+      tone: 'teal',
+      onClick: () => props.onBindDormRoom?.()
     },
     {
       key: 'card',
-      title: '校园卡',
-      desc: card?.balance ? `余额 ¥${card.balance}` : '余额查询',
+      title: '校园一卡通',
+      desc: card?.balance ? `余额 ¥${card.balance}` : cardValue,
       icon: 'card',
       tone: 'amber',
       onClick: props.onOpenCard
-    },
-    campusId === 'xiyuan' && props.onOpenUjing
-      ? {
-          key: 'ujing',
-          title: 'U净洗衣',
-          desc: '西苑专属',
-          icon: 'sparkles',
-          tone: 'teal',
-          onClick: props.onOpenUjing
-        }
-      : {
-          key: 'refresh',
-          title: '同步数据',
-          desc: props.refreshing ? '刷新中…' : '更新全部卡片',
-          icon: 'refresh',
-          tone: 'cyan',
-          onClick: props.onRefresh
-        },
-    {
-      key: 'guide',
-      title: '生存指北',
-      desc: '攻略 / 校园网',
-      icon: 'book',
-      tone: 'green',
-      onClick: props.onOpenGuide
     }
   ]
 
   return (
-    <div className="campus-glass-stage">
-      {/* 底层真实 3D 校园地图（直接透过上方毛玻璃面板折射可见） */}
-      <div className="campus-glass-map-bg">
-        <KaiyuanMap
-          campusId={campusId}
-          places={mapPlaces}
-          selected={null}
-          alwaysShowLabels={false}
-          showBadges={false}
-          viewMode="3d"
-          resetSeq={0}
-          bottomPaddingPx={316}
-          onSelect={() => undefined}
-          onTapEmpty={() => props.onCloseToHome?.()}
-        />
-      </div>
+    <div className="dashboard">
+      <PageHeader
+        title="校园"
+        sub={`洛阳理工学院 · 第 ${week} 周 · ${dateText} ${dayText}`}
+        eyebrow="LIT CAMPUS"
+        refreshing={props.refreshing}
+        onRefresh={props.onRefresh}
+      />
 
-      {/* 顶部悬浮毛玻璃校名 + 日期胶囊 */}
-      <div className="campus-glass-topbar">
-        <button
-          type="button"
-          className="home-campus-header-pill"
-          onClick={switchCampus}
-          aria-label={`当前河南科技大学${campusLabel}校区，点击切换校区`}
+      <section className="card" style={{ padding: '16px 14px 18px', marginBottom: 14 }} aria-label="校园服务快捷入口">
+        <div
+          className="campus-glass-orb-grid"
+          style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
         >
-          <span className="home-campus-badge" aria-hidden="true">
-            <Icon name="home" />
-          </span>
-          <span className="home-campus-header-copy">
-            <span className="home-campus-header-main">
-              <b>河南科技大学 · {campusLabel}校区</b>
-              <span className="home-campus-caret" aria-hidden="true">▾</span>
-            </span>
-            <span className="home-campus-header-sub">
-              {props.dayText} {props.dateText} · 第{week}周
-            </span>
-          </span>
-        </button>
-
-        <div className="home-topbar-right-btns">
-          <button
-            type="button"
-            className="iconbtn home-top-bell"
-            aria-label="搜索导师与学院"
-            onClick={() => {
-              haptic('light')
-              props.onOpenMentors()
-            }}
-          >
-            <Icon name="search" />
-          </button>
-          <button
-            type="button"
-            className="iconbtn home-notices-btn home-top-bell"
-            aria-label={noticeUnread > 0 ? `校园通知，${noticeUnread} 条未读` : '校园通知'}
-            onClick={() => {
-              haptic('light')
-              props.onOpenNotices()
-            }}
-          >
-            <Icon name="bell" />
-            {noticeUnread > 0 ? (
-              <span className="home-notices-dot" aria-hidden="true">
-                {noticeUnread > 99 ? '99+' : noticeUnread}
-              </span>
-            ) : null}
-          </button>
-        </div>
-      </div>
-
-      {/* 底部半透明暗色玻璃「校园服务」3×3 宫格面板 */}
-      <section className="campus-glass-sheet" aria-label="校园服务">
-        <div className="campus-sheet-handle" aria-hidden="true" />
-        <div className="home-services-head">
-          <h3>校园服务</h3>
-          {props.onCloseToHome ? (
-            <button
-              type="button"
-              className="home-services-close"
-              aria-label="回到纯净 3D 地图"
-              onClick={() => {
-                haptic('light')
-                props.onCloseToHome?.()
-              }}
-            >
-              <Icon name="close" />
-            </button>
-          ) : null}
-        </div>
-
-        <div className="campus-glass-orb-grid">
           {orbTiles.map((tile) => (
             <button
               key={tile.key}
@@ -265,28 +146,95 @@ export function CampusHub(props: CampusHubProps) {
                 {tile.badge ? <em className={`campus-hub-orb-badge is-${tile.tone}`}>{tile.badge}</em> : null}
               </span>
               <b>{tile.title}</b>
-              <small>
-                {tile.key === 'chargers' && chargers && chargers.free > 0 ? (
-                  <span className="campus-hub-free-dot" aria-hidden="true" />
-                ) : null}
-                {tile.desc}
-              </small>
+              <small>{tile.desc}</small>
             </button>
           ))}
         </div>
-
-        <button
-          type="button"
-          className="campus-glass-slot-dashed"
-          onClick={() => {
-            haptic('light')
-            props.onOpenGuide()
-          }}
-          aria-label="预留扩展位，点击查看校园生存指北"
-        >
-          <span>+ 预留扩展位 · 待添加</span>
-        </button>
       </section>
+
+      <section aria-label="生活服务状态">
+        <div className="group-label">宿舍电费与一卡通</div>
+        <div className="card" style={{ marginBottom: 14 }}>
+          <button
+            type="button"
+            className="setting taskrow"
+            style={{ width: '100%', textAlign: 'left' }}
+            onClick={() => {
+              haptic('light')
+              props.onBindDormRoom?.()
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b>宿舍电费</b>
+              <br />
+              <small>{dormSummary.sub}</small>
+            </span>
+            <span className="due" style={{ flexShrink: 0, marginRight: 6 }}>{dormSummary.value}</span>
+            <Icon name="arrow" />
+          </button>
+
+          <button
+            type="button"
+            className="setting taskrow"
+            style={{ width: '100%', textAlign: 'left' }}
+            onClick={() => {
+              haptic('light')
+              props.onOpenCard()
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b>校园一卡通</b>
+              <br />
+              <small>{cardSub}</small>
+            </span>
+            <span className="due" style={{ flexShrink: 0, marginRight: 6 }}>
+              {cardValue}
+            </span>
+            <Icon name="arrow" />
+          </button>
+        </div>
+      </section>
+
+      {recentNotices.length > 0 ? (
+        <section aria-label="最新教务通知">
+          <div className="group-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>最新教务通知</span>
+            <button
+              type="button"
+              className="notice-mark-read"
+              onClick={() => {
+                haptic('light')
+                props.onOpenNotices()
+              }}
+            >
+              查看全部
+            </button>
+          </div>
+          <div className="card">
+            {recentNotices.map((n, idx) => (
+              <button
+                key={`${n.id || n.title}-${idx}`}
+                type="button"
+                className="setting taskrow"
+                style={{ width: '100%', textAlign: 'left' }}
+                onClick={() => {
+                  haptic('light')
+                  if (props.onOpenNotice) props.onOpenNotice(n)
+                  else props.onOpenNotices()
+                }}
+              >
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {n.title}
+                  </b>
+                  <small>{[n.dept || n.sourceName || '教务处', n.date].filter(Boolean).join(' · ')}</small>
+                </span>
+                <Icon name="arrow" />
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   )
 }

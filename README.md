@@ -63,14 +63,16 @@ iPhone 可使用 [iOS 原生版（SwiftUI）](./apps/ios)，自签 IPA 和安装
 
 ## 本地开发与构建
 
-### 1. 安装依赖与运行 Web 预览
+### 1. 安装依赖与运行 Web 本地联调（洛阳理工乘方教务）
 
 ```bash
 pnpm install
 pnpm dev:web
 ```
 
-浏览器打开 `http://localhost:5173/?preview=1` 可在离线状态下预览全部界面与交互动效。
+- 浏览器打开 `http://localhost:5183` 即可联调洛阳理工学院教务管理系统（`https://lljw.lit.edu.cn`）。`apps/web/vite.config.ts` 已配置 `/lit-api` 反向代理，并自动重写 `Set-Cookie` 域、路径与 `Secure`/`SameSite` 属性，确保本地 `http://localhost:5183` 正确维护 `JSESSIONID` 会话且规避浏览器 CORS。
+- 打开 `http://localhost:5183/?preview=1` 可在离线状态下预览演示数据与交互动效。
+- **移动端真机打包说明（Capacitor / RN / Cordova）**：浏览器 `fetch` 在真机 WebView 中无法绕开跨源 CORS，也难以可靠维护教务 `JSESSIONID`。教务请求层已抽象出可注入的 `LitFetcher` 接口（见 `apps/web/src/lit/fetcher.ts`）：Capacitor 真机运行时自动切换为内置 `MemoryCookieJar` 的 `createCapacitorLitFetcher()`（基于 `CapacitorHttp`）；若迁移至 React Native 或 Cordova，请按 `LitFetcher` 接口注入支持持久化 CookieJar 的原生 HTTP 客户端。
 
 ### 2. 类型检查与离线单元测试
 

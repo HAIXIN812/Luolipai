@@ -46,8 +46,8 @@ export function buildDemoBundle() {
         category: '公共基础',
         examType: '考试',
         slots: [
-          { weeks: '1-16', weekday: wd, periods: [1, 2], room: '开元公教2-201' },
-          { weeks: '1-16', weekday: nextWd, periods: [3, 4], room: '开元公教2-201' }
+          { weeks: '1-16', weekday: wd, periods: [1, 2], room: '王城教学楼A201' },
+          { weeks: '1-16', weekday: nextWd, periods: [3, 4], room: '王城教学楼A201' }
         ]
       },
       {
@@ -89,7 +89,7 @@ export function buildDemoBundle() {
       type: '闭卷',
       date: todayIsoDate(6),
       time: '09:00-11:00',
-      room: '开元公教3-305',
+      room: '王城教学楼B305',
       seat: '18',
       status: '正常',
       note: ''
@@ -101,7 +101,7 @@ export function buildDemoBundle() {
       type: '闭卷',
       date: todayIsoDate(15),
       time: '14:30-16:30',
-      room: '开元公教2-101',
+      room: '王城教学楼A101',
       seat: '07',
       status: '正常',
       note: ''
@@ -116,7 +116,7 @@ export function buildDemoBundle() {
       title: '【示例】关于本学期期末考试日程与考场查询的通知',
       date: todayIsoDate(0),
       dept: '教务处',
-      url: 'https://jwc.haust.edu.cn/tzgg.htm'
+      url: 'https://lljw.lit.edu.cn/'
     },
     {
       source: 'school',
@@ -243,7 +243,7 @@ export function buildDemoChaoxingCourses() {
 export function getDemoNoticeBody(item: NoticeItem): NoticeBody {
   const bodies: Record<string, string> = {
     'demo-jwc-1':
-      '这是一条演示模式的示例教务通知正文。\n\n登录你的河科大校园账号后，科小喵会自动同步教务处、全校通知、校园新闻与学院通知，并支持点击按需拉取正文与离线缓存阅读。',
+      '这是一条演示模式的示例教务通知正文。\n\n登录你的洛阳理工教务账号后，洛理喵会自动同步乘方教务未读通知，并支持离线缓存阅读。',
     'demo-school-1':
       '这是一条演示模式的示例全校通知。\n\n在真实模式下，支持校园网直连与校外 WebVPN 自动切换，所有已读状态和缓存内容仅保存在你的本机设备中。',
     'demo-news-1':

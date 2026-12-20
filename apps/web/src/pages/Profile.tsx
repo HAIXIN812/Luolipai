@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom'
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
 import { useAndroidBack } from '../hooks'
-import { readDauEnabled, writeDauEnabled } from '../lib/dau'
+import { isDauConfigured, readDauEnabled, writeDauEnabled } from '../lib/dau'
+import { UPDATE_GITHUB_REPO, isUpdateRepoConfigured } from '../update-config'
 import {
   buildDiagnosticReport,
   buildGitHubIssueUrl,
@@ -44,7 +45,7 @@ const themeLabels: Record<Theme, string> = {
   dark: '深色',
   system: '跟随系统'
 }
-const repository = 'asweopqvcbmbko-cmyk/kexiaomiao'
+const repository = isUpdateRepoConfigured(UPDATE_GITHUB_REPO) ? UPDATE_GITHUB_REPO : ''
 
 type ProfileProps = {
   status: SessionStatus | null
@@ -188,31 +189,27 @@ const credits: Row[] = [
 const privacySections = [
   {
     title: '1. 本地优先与零教务中转服务器',
-    body: '科小喵是一款纯本地运行的开源校园助手。你的教务课表、考试安排、通知缓存、电费读数、校园卡余额与学习通待办均由本机直接与河南科技大学官方系统或超星官方接口通信，不经过开发者或任何第三方中转服务器，开发者在物理上无法接触、查看或存储你的任何校园账号与个人业务数据。'
+    body: '洛理喵是一款纯本地运行的开源校园助手。你的教务课表、实践课安排、通知缓存与学习通待办均由本机直接与洛阳理工学院教务系统或超星官方接口通信，不经过开发者或任何第三方中转服务器。'
   },
   {
-    title: '2. 账号凭据本机硬件加密存储',
-    body: '当你主动勾选「保存密码」时，统一身份认证账号密码与学习通凭据仅保存在本机 Android Keystore（AES-256-GCM）硬件加密存储区中，且应用已禁用系统云备份（allowBackup=false），仅用于断网重连、应用升级后静默续登与电费认证换票。未勾选保存密码时，凭据仅用于当次登录流程，不落盘留存。'
+    title: '2. 账号凭据与密码安全',
+    body: '洛阳理工教务登录密码仅在当次加密登录流程中使用，不在本地明文落盘保存。学习通如勾选记住密码，凭据仅保存在本机硬件加密存储区中，且应用已禁用系统云备份（allowBackup=false）。'
   },
   {
     title: '3. 联网访问范围说明',
-    body: '应用仅在必要时访问以下合法域名：学校官方教务/通知/统一认证/统一支付平台（*.haust.edu.cn）、校园电控平台（17wanxiao.com）、超星学习通官方接口（*.chaoxing.com）、充电桩聚合接口（charge.qianze.top，匿名设备凭证与校园账号完全隔离）、河科汇公开资料库（files.luoyangcampus.cn）、可关闭的匿名统计（cloud.umami.is）以及 GitHub / jsDelivr 云端版本更新清单。'
+    body: '应用仅在必要时访问以下合法域名：洛阳理工学院教务管理系统（lljw.lit.edu.cn）、超星学习通官方接口（*.chaoxing.com），以及你后续主动接入的校园电费/一卡通接口。默认不连接任何外部统计或第三方更新服务器。'
   },
   {
     title: '4. 权限最小化原则',
-    body: '应用不申请通讯录、短信、通话记录、相机或麦克风等敏感权限。定位权限仅在你主动点击地图定位或充电桩步行测距时按需请求，且绝不上传位置坐标；相册写入、通知提醒与未知来源安装权限仅在你使用对应功能时按系统规范申请。'
+    body: '应用不申请通讯录、短信、通话记录、相机、定位或麦克风等敏感权限。相册写入、通知提醒与桌面小组件刷新仅在你主动使用对应功能时按系统规范申请。'
   },
   {
-    title: '5. 匿名活跃与功能热度统计（可一键关闭）',
-    body: '为帮助作者了解每日使用人数与常用功能以便优先维护，应用默认仅发送匿名页面路径、版本号与白名单功能热度计数，绝不采集学号、姓名、Cookie、精准定位或设备硬件号。你可以在下方随时一键关闭，关闭后零统计请求。'
+    title: '5. 随时可控与彻底清除',
+    body: '你可以随时在「我的 → 存储与账号安全」单独退出学习通，或一键彻底销毁本机所有会话、Cookie、诊断日志、桌面小组件数据与账号缓存。'
   },
   {
-    title: '6. 随时可控与彻底清除',
-    body: '你可以随时在「设置 → 退出学习通」单独清除学习通会话与缓存，或在「设置 → 清除登录凭据」一键彻底销毁本机所有已保存凭据、Cookie、诊断日志、桌面小组件数据与账号缓存。项目全部源代码以 MIT 协议公开，欢迎随时审计。'
-  },
-  {
-    title: '7. 非官方开源声明与校方沟通渠道',
-    body: '科小喵为河科大学生自发维护的非官方开源第三方工具，免费无广告，与河南科技大学官方及超星官方无隶属关系。如学校信息中心、相关部门或任何权益方对接口访问方式、数据展示或合规事宜有建议或调整要求，欢迎通过 GitHub 仓库（asweopqvcbmbko-cmyk/kexiaomiao）提交 Issue 联系，我们将第一时间积极响应并配合整改或下架。'
+    title: '6. 非官方开源声明',
+    body: '洛理喵为基于开源项目二次适配的非官方第三方工具，免费无广告，与洛阳理工学院官方及超星官方无隶属关系。'
   }
 ]
 
@@ -590,30 +587,23 @@ export function Profile(props: ProfileProps) {
       ]
     },
     {
-      title: '支持与更多',
+      title: '诊断与更多',
       rows: [
         {
-          title: '支持开发者',
-          value: '共建致谢',
-          icon: 'heart',
-          tone: 'pink' as const,
-          onClick: () => navigate('support')
-        },
-        {
-          title: '反馈交流',
-          value: 'QQ 群',
+          title: '问题诊断与日志',
+          value: '脱敏导出',
           icon: 'chat',
           tone: 'sky' as const,
           onClick: () => navigate('feedback')
         },
-        ...(props.onOpenGuide ? [{
-          title: '河科大生存指北',
-          value: '开源指南',
-          icon: 'book',
-          tone: 'teal' as const,
-          onClick: props.onOpenGuide
-        }] : []),
-        { title: '软件更新', value: updateValue, icon: 'refresh', tone: 'violet', badge: props.hasUpdate, onClick: props.onOpenUpdateSettings }
+        ...(repository ? [{
+          title: '软件更新',
+          value: updateValue,
+          icon: 'refresh',
+          tone: 'violet' as const,
+          badge: props.hasUpdate,
+          onClick: props.onOpenUpdateSettings
+        }] : [])
       ]
     }
   ]
@@ -686,9 +676,9 @@ export function Profile(props: ProfileProps) {
             <Icon name="shield" />
             本地优先 · 开源透明
           </span>
-          <h2>科小喵隐私与数据安全许可</h2>
+          <h2>洛理喵隐私与数据安全许可</h2>
           <p>
-            我们尊重每一位河科大同学的隐私权。科小喵以「最小权限、本机存储、直连学校接口」为核心原则设计，以下是完整的数据处理说明。
+            我们尊重每一位洛阳理工学院同学的隐私权。洛理喵以「最小权限、本机存储、直连学校接口」为核心原则设计，以下是完整的数据处理说明。
           </p>
         </section>
 
@@ -701,29 +691,33 @@ export function Profile(props: ProfileProps) {
           ))}
         </div>
 
-        <section className="pf-card" style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 14.5, fontWeight: 650 }}>匿名使用统计</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-              仅统计日活与功能热度，不含个人信息；关闭后停止一切匿名上报
+        {isDauConfigured() ? (
+          <section className="pf-card" style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 650 }}>匿名使用统计</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                仅统计日活与功能热度，不含个人信息；关闭后停止一切匿名上报
+              </div>
             </div>
-          </div>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="匿名使用统计开关"
-            checked={analyticsEnabled}
-            onChange={(e) => {
-              const next = e.target.checked
-              haptic('light')
-              setAnalyticsEnabled(next)
-              writeDauEnabled(next)
-            }}
-          />
-        </section>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="匿名使用统计开关"
+              checked={analyticsEnabled}
+              onChange={(e) => {
+                const next = e.target.checked
+                haptic('light')
+                setAnalyticsEnabled(next)
+                writeDauEnabled(next)
+              }}
+            />
+          </section>
+        ) : null}
 
         <p className="pf-privacy-foot">
-          本项目遵循 MIT 开源许可协议 · 代码托管于 GitHub ({repository})
+          {repository
+            ? `本项目遵循 MIT 开源许可协议 · 代码托管于 GitHub (${repository})`
+            : '本项目遵循 MIT 开源许可协议 · 默认关闭外部统计与云端上报'}
         </p>
       </div>
     )
@@ -945,6 +939,10 @@ export function Profile(props: ProfileProps) {
     const openIssueWithDiag = () => {
       haptic('light')
       const url = buildGitHubIssueUrl(diagReport)
+      if (!url) {
+        props.onToast?.('暂未配置 GitHub 仓库，请先复制脱敏诊断报告')
+        return
+      }
       window.open(url, '_blank', 'noopener,noreferrer')
     }
     const handleClearDiag = () => {
@@ -956,12 +954,12 @@ export function Profile(props: ProfileProps) {
 
     return (
       <div key="feedback" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="反馈交流" onBack={() => navigate('root')} backLabel="返回设置" />
+        <AppHeader title="问题诊断与日志" onBack={() => navigate('root')} backLabel="返回设置" />
 
         <section className="pf-card pf-support-note">
           <h2>问题诊断与 Bug 反馈</h2>
           <p>
-            遇到教务/学习通登不上、同步异常或闪退时，点下方一键复制脱敏诊断报告再发群或提 Issue，我能一眼定位原因。当前已记录 <strong>{diagCount}</strong> 条日志（已自动抹除学号、手机号、密码、Cookie 与 URL 参数）。
+            遇到教务/学习通登不上、同步异常或闪退时，点下方一键复制脱敏诊断报告便于排查原因。当前已记录 <strong>{diagCount}</strong> 条日志（已自动抹除学号、手机号、密码、Cookie 与 URL 参数）。
           </p>
           <div className="pf-qr-action-bar pf-qr-action-stack" style={{ marginTop: 12 }}>
             <AppGlassButton
@@ -972,14 +970,16 @@ export function Profile(props: ProfileProps) {
             >
               {diagCopied ? '已复制脱敏诊断报告' : '一键复制脱敏诊断报告'}
             </AppGlassButton>
-            <AppGlassButton
-              variant="secondary"
-              block
-              icon={<Icon name="external" />}
-              onClick={openIssueWithDiag}
-            >
-              去 GitHub 提交 Issue（自动带摘要）
-            </AppGlassButton>
+            {repository ? (
+              <AppGlassButton
+                variant="secondary"
+                block
+                icon={<Icon name="external" />}
+                onClick={openIssueWithDiag}
+              >
+                去 GitHub 提交 Issue（自动带摘要）
+              </AppGlassButton>
+            ) : null}
           </div>
           <details style={{ marginTop: 12, fontSize: 12, color: 'var(--muted)' }}>
             <summary style={{ cursor: 'pointer', userSelect: 'none' }}>查看脱敏报告内容 / 清空日志</summary>
@@ -1010,45 +1010,6 @@ export function Profile(props: ProfileProps) {
               </button>
             )}
           </details>
-        </section>
-
-        <section className="pf-card pf-support-note">
-          <h2>{QQ_GROUP_NAME}</h2>
-          <p>
-            遇到 Bug、想提功能建议或使用中有疑问，欢迎加入 QQ 群直接反馈交流。群号：{QQ_GROUP_NUMBER}。
-          </p>
-        </section>
-
-        <section className="pf-card pf-qr-card" aria-label="QQ 交流群二维码">
-          <img className="pf-qr-full-img" src={qqGroupQrImg} alt={`${QQ_GROUP_NAME}二维码`} />
-          <div className="pf-qr-action-bar pf-qr-action-stack">
-            <AppGlassButton
-              variant="primary"
-              block
-              icon={<Icon name={groupCopied ? 'check' : 'copy'} />}
-              onClick={() => copyGroupNumber()}
-            >
-              {groupCopied ? `已复制群号 ${QQ_GROUP_NUMBER}` : `复制 QQ 群号 ${QQ_GROUP_NUMBER}`}
-            </AppGlassButton>
-            {supportsSaveImageToGallery() ? (
-              <AppGlassButton
-                variant="secondary"
-                block
-                disabled={savingGroupQr}
-                icon={<Icon name={groupQrSaved ? 'check' : 'download'} />}
-                onClick={() => saveGroupQrToGallery()}
-              >
-                {savingGroupQr ? '正在保存到相册…' : groupQrSaved ? '已保存到系统相册' : '保存群二维码到相册'}
-              </AppGlassButton>
-            ) : null}
-          </div>
-        </section>
-
-        <section className="pf-card pf-support-note">
-          <h2>加入方式</h2>
-          <p>
-            点击「复制 QQ 群号」后打开 QQ 搜索群号即可加入，也可以保存上方二维码到相册，在 QQ「扫一扫」中从相册识别进群。
-          </p>
         </section>
       </div>
     )
@@ -1086,30 +1047,32 @@ export function Profile(props: ProfileProps) {
             <span className="pf-about-orb pf-about-orb-b" />
           </div>
           <div className="pf-about-hero-copy">
-            <h2>科小喵</h2>
+            <h2>洛理喵</h2>
             <span className="pf-about-hero-ver">{versionName}</span>
           </div>
-          <button
-            type="button"
-            className="pf-about-pill"
-            onClick={() => {
-              haptic('light')
-              props.onOpenUpdateSettings()
-            }}
-          >
-            <span>{props.hasUpdate ? '发现新版本' : '检查更新'}</span>
-            <Icon name="external" />
-          </button>
+          {repository ? (
+            <button
+              type="button"
+              className="pf-about-pill"
+              onClick={() => {
+                haptic('light')
+                props.onOpenUpdateSettings()
+              }}
+            >
+              <span>{props.hasUpdate ? '发现新版本' : '检查更新'}</span>
+              <Icon name="external" />
+            </button>
+          ) : null}
         </section>
 
         <SettingsGroup rows={[
-          {
+          ...(repository ? [{
             title: '项目仓库',
             description: repository,
-            tone: 'neutral',
+            tone: 'neutral' as const,
             external: true,
             onClick: openRepository
-          },
+          }] : []),
           {
             title: '当前学期与教学周',
             description: `第 ${props.week} 教学周${props.term ? ` · ${props.term}` : ''}`,
@@ -1185,10 +1148,10 @@ export function Profile(props: ProfileProps) {
             onClick={() => navigate('about')}
           >
             <span className="pf-app-icon-img-wrap">
-              <img className="pf-app-icon-img" src={appIconUrl} alt="科小喵应用图标" />
+              <img className="pf-app-icon-img" src={appIconUrl} alt="洛理喵应用图标" />
             </span>
             <span className="pf-row-copy">
-              <span className="pf-app-title">科小喵</span>
+              <span className="pf-app-title">洛理喵</span>
               <span className="pf-row-desc">
                 版本 {versionName} · {props.hasUpdate ? <strong className="pf-update-accent">发现新版本</strong> : releaseLabel}
               </span>

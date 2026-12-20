@@ -83,7 +83,7 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
     controller.current = active
     const qrMode = request.platform === 'chaoxing' && request.mode === 'qr'
     let confirmingQr = false
-    let message = school ? '正在连接统一身份认证…' : '正在连接学习通…'
+    let message = school ? '正在连接洛阳理工教务系统…' : '正在连接学习通…'
     setError('')
     setNotice('')
     if (qrMode) {
@@ -214,7 +214,7 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
         <button className="native-login-back" type="button" aria-label="返回" onClick={onClose} disabled={formDisabled}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13" /></svg>
         </button>
-        <span>{school ? '教务系统统一认证' : '超星学习通'}</span>
+        <span>{school ? '洛阳理工教务系统' : '超星学习通'}</span>
       </header>
       <div className="native-login-content">
         <h1 ref={heading} id="native-login-heading" tabIndex={-1}>{school ? '登录教务' : '登录学习通'}</h1>
@@ -267,14 +267,14 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
                   </div>
                 </label>
               )}
-              {(school || mode === 'password') && <label className="native-login-remember">
+              {!school && mode === 'password' && <label className="native-login-remember">
                 <input type="checkbox" role="switch" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
                 记住密码（本机 Keystore 加密保存，支持自动无感续登）
               </label>}
               <button className="primary" type="submit" disabled={mode === 'sms' && !sms}>登录</button>
-              {onManualLogin && (
+              {!school && onManualLogin && (
                 <button className="softbtn" type="button" onClick={() => { cancel(); onManualLogin() }}>
-                  {school ? '在统一身份认证页手动登录' : '在学习通网页手动登录（含机构账号）'}
+                  在学习通网页手动登录（含机构账号）
                 </button>
               )}
             </form>
@@ -287,7 +287,7 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
           {error && !overlay && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p className="native-login-error" role="alert">{error}</p>
-              {onManualLogin && (
+              {!school && onManualLogin && (
                 <button
                   className="softbtn"
                   type="button"

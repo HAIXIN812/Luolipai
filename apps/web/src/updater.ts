@@ -352,7 +352,7 @@ export async function getCurrentAppVersion(): Promise<AppVersionInfo> {
       /* fallback */
     }
   }
-  return { versionCode: 11, versionName: '0.1.10', packageName: 'cn.edu.haust.campusassistant' }
+  return { versionCode: 11, versionName: '0.1.10', packageName: 'cn.edu.lit.campusassistant' }
 }
 
 export async function checkForAppUpdate(options: { includeBeta: boolean; repo?: string }): Promise<UpdateCheckResult> {
@@ -425,7 +425,7 @@ export async function downloadAndInstallRelease(
   const urls = buildApkDownloadUrls(release.apkUrl, release.mirrors)
   const listener = await AppUpdaterNative.addListener('downloadProgress', onProgress)
   try {
-    const filename = `kexiaomiao-${release.versionName}.apk`
+    const filename = `luolimiao-${release.versionName}.apk`
     const downloaded = await AppUpdaterNative.downloadAndVerify({
       urls,
       sha256: release.sha256,

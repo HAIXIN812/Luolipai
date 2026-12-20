@@ -10,7 +10,7 @@ android {
     namespace = "cn.edu.haust.campusassistant"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "cn.edu.haust.campusassistant"
+        applicationId "cn.edu.lit.campusassistant"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 45

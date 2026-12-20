@@ -3,6 +3,8 @@
  * 用于用户在「我的 → 反馈交流」一键复制或附带到 GitHub Issue，加速远程排查登录与同步异常。
  */
 
+import { UPDATE_GITHUB_REPO, isUpdateRepoConfigured } from '../update-config.ts'
+
 const STORAGE_KEY = 'haust.diag.logs.v1'
 const MAX_ENTRIES = 120
 
@@ -128,7 +130,7 @@ export function buildDiagnosticReport(meta: {
   const online = typeof navigator !== 'undefined' ? String(navigator.onLine) : 'unknown'
 
   const headerLines = [
-    '### 科小喵脱敏诊断报告',
+    '### 洛理喵脱敏诊断报告',
     `- 应用版本：${meta.appVersion || 'unknown'}`,
     `- 运行平台：${meta.platform || 'android'} | ${androidMatch ? androidMatch[0] : 'OS unknown'} | ${webviewMatch ? `WebView ${webviewMatch[0]}` : 'WebView unknown'}`,
     `- 网络状态：online=${online}`,
@@ -153,7 +155,12 @@ export function buildDiagnosticReport(meta: {
   return headerLines.join('\n')
 }
 
-export function buildGitHubIssueUrl(report: string, title = '[Bug] 教务/学习通登录或使用问题反馈'): string {
+export function buildGitHubIssueUrl(
+  report: string,
+  title = '[Bug] 教务/学习通登录或使用问题反馈',
+  repo = UPDATE_GITHUB_REPO
+): string {
+  if (!isUpdateRepoConfigured(repo)) return ''
   const compactReport = report.length > 2600 ? `${report.slice(0, 2600)}\n...(已截断，完整日志请粘贴剪贴板)` : report
   const body = [
     '### 问题描述',
@@ -161,5 +168,5 @@ export function buildGitHubIssueUrl(report: string, title = '[Bug] 教务/学习
     '',
     compactReport
   ].join('\n')
-  return `https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`
+  return `https://github.com/${repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`
 }

@@ -1,16 +1,33 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 /**
- * 科小喵 · 匿名日活（DAU）+ 核心功能热度客户端统计（Umami Cloud）
+ * 洛理喵 · 匿名日活（DAU）+ 核心功能热度客户端统计（Umami Cloud，默认关闭）
  *
  * 隐私边界：
- * - 仅上报匿名页面路径、白名单功能名、版本号 tag 与屏幕尺寸
- * - 绝不采集学号、姓名、Cookie、GPS 坐标、搜索词或设备硬件号
- * - 受「我的 → 关于应用 → 隐私许可 → 匿名使用统计」开关统一控制，关闭后零请求
+ * - 未通过 VITE_UMAMI_WEBSITE_ID 配置自有站点 ID 时零请求，彻底不向原项目上报
+ * - 仅在用户主动开启且配置了自有统计站点时才上报匿名路径与版本号
  */
+const ENV_UMAMI_WEBSITE_ID =
+  typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_UMAMI_WEBSITE_ID
+    ? String((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_UMAMI_WEBSITE_ID).trim()
+    : ''
+const ENV_UMAMI_HOSTNAME =
+  typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_UMAMI_HOSTNAME
+    ? String((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_UMAMI_HOSTNAME).trim()
+    : ''
+
 export const UMAMI_ENDPOINT = 'https://cloud.umami.is/api/send'
-export const UMAMI_WEBSITE_ID = 'ff2f33c4-5a34-4789-b055-b695148e5eb8'
-export const UMAMI_HOSTNAME = 'kexiaomiao.app'
+export const UMAMI_WEBSITE_ID = ENV_UMAMI_WEBSITE_ID
+export const UMAMI_HOSTNAME = ENV_UMAMI_HOSTNAME || 'luolimiao.app'
+let runtimeWebsiteId = UMAMI_WEBSITE_ID
+
+export function setDauWebsiteId(websiteId: string): void {
+  runtimeWebsiteId = String(websiteId || '').trim()
+}
+
+export function isDauConfigured(): boolean {
+  return Boolean(runtimeWebsiteId)
+}
 
 export type AppEventName =
   | 'tab_home'
@@ -154,10 +171,11 @@ function getScreenSize(): string {
 }
 
 export function readDauEnabled(): boolean {
+  if (!runtimeWebsiteId) return false
   try {
-    return localStorage.getItem(DAU_ENABLED_KEY) !== '0'
+    return localStorage.getItem(DAU_ENABLED_KEY) === '1'
   } catch {
-    return true
+    return false
   }
 }
 
@@ -195,14 +213,14 @@ async function sendUmami(payload: {
   title: string
   name?: string
 }): Promise<boolean> {
-  if (!UMAMI_WEBSITE_ID || !readDauEnabled()) return false
+  if (!runtimeWebsiteId || !readDauEnabled()) return false
   const day = todayLocal()
   const cacheToken = readDailyCacheToken(day)
 
   const body = {
     type: 'event',
     payload: {
-      website: UMAMI_WEBSITE_ID,
+      website: runtimeWebsiteId,
       hostname: UMAMI_HOSTNAME,
       language: 'zh-CN',
       screen: getScreenSize(),

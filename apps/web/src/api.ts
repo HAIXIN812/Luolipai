@@ -18,6 +18,7 @@ import type {
   CourseTable,
   Exam,
   GalleryResult,
+  GradeResult,
   NoticeBody,
   NoticeItem,
   SchoolLogin,
@@ -38,7 +39,9 @@ const haust = (): Partial<Haust> | undefined => (typeof window !== 'undefined' ?
 export const isConnected = () => !!haust()
 export const supportsChaoxing = () => !!haust()?.chaoxingDashboard
 export const supportsNativeAuth = () => !!haust()?.nativeAuth
+export const supportsGrades = () => !!haust()?.refreshGrades
 export const supportsDormElectricity = () => !!haust()?.dormElectricity
+export const supportsCardAuth = () => !!haust()?.authorizeCard
 export const supportsSaveImageToGallery = () => !!haust()?.saveImageToGallery
 
 /**
@@ -103,11 +106,13 @@ export const data = {
   },
   dormElectricity: () => guard<DormElectricityResult | null>(() => haust()?.dormElectricity?.query() ?? Promise.resolve(null), null),
   authorizeDormElectricity: () => guard(() => haust()?.authorizeDormElectricity?.() ?? Promise.resolve(false), false),
+  authorizeCard: () => guard(() => haust()?.authorizeCard?.() ?? Promise.resolve(false), false),
   status: () => guard<SessionStatus | null>(haust()?.status, null),
   login: (schoolLogin?: SchoolLogin) => guard<SessionStatus | null>(() => haust()?.login?.(schoolLogin) ?? Promise.resolve(null), null),
   courses: () => guard<CourseTable | null>(haust()?.refreshCourses, null),
-  exams: () => guard<{ fetchedAt: string; exams: Exam[] } | null>(haust()?.refreshExams, null),
-  notices: () => guard<{ fetchedAt: string; items: NoticeItem[]; stale?: boolean } | null>(haust()?.refreshNotices, null),
+  exams: () => guard<{ fetchedAt: string; exams: Exam[]; error?: string } | null>(haust()?.refreshExams, null),
+  grades: (termCode?: string) => guard<GradeResult | null>(() => haust()?.refreshGrades?.(termCode) ?? Promise.resolve(null), null),
+  notices: () => guard<{ fetchedAt: string; items: NoticeItem[]; stale?: boolean; authRequired?: boolean } | null>(haust()?.refreshNotices, null),
   chargers: async (opts?: { poll?: boolean }): Promise<ChargerData | null> => haust()?.refreshChargers?.(opts) ?? null,
   tasks: async (_force = false): Promise<TaskData | null> => null,
   card: () => guard<CardInfo | null>(haust()?.refreshCard, null),

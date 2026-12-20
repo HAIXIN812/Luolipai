@@ -25,6 +25,7 @@ mobile/android/keystore.properties
 .env.*
 !.env.example
 *.tmp
+*.har
 Thumbs.db
 
 # Historical Windows packages and local data snapshots

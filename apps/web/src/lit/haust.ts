@@ -1,0 +1,673 @@
+/**
+ * 洛阳理工学院（乘方教务）window.haust 数据适配层
+ *
+ * - 浏览器 / Vite 本地联调：通过 createLitHaust({ transport: 'browser' }) 直接提供完整的 window.haust。
+ * - Capacitor 原生外壳：通过 createLitHaustOverrides(androidApi, { transport: 'capacitor' })
+ *   仅覆盖教务相关方法（登录/会话/课表/考试/成绩/教务通知/登出），保留充电桩、宿舍电费、学习通等既有能力。
+ * - 支持通过 options.fetcher 注入任意原生 HTTP / CookieJar 实现或测试桩。
+ */
+import type { Haust } from '../api.ts'
+import type {
+  AuthOptions,
+  AuthRequest,
+  AuthResult,
+  CaptchaAnswer,
+  CardInfo,
+  ChargerData,
+  CourseTable,
+  Exam,
+  GradeResult,
+  NoticeBody,
+  NoticeItem,
+  PracticeScheduleItem,
+  SchoolLogin,
+  SessionStatus
+} from '../types.ts'
+import {
+  litFirstMonday,
+  litGradeRowsToRecords,
+  litNoticeRowsToItems,
+  litPracticeToItems,
+  litSemesterDateRange,
+  litToCourseTable,
+  litWeekOfDate
+} from '../adapters.ts'
+import {
+  assertNotAborted,
+  AuthFlowError,
+  classifyAuthError,
+  waitForAuthInput
+} from '../android/lib/auth-flow.ts'
+import { LitApiError, LitAuthExpiredError, LitClient } from './client.ts'
+import { createLitCapacitorCardService } from './card.ts'
+import { createLitCapacitorDormService } from './dorm.ts'
+import {
+  createBrowserLitFetcher,
+  createCapacitorLitFetcher,
+  LIT_ORIGIN,
+  type LitFetcher
+} from './fetcher.ts'
+
+const CACHE_PREFIX = 'lit.cache.'
+
+type CachedCalendar = {
+  xnxqdm: string
+  firstMonday: string
+  resolvedAt: string
+}
+
+export interface CreateLitHaustOptions {
+  /** 自定义 HTTP 传输层（优先级最高；真机打包或单测可直接注入支持 CookieJar 的实现） */
+  fetcher?: LitFetcher
+  /** 未传 fetcher 时的内置传输层选择 */
+  transport?: 'browser' | 'capacitor'
+  /** 浏览器代理前缀，默认读取 VITE_LIT_BASE 或 '/lit-api' */
+  basePath?: string
+  /** 教务源站地址，默认 https://lljw.lit.edu.cn */
+  origin?: string
+}
+
+function readCache<T>(key: string): T | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(`${CACHE_PREFIX}${key}`)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+function writeCache<T>(key: string, value: T): T {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(value))
+    }
+  } catch {
+    // Storage quota or private mode
+  }
+  return value
+}
+
+function clearLitCache(): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const toRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(CACHE_PREFIX)) toRemove.push(k)
+    }
+    for (const k of toRemove) localStorage.removeItem(k)
+  } catch {
+    // ignore
+  }
+}
+
+function formatYearMonthOffset(base: Date, monthOffset: number): string {
+  const d = new Date(base.getFullYear(), base.getMonth() + monthOffset, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+function resolveDefaultBasePath(explicit?: string): string {
+  if (explicit) return explicit
+  try {
+    const envBase = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_LIT_BASE
+    if (envBase) return envBase
+  } catch {
+    // Non-Vite runtime (e.g. Node unit tests)
+  }
+  return '/lit-api'
+}
+
+function resolveFetcher(options: CreateLitHaustOptions): LitFetcher {
+  if (options.fetcher) return options.fetcher
+  if (options.transport === 'capacitor') {
+    return createCapacitorLitFetcher(options.origin || LIT_ORIGIN)
+  }
+  return createBrowserLitFetcher(resolveDefaultBasePath(options.basePath))
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  return (err as { name?: string }).name === 'AbortError'
+}
+
+/**
+ * 构建洛阳理工教务核心服务，供浏览器全量挂载或 Capacitor 局部覆盖共用。
+ */
+export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
+  const origin = options.origin || LIT_ORIGIN
+  const fetcher = resolveFetcher(options)
+  const client = new LitClient({ fetcher, origin })
+
+  const listeners = new Set<(st: SessionStatus) => void>()
+  const noticeBodies = new Map<string, string>()
+  let sessionVersion = 0
+  let currentSession: SessionStatus | null = readCache<SessionStatus>('session')
+  let calendarCache: CachedCalendar | null = readCache<CachedCalendar>('calendar')
+
+  // 启动时恢复缓存的通知正文映射
+  const savedBodies = readCache<Record<string, string>>('noticeBodies')
+  if (savedBodies) {
+    for (const [k, v] of Object.entries(savedBodies)) {
+      noticeBodies.set(k, v)
+    }
+  }
+
+  function emitSession(st: SessionStatus): SessionStatus {
+    currentSession = st
+    writeCache('session', st)
+    for (const cb of listeners) {
+      try {
+        cb(st)
+      } catch {
+        // ignore listener error
+      }
+    }
+    return st
+  }
+
+  function markLoggedOut(hint?: string): SessionStatus {
+    return emitSession({
+      loggedIn: false,
+      checkedAt: new Date().toISOString(),
+      verified: true,
+      credentialSaved: false,
+      ...(hint ? { hint } : {})
+    })
+  }
+
+  /**
+   * 查询当前月份（并在寒暑假时回退探测邻近月份）获取 xnxqdm 与第一周周一日期。
+   */
+  async function resolveCalendar(signal?: AbortSignal): Promise<CachedCalendar> {
+    const now = new Date()
+    const offsets = [0, -1, 1, -2, 2]
+    for (const offset of offsets) {
+      const month = formatYearMonthOffset(now, offset)
+      const days = await client.getCurMonthCalendar(month, signal)
+      const info = litFirstMonday(days)
+      if (info) {
+        const next: CachedCalendar = {
+          xnxqdm: info.xnxqdm,
+          firstMonday: info.firstMonday,
+          resolvedAt: new Date().toISOString()
+        }
+        calendarCache = next
+        writeCache('calendar', next)
+        return next
+      }
+    }
+    if (calendarCache) return calendarCache
+    throw new LitApiError('未能从教务日历中解析到有效教学周，请稍后重试')
+  }
+
+  async function authenticateSchool(
+    request: Extract<AuthRequest, { platform: 'school' }>,
+    authOptions: AuthOptions
+  ): Promise<AuthResult> {
+    const { signal, onProgress } = authOptions
+    const myVersion = ++sessionVersion
+    try {
+      assertNotAborted(signal)
+      onProgress({ type: 'stage', message: '正在初始化洛阳理工教务会话…' })
+      await client.initSession(signal)
+
+      let captchaMessage = '请输入 4 位图片验证码'
+      for (let attempt = 0; attempt < 6; attempt++) {
+        assertNotAborted(signal)
+        onProgress({ type: 'stage', message: '正在获取验证码…' })
+        const { dataUrl } = await client.getCaptcha(signal)
+
+        const answer = await waitForAuthInput<CaptchaAnswer>(signal, (respond) => {
+          onProgress({ type: 'captcha', dataUrl, message: captchaMessage, respond })
+        })
+        assertNotAborted(signal)
+
+        if ('refresh' in answer && answer.refresh) {
+          captchaMessage = '已刷新，请输入新的 4 位验证码'
+          continue
+        }
+
+        const code = ('text' in answer ? answer.text : '').trim()
+        if (code.length !== 4) {
+          captchaMessage = '验证码应为 4 位字符，请重新输入'
+          continue
+        }
+
+        onProgress({ type: 'stage', message: '正在加密并验证登录…' })
+        const outcome = await client.login(request.username, request.password, code, signal)
+        assertNotAborted(signal)
+
+        if (outcome.ok) {
+          let currentWeek: number | null = null
+          try {
+            const cal = await resolveCalendar(signal)
+            currentWeek = litWeekOfDate(cal.firstMonday, new Date())
+          } catch {
+            // 登录本身已成功，日历在寒暑假可能为空，不阻断登录成功态
+          }
+          if (myVersion !== sessionVersion) {
+            return { ok: false, reason: 'cancelled', message: '登录已被新操作取消' }
+          }
+          const session = emitSession({
+            loggedIn: true,
+            checkedAt: new Date().toISOString(),
+            url: outcome.url || '/new/welcome.page',
+            currentWeek,
+            verified: true,
+            credentialSaved: false
+          })
+          return { ok: true, platform: 'school', session }
+        }
+
+        if (outcome.requiresSecondAuth || outcome.code === -302) {
+          return {
+            ok: false,
+            reason: 'verification',
+            message: outcome.message || '账号需要二次扫码验证（/new/login/auth），请先在教务网页端完成认证'
+          }
+        }
+
+        const classified = classifyAuthError(outcome.message)
+        if (classified && (classified.reason === 'credentials' || classified.reason === 'locked')) {
+          return { ok: false, reason: classified.reason, message: outcome.message || classified.message }
+        }
+
+        // code === -1 且为验证码错误或未明原因时，刷新验证码留在当前弹窗重试
+        captchaMessage = outcome.message || '验证码或账号有误，请重新输入验证码'
+      }
+
+      return { ok: false, reason: 'captcha', message: '验证码重试次数过多，请稍后再试' }
+    } catch (err) {
+      if (signal.aborted || isAbortError(err)) {
+        return { ok: false, reason: 'cancelled', message: '登录已取消' }
+      }
+      if (err instanceof AuthFlowError) {
+        return { ok: false, ...err.failure }
+      }
+      const message = err instanceof Error ? err.message : '登录请求失败，请检查网络或代理配置'
+      return { ok: false, reason: 'network', message }
+    }
+  }
+
+  async function status(): Promise<SessionStatus> {
+    const myVersion = sessionVersion
+    try {
+      const cal = await resolveCalendar()
+      if (myVersion !== sessionVersion) {
+        return currentSession || { loggedIn: false, checkedAt: new Date().toISOString(), verified: false }
+      }
+      const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
+      return emitSession({
+        loggedIn: true,
+        checkedAt: new Date().toISOString(),
+        url: '/new/welcome.page',
+        currentWeek,
+        verified: true,
+        credentialSaved: false
+      })
+    } catch (err) {
+      if (err instanceof LitAuthExpiredError) {
+        return markLoggedOut('会话已过期，请重新登录')
+      }
+      if (currentSession) {
+        return { ...currentSession, verified: false }
+      }
+      return {
+        loggedIn: false,
+        checkedAt: new Date().toISOString(),
+        verified: false,
+        credentialSaved: false
+      }
+    }
+  }
+
+  async function refreshCourses(): Promise<CourseTable> {
+    const myVersion = sessionVersion
+    try {
+      const cal = await resolveCalendar()
+      const { d1, d2 } = litSemesterDateRange(cal.firstMonday)
+
+      const [weekRows, practiceRes] = await Promise.all([
+        client.getCalendarWeekDatas({ xnxqdm: cal.xnxqdm, zc: '', d1, d2 }),
+        client.getPracticeDatas(cal.xnxqdm).catch((err) => {
+          if (err instanceof LitAuthExpiredError) throw err
+          return { total: 0, rows: [] }
+        })
+      ])
+
+      const table = litToCourseTable({
+        xnxqdm: cal.xnxqdm,
+        weekRows,
+        practiceRows: practiceRes.rows,
+        firstMonday: cal.firstMonday
+      })
+      const practiceItems: PracticeScheduleItem[] = litPracticeToItems(practiceRes.rows, cal.firstMonday)
+
+      if (myVersion === sessionVersion) {
+        writeCache('courses', table)
+        writeCache('practice', practiceItems)
+        const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
+        if (currentSession?.loggedIn && currentWeek !== currentSession.currentWeek) {
+          emitSession({ ...currentSession, currentWeek, checkedAt: new Date().toISOString(), verified: true })
+        }
+      }
+      return table
+    } catch (err) {
+      if (err instanceof LitAuthExpiredError) {
+        markLoggedOut('教务会话已过期')
+      }
+      throw err
+    }
+  }
+
+  async function refreshExams(): Promise<{ fetchedAt: string; exams: Exam[]; error?: string }> {
+    // 当前乘方教务适配未接入考试查询接口，诚实返回空列表
+    return {
+      fetchedAt: new Date().toISOString(),
+      exams: []
+    }
+  }
+
+  async function refreshGrades(termCode = ''): Promise<GradeResult> {
+    const myVersion = sessionVersion
+    const fetchedAt = new Date().toISOString()
+    try {
+      const res = await client.getGrades({ xnxqdm: termCode, page: 1, rows: 500 })
+      const result: GradeResult = {
+        fetchedAt,
+        total: res.total,
+        items: litGradeRowsToRecords(res.rows)
+      }
+      if (myVersion === sessionVersion) {
+        writeCache('grades', result)
+      }
+      return result
+    } catch (err) {
+      if (err instanceof LitAuthExpiredError) {
+        markLoggedOut('教务会话已过期')
+        const cached = readCache<GradeResult>('grades')
+        return {
+          fetchedAt,
+          total: cached?.total ?? 0,
+          items: cached?.items ?? [],
+          stale: Boolean(cached?.items?.length),
+          authRequired: true,
+          error: err.message
+        }
+      }
+      const cached = readCache<GradeResult>('grades')
+      return {
+        fetchedAt,
+        total: cached?.total ?? 0,
+        items: cached?.items ?? [],
+        stale: Boolean(cached?.items?.length),
+        error: err instanceof Error ? err.message : '成绩查询失败'
+      }
+    }
+  }
+
+  async function refreshNotices(): Promise<{
+    fetchedAt: string
+    items: NoticeItem[]
+    stale?: boolean
+    authRequired?: boolean
+  }> {
+    const myVersion = sessionVersion
+    const fetchedAt = new Date().toISOString()
+    try {
+      const rows = await client.getUnreadNotices({ page: 1, rows: 2000 })
+      const mapped = litNoticeRowsToItems(rows, origin)
+      const items = mapped.map((m) => m.item)
+      const bodyDict: Record<string, string> = {}
+      for (const entry of mapped) {
+        if (entry.bodyText) {
+          noticeBodies.set(entry.item.id, entry.bodyText)
+          bodyDict[entry.item.id] = entry.bodyText
+        }
+      }
+      if (myVersion === sessionVersion) {
+        writeCache('notices', { fetchedAt, items })
+        writeCache('noticeBodies', bodyDict)
+      }
+      return { fetchedAt, items }
+    } catch (err) {
+      const cached = readCache<{ fetchedAt: string; items: NoticeItem[] }>('notices')
+      if (err instanceof LitAuthExpiredError) {
+        return {
+          fetchedAt,
+          items: cached?.items ?? [],
+          stale: Boolean(cached?.items?.length),
+          authRequired: true
+        }
+      }
+      return {
+        fetchedAt,
+        items: cached?.items ?? [],
+        stale: true
+      }
+    }
+  }
+
+  async function noticeBody(item: NoticeItem): Promise<NoticeBody | null> {
+    const text = noticeBodies.get(item.id)
+    if (text) {
+      return {
+        title: item.title,
+        text,
+        date: item.date,
+        url: item.url
+      }
+    }
+    return {
+      title: item.title,
+      text: item.url ? '请前往教务系统查看通知全文。' : '该通知暂无正文内容。',
+      date: item.date,
+      url: item.url
+    }
+  }
+
+  async function clearCache(): Promise<boolean> {
+    const preservedSession = currentSession
+    clearLitCache()
+    calendarCache = null
+    noticeBodies.clear()
+    if (preservedSession) writeCache('session', preservedSession)
+    return true
+  }
+
+  async function clearCred(): Promise<boolean> {
+    sessionVersion += 1
+    try {
+      await client.logout()
+    } catch {
+      // 退出登录网络失败时仍需清理本地状态与 Cookie
+      await fetcher.clearCookies?.()
+    }
+    clearLitCache()
+    calendarCache = null
+    noticeBodies.clear()
+    markLoggedOut('已退出登录')
+    return true
+  }
+
+  function cachedAcademic() {
+    return {
+      courses: readCache<CourseTable>('courses'),
+      exams: { exams: [] as Exam[], fetchedAt: undefined as string | undefined },
+      grades: readCache<GradeResult>('grades'),
+      notices: readCache<{ items: NoticeItem[]; fetchedAt?: string }>('notices'),
+      session: currentSession
+    }
+  }
+
+  function onSession(cb: (st: SessionStatus) => void): () => void {
+    listeners.add(cb)
+    return () => {
+      listeners.delete(cb)
+    }
+  }
+
+  return {
+    client,
+    authenticateSchool,
+    status,
+    refreshCourses,
+    refreshExams,
+    refreshGrades,
+    refreshNotices,
+    noticeBody,
+    clearCache,
+    clearCred,
+    cachedAcademic,
+    onSession
+  }
+}
+
+/**
+ * 浏览器 / Web 端完整 window.haust 实现（直连洛阳理工乘方教务，通过可注入 LitFetcher 访问）。
+ */
+export function createLitHaust(options: CreateLitHaustOptions = {}): Haust {
+  const school = createLitSchoolService(options)
+
+  const haust: Haust = {
+    nativeAuth: async (request: AuthRequest, authOptions: AuthOptions): Promise<AuthResult> => {
+      if (request.platform !== 'school') {
+        return { ok: false, reason: 'unsupported', message: '当前模式仅支持洛阳理工教务账号登录' }
+      }
+      return school.authenticateSchool(request, authOptions)
+    },
+    status: () => school.status(),
+    login: async (_schoolLogin?: SchoolLogin): Promise<SessionStatus> => ({
+      loggedIn: false,
+      checkedAt: new Date().toISOString(),
+      verified: false,
+      hint: '请使用带图形验证码的教务登录窗口登录'
+    }),
+    refreshCourses: () => school.refreshCourses(),
+    refreshExams: () => school.refreshExams(),
+    refreshGrades: (termCode?: string) => school.refreshGrades(termCode),
+    refreshNotices: () => school.refreshNotices(),
+    refreshChargers: async (): Promise<ChargerData> => ({
+      fetchedAt: new Date().toISOString(),
+      anchor: { name: '洛阳理工学院', lat: 34.624, lng: 112.422 },
+      rows: [],
+      byArea: {},
+      totals: { points: 0, devices: 0, total: 0, free: 0 },
+      coverageNote: '当前版本未接入充电桩服务'
+    }),
+    refreshCard: async (): Promise<CardInfo> => ({
+      fetchedAt: new Date().toISOString(),
+      balance: null
+    }),
+    noticeBody: async (item: NoticeItem): Promise<NoticeBody> =>
+      (await school.noticeBody(item)) ?? { title: item.title, text: '暂无正文内容', date: item.date, url: item.url },
+    cached: async () => {
+      const ac = school.cachedAcademic()
+      return {
+        courses: ac.courses,
+        exams: ac.exams,
+        grades: ac.grades,
+        notices: ac.notices,
+        chargers: null,
+        card: null,
+        session: ac.session
+      }
+    },
+    openExternal: async (url: string) => {
+      if (!url || typeof window === 'undefined') return false
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return true
+    },
+    credStatus: async () => ({
+      saved: false,
+      username: '',
+      encryptionAvailable: false
+    }),
+    clearCred: () => school.clearCred(),
+    clearCache: () => school.clearCache(),
+    onSession: (cb) => school.onSession(cb)
+  }
+
+  return haust
+}
+
+/**
+ * Capacitor 原生端增量覆盖：仅替换教务相关方法，保留充电桩、宿舍/空调电费、学习通等既有能力。
+ */
+export function createLitHaustOverrides(
+  base: Haust,
+  options: CreateLitHaustOptions = {}
+): Haust {
+  const school = createLitSchoolService({ transport: 'capacitor', ...options })
+  const dorm = createLitCapacitorDormService()
+  const card = createLitCapacitorCardService()
+
+  return {
+    ...base,
+    nativeAuth: async (request: AuthRequest, authOptions: AuthOptions): Promise<AuthResult> => {
+      if (request.platform === 'school') {
+        return school.authenticateSchool(request, authOptions)
+      }
+      if (base.nativeAuth) {
+        return base.nativeAuth(request, authOptions)
+      }
+      return { ok: false, reason: 'unsupported', message: '当前客户端不支持此登录方式' }
+    },
+    status: () => school.status(),
+    login: async (_schoolLogin?: SchoolLogin): Promise<SessionStatus> => ({
+      loggedIn: false,
+      checkedAt: new Date().toISOString(),
+      verified: false,
+      hint: '请通过教务登录窗口完成验证码登录'
+    }),
+    refreshCourses: () => school.refreshCourses(),
+    refreshExams: () => school.refreshExams(),
+    refreshGrades: (termCode?: string) => school.refreshGrades(termCode),
+    refreshNotices: () => school.refreshNotices(),
+    refreshCard: () => card.refresh(),
+    authorizeCard: () => card.authorize(),
+    dormElectricity: dorm,
+    authorizeDormElectricity: () => dorm.authorize(),
+    airconElectricity: undefined,
+    airconRequest: undefined,
+    noticeBody: async (item: NoticeItem): Promise<NoticeBody> => {
+      if (item.source === 'jwc') {
+        const body = await school.noticeBody(item)
+        if (body) return body
+      }
+      return base.noticeBody(item)
+    },
+    cached: async () => {
+      const baseCached = await base.cached().catch(() => null)
+      const ac = school.cachedAcademic()
+      return {
+        courses: ac.courses,
+        exams: ac.exams,
+        grades: ac.grades,
+        notices: ac.notices,
+        chargers: baseCached?.chargers ?? null,
+        card: card.cached(),
+        session: ac.session
+      }
+    },
+    credStatus: async () => ({
+      saved: false,
+      username: '',
+      encryptionAvailable: false
+    }),
+    clearCred: async () => {
+      await dorm.clear()
+      await card.clear()
+      return school.clearCred()
+    },
+    clearCache: async () => {
+      await school.clearCache()
+      await dorm.clear()
+      await card.clear()
+      await base.clearCache().catch(() => false)
+      return true
+    },
+    onSession: (cb) => school.onSession(cb)
+  }
+}

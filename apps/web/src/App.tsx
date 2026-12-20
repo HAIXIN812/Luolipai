@@ -20,16 +20,11 @@ import {
   type UpdateSettings
 } from './updater'
 import { useAndroidBack, useToast } from './hooks'
-import { HAUST_GUIDE_URL } from './campus-map'
-import { Home } from './pages/Home'
-import { DormBinding } from './components/DormBinding'
-import { DormElecBinding } from './components/DormElecBinding'
+import { LIT_ZHYD_BUY_URL, LIT_ZHYD_DETAIL_URL, LIT_ZHYD_HOME_URL } from './lit/dorm-parser'
+import { LIT_ECARD_HOME_URL } from './lit/card-parser'
 import { ImmersiveUpdateView } from './components/ImmersiveUpdateView'
 import { Onboarding } from './components/Onboarding'
-import { HekehuiHub } from './components/HekehuiHub'
 import { CampusHub } from './pages/CampusHub'
-import { MentorsPage } from './pages/MentorsPage'
-import { ContributorHeaderPill } from './components/ContributorSupport'
 import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { clearDiagnosticLogs } from './lib/diagnostics'
 import { buildWidgetSnapshot, syncCampusWidgetSnapshot } from './android/lib/campus-widget'
@@ -62,15 +57,14 @@ import {
 } from './android/lib/native-push'
 import { Schedule } from './pages/Schedule'
 import { Profile, type ProfileSubPage } from './pages/Profile'
-import { ClassroomsPage } from './pages/Classrooms'
 import { CardPage, ExamPage, NoticesPage } from './pages/Subs'
-import { ChargersPage } from './pages/ChargersPage'
+import { GradesPage } from './pages/GradesPage'
 import {
   ReleaseWelcomeModal,
   hasSeenReleaseWelcome,
   markReleaseWelcomeSeen
 } from './components/ReleaseWelcomeModal'
-import { data, events, isConnected, isNativePlatform, supportsChaoxing, supportsChargeBackend, supportsDormElectricity, supportsNativeAuth } from './api'
+import { data, events, isConnected, isNativePlatform, supportsCardAuth, supportsChaoxing, supportsChargeBackend, supportsDormElectricity, supportsGrades, supportsNativeAuth } from './api'
 import { createChargeNotifyPoller, createNativeNotifier } from './android/lib/charge-notify-poller'
 import { clearChargeTrackerQueue, createChargeTracker, setChargeTracker } from './android/lib/charge-track'
 import {
@@ -123,17 +117,18 @@ import {
   scheduleExtras,
   anchorFromSession,
   computeCurrentWeek,
+  summarizeGrades,
   type WeekAnchor,
   weekdayName,
   type ConflictGroup,
 } from './adapters'
 import { applyTheme, readTheme, watchSystemTheme, type Theme } from './theme'
-import type { AuthOptions, AuthRequest, CardInfo, ChaoxingDashboard, ChargerData, CourseTable, Exam, NoticeBody, NoticeItem, SchoolLogin, SessionStatus } from './types'
+import type { AuthOptions, AuthRequest, CardInfo, ChaoxingDashboard, ChargerData, CourseTable, Exam, GradeResult, NoticeBody, NoticeItem, SchoolLogin, SessionStatus } from './types'
 import type { AirconRoom, AirconElectricityResult } from './types/aircon-electricity'
 import type { DormRoom, DormElectricityResult } from './types/dorm-electricity'
 
 type Tab = AppTab
-type Sub = null | 'schedule' | 'notices' | 'card' | 'exam' | 'classrooms'
+type Sub = null | 'schedule' | 'notices' | 'card' | 'exam' | 'grades' | 'classrooms'
 
 const READ_KEY = 'haust-kxm-read-v1'
 const VIEW_KEY = 'haust-kxm-sched-view'
@@ -145,8 +140,8 @@ const CHARGER_POLL_MS = 60 * 1000
 const DEFAULT_ANCHOR: WeekAnchor = { week: 10, monday: '2026-11-02' }
 
 const NAV: Array<[Tab, string, string]> = [
-  ['home', '首页', 'home'],
-  ['dashboard', '学习', 'book'],
+  ['home', '课表', 'calendar'],
+  ['dashboard', '学习通', 'book'],
   ['chargers', '校园', 'grid'],
   ['profile', '我的', 'user']
 ]
@@ -468,6 +463,9 @@ export default function App() {
   const [status, setStatus] = useState<SessionStatus | null>(() => initialDemo?.status ?? boot.snapshot?.status ?? null)
   const [table, setTable] = useState<CourseTable | null>(() => initialDemo?.table ?? boot.snapshot?.table ?? null)
   const [exams, setExams] = useState<Exam[]>(() => initialDemo?.exams ?? boot.snapshot?.exams ?? [])
+  const [gradesResult, setGradesResult] = useState<GradeResult | null>(null)
+  const [gradesLoading, setGradesLoading] = useState(false)
+  const gradesRequest = useRef(0)
   const [notices, setNotices] = useState<NoticeItem[]>(() => initialDemo?.notices ?? boot.snapshot?.notices ?? [])
   const [subscribedColleges, setSubscribedColleges] = useState<string[]>(() => readSubscribedColleges())
   const noticeSubscriptionRevision = useRef(0)
@@ -947,6 +945,9 @@ export default function App() {
       setExams(anyC.exams.exams as Exam[])
       updateFingerprint('exam', fingerprintExam(anyC.exams.exams as Exam[]), false)
     }
+    if (anyC.grades?.items?.length) {
+      setGradesResult(anyC.grades as GradeResult)
+    }
     if (anyC.notices?.items?.length) {
       setNotices(anyC.notices.items as NoticeItem[])
       updateFingerprint('notices', fingerprintNotices(anyC.notices.items as NoticeItem[]), false)
@@ -965,6 +966,28 @@ export default function App() {
   /* ---------------- 分层静默刷新（SWR）：不重叠 + 指纹波纹 ---------------- */
   const refreshingRef = useRef<Promise<void> | null>(null)
   const schoolSession = useRef(0)
+
+  const refreshGrades = useCallback(async () => {
+    if (demoModeRef.current || !supportsGrades()) return
+    const reqId = ++gradesRequest.current
+    const sess = schoolSession.current
+    setGradesLoading(true)
+    try {
+      const res = await data.grades('')
+      if (reqId !== gradesRequest.current || sess !== schoolSession.current || demoModeRef.current) return
+      if (res) setGradesResult(res)
+    } finally {
+      if (reqId === gradesRequest.current) setGradesLoading(false)
+    }
+  }, [])
+
+  const refreshCardOnly = useCallback(async () => {
+    if (demoModeRef.current) return
+    const cd = await data.card()
+    if (cd && !demoModeRef.current) {
+      setCard(cd)
+    }
+  }, [])
   const pendingRefreshOptsRef = useRef<{ force: boolean; knownStatus?: SessionStatus } | null>(null)
   /** 课表/考试没拉到时的原因（空串 = 正常），给空状态提示用 */
   const [courseError, setCourseError] = useState('')
@@ -1438,8 +1461,10 @@ export default function App() {
       if (!st.loggedIn && loginRunning.current) {
         schoolSession.current += 1
         dormRequest.current += 1
+        gradesRequest.current += 1
         setTable(null)
         setExams([])
+        setGradesResult(null)
         setCard(null)
         setDormResult(null)
         syncTimesRef.current.dorm = 0
@@ -1449,8 +1474,10 @@ export default function App() {
       setStatus((prev) => {
         if (prev?.studentName && st.studentName && prev.studentName !== st.studentName) {
           dormRequest.current += 1
+          gradesRequest.current += 1
           setTable(null)
           setExams([])
+          setGradesResult(null)
           setCard(null)
           setDormResult(null)
           syncTimesRef.current.dorm = 0
@@ -1772,6 +1799,8 @@ export default function App() {
     setShowDemoTip(false)
     setTable(null)
     setExams([])
+    gradesRequest.current += 1
+    setGradesResult(null)
     setNotices([])
     setChargers(null)
     setCard(null)
@@ -1959,8 +1988,10 @@ export default function App() {
           exitDemoState()
         } else if (options?.username || (prevName && st.studentName && prevName !== st.studentName)) {
           dormRequest.current += 1
+          gradesRequest.current += 1
           setTable(null)
           setExams([])
+          setGradesResult(null)
           setCard(null)
           setDormResult(null)
           syncTimesRef.current.dorm = 0
@@ -2093,8 +2124,8 @@ export default function App() {
 
   /* ---------------- 弹窗内容 ---------------- */
   const courseSess = modal?.kind === 'course'
-    ? ((!sub && tab === 'home' ? todaySessions : sessions).find((s) => s.id === modal.id) ??
-        sessions.find((s) => s.id === modal.id) ??
+    ? (sessions.find((s) => s.id === modal.id) ??
+        todaySessions.find((s) => s.id === modal.id) ??
         null)
     : null
   const conflictItems =
@@ -2173,60 +2204,122 @@ export default function App() {
         </Modal>
       )
     }
-    if (modal.kind === 'aircon') {
-      const openWoIHaust = async () => {
-        const res = await data.launchApp('com.lantu.MobileCampus.haust')
-        if (res.launched) {
-          setModal(null)
-        } else {
-          toast('未检测到「我i科大」App，请先安装后再打开')
-        }
-      }
-      return (
-        <Modal title={airconRoom ? '更改绑定宿舍' : '绑定宿舍'} onClose={() => setModal(null)}>
-          <DormBinding room={airconRoom} onSave={saveAirconBinding} />
-          {isNativePlatform() ? (
-            <button
-              className="softbtn"
-              style={{ width: '100%', marginTop: 12 }}
-              onClick={() => void openWoIHaust()}
-            >
-              打开「我i科大」充值电费
-            </button>
-          ) : null}
-        </Modal>
-      )
-    }
     if (modal.kind === 'dorm') {
-      const openWoIHaust = async () => {
-        const res = await data.launchApp('com.lantu.MobileCampus.haust')
-        if (res.launched) {
-          setModal(null)
+      if (!supportsDormElectricity()) {
+        return (
+          <Modal title="宿舍电费 · 洛理智慧用电" onClose={() => setModal(null)}>
+            <p className="bodycopy">
+              已适配洛阳理工「智慧用电」（<code>zhyd.sec.lit.edu.cn</code>），支持自动读取绑定楼栋、房间、剩余电量、剩余金额与补助信息。
+            </p>
+            <p className="bodycopy">
+              因该系统需通过洛理统一身份认证（微信扫码或账号滑块验证）鉴权，在电脑浏览器预览中受跨域限制无法直接读取；打包安装 Android 版后即可在应用内一键扫码授权查电费。
+            </p>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => void data.openExternal(LIT_ZHYD_HOME_URL)}
+            >
+              在浏览器打开智慧用电官网
+            </button>
+          </Modal>
+        )
+      }
+      const reading = dormResult?.status === 'ok' ? dormResult.reading : null
+      const syncedAt = reading?.fetchedAt ? new Date(reading.fetchedAt) : null
+      const syncedText =
+        syncedAt && !Number.isNaN(syncedAt.getTime())
+          ? `${String(syncedAt.getHours()).padStart(2, '0')}:${String(syncedAt.getMinutes()).padStart(2, '0')}`
+          : ''
+      const runAuthorize = async () => {
+        toast('正在打开洛理统一身份认证，支持微信扫码或账号登录…')
+        const ok = await data.authorizeDormElectricity()
+        if (ok) {
+          toast('智慧用电授权成功，正在刷新电量与一卡通…')
+          await refreshDorm()
+          void refreshCardOnly()
         } else {
-          toast('未检测到「我i科大」App，请先安装后再打开')
+          toast('未完成智慧用电授权，可重试')
         }
       }
       return (
-        <Modal title={dormRoom ? '更改宿舍电费房间' : '绑定宿舍电费房间'} onClose={() => setModal(null)}>
-          <DormElecBinding
-            room={dormRoom}
-            schoolLoggedIn={Boolean(status?.loggedIn)}
-            onSave={saveDormBinding}
-            onAuthorizeDorm={() => data.authorizeDormElectricity()}
-            onLogin={() => {
-              setModal(null)
-              onLoginTap()
-            }}
-          />
-          {isNativePlatform() ? (
-            <button
-              className="softbtn"
-              style={{ width: '100%', marginTop: 12 }}
-              onClick={() => void openWoIHaust()}
-            >
-              打开「我i科大」充值宿舍电费
-            </button>
-          ) : null}
+        <Modal title="宿舍电费 · 洛理智慧用电" onClose={() => setModal(null)}>
+          {reading ? (
+            <>
+              <div className="detailrows">
+                <p>
+                  <span>绑定楼栋</span>
+                  {reading.room.buildName}
+                </p>
+                <p>
+                  <span>绑定房间</span>
+                  {reading.room.roomName}
+                </p>
+                <p>
+                  <span>剩余电量</span>
+                  <b>{reading.remainingKwh.toFixed(2)} {reading.quantityUnit || '度'}</b>
+                </p>
+                {reading.remainingYuan != null ? (
+                  <p>
+                    <span>剩余金额</span>
+                    ¥{reading.remainingYuan.toFixed(2)}
+                  </p>
+                ) : null}
+                {reading.subsidyKwh != null ? (
+                  <p>
+                    <span>剩余补助</span>
+                    {reading.subsidyKwh.toFixed(2)} 度
+                  </p>
+                ) : null}
+                {reading.subsidyYuan != null ? (
+                  <p>
+                    <span>剩余补助金额</span>
+                    ¥{reading.subsidyYuan.toFixed(2)}
+                  </p>
+                ) : null}
+                {syncedText ? (
+                  <p>
+                    <span>上次同步</span>
+                    {syncedText}
+                  </p>
+                ) : null}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
+                <button className="primary" type="button" onClick={() => void refreshDorm()}>
+                  立即刷新电量
+                </button>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                  <button
+                    className="softbtn"
+                    type="button"
+                    onClick={() => void data.openInApp(LIT_ZHYD_BUY_URL, '自助购电')}
+                  >
+                    自助购电
+                  </button>
+                  <button
+                    className="softbtn"
+                    type="button"
+                    onClick={() => void data.openInApp(LIT_ZHYD_DETAIL_URL, '用电明细')}
+                  >
+                    用电明细
+                  </button>
+                </div>
+                <button className="softbtn" type="button" onClick={() => void runAuthorize()}>
+                  重新授权智慧用电
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="bodycopy">
+                {dormResult && 'message' in dormResult && dormResult.message
+                  ? dormResult.message
+                  : '授权登录洛阳理工「智慧用电」后，无需手动选择楼栋，自动读取你的绑定宿舍与剩余电量、金额及补助。'}
+              </p>
+              <button className="primary" type="button" onClick={() => void runAuthorize()}>
+                去授权智慧用电（微信扫码 / 统一认证）
+              </button>
+            </>
+          )}
         </Modal>
       )
     }
@@ -2262,11 +2355,6 @@ export default function App() {
           course={c}
           week={week}
           conflictsOf={sessions.filter((s) => s.id !== c.id && c.conflictIds.includes(s.id))}
-          onLocateRoom={(room) => {
-            setModal(null)
-            setMapFocusRoom(room)
-            go('home')
-          }}
           onClose={() => setModal(null)}
           onConflict={() => setModal({ kind: 'conflict', id: c.id })}
         />
@@ -2598,106 +2686,83 @@ export default function App() {
         />
       )
     if (!sub && tab === 'chargers') {
-      if (campusSub === 'mentors') {
-        return <MentorsPage onBack={() => setCampusSub(null)} onToast={toast} />
-      }
-      if (campusSub === 'chargers') {
-        return chView ? (
-          <ChargersPage
-            view={chView}
-            refreshing={refreshing}
-            onRefresh={manualRefresh}
-            onBack={() => setCampusSub(null)}
-            toast={toast}
-            openKey={chargerOpenKey}
-            onOpenKey={setChargerOpenKey}
-            refreshError={chargeError}
-            backHandlerRef={chargerBackRef}
-            userLocation={userLocation}
-            locating={locatingUser}
-            onLocate={() => void locateUser()}
-          />
-        ) : (
-          <>
-            <PageHeader
-              title="充电桩"
-              sub="暂无数据"
-              eyebrow="CHARGING PILES"
-              refreshing={refreshing}
-              onRefresh={manualRefresh}
-              onBack={() => setCampusSub(null)}
-            />
-            <Empty title="暂无充电桩数据" sub={chargeError || '请检查网络连接后点击刷新重试。'} icon="bolt">
-              <button className="softbtn" style={{ marginTop: 14 }} onClick={manualRefresh} disabled={refreshing}>
-                <Icon name="refresh" /> {refreshing ? '刷新中…' : '立即刷新'}
-              </button>
-            </Empty>
-          </>
-        )
-      }
-      const savedCampus: 'kaiyuan' | 'xiyuan' = (() => {
-        try {
-          return localStorage.getItem('haust-map-campus') === 'xiyuan' ? 'xiyuan' : 'kaiyuan'
-        } catch {
-          return 'kaiyuan'
-        }
-      })()
+      const gSum = gradesResult?.items?.length ? summarizeGrades(gradesResult.items) : null
+      const gradesTileSummary = gSum
+        ? {
+            gpaText: gSum.weightedGpa !== null ? `GPA ${gSum.weightedGpa.toFixed(2)}` : `${gSum.passedCredits} 学分`,
+            count: gSum.totalCourses
+          }
+        : null
       return (
         <CampusHub
-          campusId={savedCampus}
           dateText={dateText}
           dayText={dayText}
           week={currentWeek}
           noticeUnread={unreadNotices.length}
-          chargers={chView}
+          recentNotices={visibleNotices}
+          gradesSummary={gradesTileSummary}
           card={cdView}
-          exam={nextExam}
+          cardSupported={supportsCardAuth()}
+          dormRoom={dormRoom}
+          dormElectricity={dormResult}
+          dormSupported={supportsDormElectricity()}
           refreshing={refreshing}
           onRefresh={manualRefresh}
-          onOpenChargers={() => setCampusSub('chargers')}
-          onOpenClassrooms={() => {
-            setClassroomInitBuilding(undefined)
-            setClassroomInitCampus(savedCampus === 'xiyuan' ? '西苑' : '开元')
-            setSub('classrooms')
-          }}
           onOpenNotices={() => setSub('notices')}
-          onOpenSchedule={() => setSub('schedule')}
-          onOpenExam={() => setSub('exam')}
-          onOpenCard={() => setSub('card')}
-          onOpenMentors={() => setCampusSub('mentors')}
-          onOpenGuide={() => {
-            void data.openInApp(HAUST_GUIDE_URL, '河科大生存指北').then((ok) => {
-              if (!ok) void data.openExternal(HAUST_GUIDE_URL)
-            })
+          onOpenNotice={openNotice}
+          onOpenGrades={() => {
+            setSub('grades')
+            if (!demoMode && status?.loggedIn && !gradesLoading && !gradesResult?.items?.length) {
+              void refreshGrades()
+            }
           }}
-          onOpenUjing={() => void data.openExternal('weixin://scanqrcode')}
-          onCloseToHome={() => go('home')}
+          onOpenCard={() => setSub('card')}
+          onBindDormRoom={() => {
+            setModal({ kind: 'dorm' })
+          }}
         />
       )
     }
-    if (sub === 'classrooms')
+    if (sub === 'grades')
       return (
-        <ClassroomsPage
-          initialBuilding={classroomInitBuilding}
-          initialCampus={classroomInitCampus}
-          loggedIn={!!status?.loggedIn}
-          onBack={() => {
-            setClassroomInitBuilding(undefined)
-            setClassroomInitCampus(undefined)
-            setSub(null)
-          }}
+        <GradesPage
+          result={gradesResult}
+          loading={gradesLoading}
+          loggedIn={Boolean(status?.loggedIn) && !demoMode}
+          supported={supportsGrades()}
+          onRefresh={() => void refreshGrades()}
+          onBack={() => setSub(null)}
           onLogin={onLoginTap}
-          onLocateBuilding={(room) => {
-            setClassroomInitBuilding(undefined)
-            setClassroomInitCampus(undefined)
-            setMapFocusRoom(room)
-            setSub(null)
-            setTab('home')
-          }}
         />
       )
     if (sub === 'card')
-      return <CardPage view={cdView} refreshing={refreshing} onRefresh={manualRefresh} onBack={() => setSub(null)} />
+      return (
+        <CardPage
+          view={cdView}
+          supported={supportsCardAuth()}
+          refreshing={refreshing}
+          onRefresh={() => void refreshCardOnly()}
+          onAuthorize={supportsCardAuth() ? async () => {
+            toast('正在打开洛理统一身份认证，支持微信扫码或账号登录…')
+            const ok = await data.authorizeCard()
+            if (ok) {
+              toast('校园一卡通授权成功，正在同步余额与电费…')
+              await refreshCardOnly()
+              void refreshDorm({ silent: true })
+            } else {
+              toast('未完成一卡通授权，可重试')
+            }
+          } : undefined}
+          onOpenHome={() => {
+            if (isNativePlatform()) {
+              void data.openInApp(LIT_ECARD_HOME_URL, '校园一卡通')
+            } else {
+              void data.openExternal(LIT_ECARD_HOME_URL)
+            }
+          }}
+          onBack={() => setSub(null)}
+        />
+      )
     if (sub === 'exam')
       return <ExamPage exams={examList} refreshing={refreshing} onRefresh={manualRefresh} onBack={() => setSub(null)} />
     if (sub === 'schedule')
@@ -2774,86 +2839,39 @@ export default function App() {
 
     if (tab === 'home')
       return (
-        <Home
-          dateText={dateText}
-          dayText={dayText}
-          week={currentWeek}
-          todaySessions={todaySessions}
-          exam={nextExam}
-          refreshing={refreshing || !!syncStage}
-          syncMessage={syncBannerText}
-          initialSkeleton={initialSkeleton}
-          demoMode={demoMode}
-          showDemoTip={showDemoTip}
-          onDismissDemoTip={dismissDemoTip}
-          swrCards={swrCards}
-          ripples={ripples}
+        <Schedule
+          week={week}
+          view={view}
+          day={day}
+          todayWeekday={todayWd}
+          isCurrentWeek={week === currentWeek}
+          dateLabel={dateLabel}
+          dateFull={dateFull}
+          sessions={sessions}
+          extras={scheduleExtraItems}
+          conflicts={conflicts}
+          refreshing={refreshing}
           onRefresh={manualRefresh}
-          onOpenNotices={() => setSub('notices')}
-          onOpenDashboard={() => go('dashboard')}
-          onOpenNotice={openNotice}
-          onToast={toast}
-          unreadNotices={unreadNotices}
-          noticeTitles={latestNoticeTitles}
-          chaoxingTodoCount={chaoxingTodoCount}
-          chargers={chView}
-          card={cdView}
-          room={airconRoom}
-          electricity={airconResult}
-          dormRoom={dormRoom}
-          dormElectricity={dormResult}
-          focusRoom={mapFocusRoom}
-          onConsumeFocus={() => setMapFocusRoom(null)}
-          onOpenExternal={(url) => data.openExternal(url)}
-          onOpenGuide={() => {
-            void data.openInApp(HAUST_GUIDE_URL, '河科大生存指北').then((ok) => {
-              if (!ok) void data.openExternal(HAUST_GUIDE_URL)
-            })
+          onWeek={(d) => {
+            weekTouchedRef.current = true
+            setWeek((w) => Math.min(20, Math.max(1, w + d)))
           }}
-          onOpenHekehui={() => {
-            setStudySection('resources')
-            go('dashboard')
+          onSelectWeek={(w) => {
+            weekTouchedRef.current = true
+            setWeek(Math.min(20, Math.max(1, w)))
           }}
-          onOpenChargers={() => {
-            setSub(null)
-            setCampusSub('chargers')
-            setTab('chargers')
+          onReset={() => {
+            weekTouchedRef.current = false
+            setWeek(currentWeek)
+            setDay(todayWd)
           }}
-          onOpenChargerDetail={(rowKey) => {
-            setChargerOpenKey(rowKey)
-            setSub(null)
-            setCampusSub('chargers')
-            setTab('chargers')
+          onView={(v) => {
+            setView(v)
+            lsSet(VIEW_KEY, v)
           }}
-          userLocation={userLocation}
-          locateSeq={locateSeq}
-          locating={locatingUser}
-          onLocateUser={() => locateUser()}
-          onOpenClassrooms={(buildingName, campusId) => {
-            setClassroomInitBuilding(buildingName)
-            setClassroomInitCampus(campusId === 'xiyuan' ? '西苑' : campusId === 'kaiyuan' ? '开元' : undefined)
-            setSub('classrooms')
-          }}
-          onOpenCard={() => setSub('card')}
-          onBindRoom={() => {
-            if (demoMode) {
-              toast('请先登录校园账号，再绑定你的真实宿舍')
-              onLoginTap()
-              return
-            }
-            setModal({ kind: 'aircon' })
-          }}
-          onBindDormRoom={supportsDormElectricity() ? () => {
-            if (demoMode) {
-              toast('请先登录校园账号，再绑定你的真实宿舍')
-              onLoginTap()
-              return
-            }
-            setModal({ kind: 'dorm' })
-          } : undefined}
-          noticeUnread={unread}
-          onOpenSchedule={() => setSub('schedule')}
-          onExam={() => setSub('exam')}
+          onDay={setDay}
+          onCourse={(id) => setModal({ kind: 'course', id })}
+          onConflict={() => setModal({ kind: 'conflict' })}
           loggedIn={!!status?.loggedIn}
           hasTable={hasTable}
           courseError={courseError}
@@ -2861,75 +2879,24 @@ export default function App() {
         />
       )
     if (tab === 'dashboard' || tab === 'resources') {
-      const activeStudy = tab === 'resources' ? 'resources' : studySection
       return (
         <div className="study-hub">
-          <div className="study-hub-switcher" role="tablist" aria-label="学习功能切换">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeStudy === 'chaoxing'}
-              className={`study-hub-tab${activeStudy === 'chaoxing' ? ' is-active' : ''}`}
-              onClick={() => {
-                haptic('light')
-                setStudySection('chaoxing')
-                if (tab === 'resources') setTab('dashboard')
-              }}
-            >
-              <Icon name="book" />
-              <span>学习通</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeStudy === 'resources'}
-              className={`study-hub-tab${activeStudy === 'resources' ? ' is-active' : ''}`}
-              onClick={() => {
-                haptic('light')
-                setStudySection('resources')
-                if (tab === 'resources') setTab('dashboard')
-              }}
-            >
-              <Icon name="folder" />
-              <span>资料 · 河科汇</span>
-            </button>
-          </div>
-          {activeStudy === 'resources' ? (
-            <div className="dashboard">
-              <PageHeader
-                title="资料"
-                sub="河科汇 · 由 砚渡古今 维护"
-                eyebrow="HEKEHUI HUB"
-                refreshing={refreshing}
-                onRefresh={() => {
-                  setHekehuiRefreshSeq((n) => n + 1)
-                  manualRefresh()
-                }}
-                extra={<ContributorHeaderPill contributorId="hekehui" onToast={toast} />}
-              />
-              <HekehuiHub
-                onToast={toast}
-                refreshSignal={hekehuiRefreshSeq}
-              />
-            </div>
-          ) : (
-            <Dashboard
-              dashboard={chaoxingDash}
-              loading={chaoxingLoading || (!demoMode && !examSafeMode && supportsChaoxing() && !chaoxingReady)}
-              courseData={chaoxingCourseData}
-              timetableCourseNames={table?.courses?.map((c) => c.name) || []}
-              demoMode={demoMode}
-              supported={supportsChaoxing()}
-              examSafeMode={examSafeMode}
-              onToggleExamSafeMode={toggleExamSafeMode}
-              onToast={toast}
-              onRefresh={() => void refreshChaoxing({ force: true })}
-              onLogin={() => void loginChaoxing()}
-              onLogout={() => setModal({ kind: 'logoutChaoxing' })}
-              onOpenItem={openChaoxingItem}
-              onLaunchApp={() => void launchChaoxingApp()}
-            />
-          )}
+          <Dashboard
+            dashboard={chaoxingDash}
+            loading={chaoxingLoading || (!demoMode && !examSafeMode && supportsChaoxing() && !chaoxingReady)}
+            courseData={chaoxingCourseData}
+            timetableCourseNames={table?.courses?.map((c) => c.name) || []}
+            demoMode={demoMode}
+            supported={supportsChaoxing()}
+            examSafeMode={examSafeMode}
+            onToggleExamSafeMode={toggleExamSafeMode}
+            onToast={toast}
+            onRefresh={() => void refreshChaoxing({ force: true })}
+            onLogin={() => void loginChaoxing()}
+            onLogout={() => setModal({ kind: 'logoutChaoxing' })}
+            onOpenItem={openChaoxingItem}
+            onLaunchApp={() => void launchChaoxingApp()}
+          />
         </div>
       )
     }
@@ -2949,45 +2916,18 @@ export default function App() {
         chaoxingSupported={supportsChaoxing()}
         chaoxingLoggedIn={!!chaoxingDash?.loggedIn && !demoMode}
         onLogoutChaoxing={() => setModal({ kind: 'logoutChaoxing' })}
-        chargeDevice={supportsChargeBackend() ? {
-          activated: chargeDeviceState.activated,
-          revoked: chargeDeviceState.revoked,
-          userId: chargeDeviceState.userId,
-          favorites: chargeCounts.favorites,
-          subscriptions: chargeCounts.subscriptions,
-          busy: chargeDeviceBusy,
-          onRotate: () => void handleRotateChargeDevice(),
-          onRevoke: () => setModal({ kind: 'revokeChargeDevice' }),
-          ...(isChargeLiveIslandSupported() ? {
-            backgroundPollEnabled: chargeLiveStatus.backgroundPollEnabled,
-            lastPollText: chargeLiveStatus.lastPollAt > 0
-              ? `上次后台检查 ${new Date(chargeLiveStatus.lastPollAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}`
-              : undefined,
-            liveActive: chargeLiveStatus.liveActive,
-            liveSummary: formatChargeLiveSummary(chargeLiveStatus.liveTarget),
-            promotedAllowed: chargeLiveStatus.promotedAllowed,
-            onToggleBackgroundPoll: () => void handleToggleChargeBackgroundPoll(),
-            onStopLiveIsland: () => void handleStopChargeLiveIsland(),
-            onOpenLiveIslandGuide: () => {
-              void refreshChargeDevice()
-              setModal({ kind: 'chargeLiveGuide' })
-            }
-          } : {})
-        } : undefined}
+        chargeDevice={undefined}
         onOpenExternal={(url) => void data.openExternal(url)}
-        onOpenGuide={() => {
-          void data.openInApp(HAUST_GUIDE_URL, '河科大生存指北').then((ok) => {
-            if (!ok) void data.openExternal(HAUST_GUIDE_URL)
-          })
-        }}
         onClearCache={async () => {
           await data.clearCache()
           clearChaoxingState()
           clearDiagnosticLogs()
           clearHomeSnapshot()
           if (!demoMode) {
+            gradesRequest.current += 1
             setTable(null)
             setExams([])
+            setGradesResult(null)
             setNotices([])
             setChargers(null)
             setCard(null)
@@ -3002,6 +2942,7 @@ export default function App() {
           }
           schoolSession.current += 1
           dormRequest.current += 1
+          gradesRequest.current += 1
           await data.clearCache()
           await cancelAllNativePush(true)
           setPushScheduledCount(0)
@@ -3011,6 +2952,7 @@ export default function App() {
           clearHomeSnapshot()
           setTable(null)
           setExams([])
+          setGradesResult(null)
           setCard(null)
           setDormResult(null)
           syncTimesRef.current.dorm = 0
@@ -3073,13 +3015,13 @@ export default function App() {
               <Icon name="cat" />
             </div>
             <div>
-              <b>科小喵</b>
+              <b>洛理喵</b>
               <small>CAMPUS COMPANION</small>
             </div>
           </div>
           <nav>{navButtons}</nav>
           <div className="sidefoot">
-            河南科技大学 · 校园助手
+            洛阳理工学院 · 校园助手
             <br />
             让每一天，井然有序。
             <br />
@@ -3088,7 +3030,7 @@ export default function App() {
           </div>
         </aside>
         <main
-          className={`content${sub === 'schedule' ? ' schedule-page' : ''}${!sub && tab === 'home' ? ' home-map-mode' : ''}`}
+          className={`content${sub === 'schedule' || (!sub && tab === 'home') ? ' schedule-page' : ''}`}
           id="content"
         >
           <PullToRefresh

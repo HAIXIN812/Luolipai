@@ -718,7 +718,9 @@ export function cardView(c: CardInfo | null) {
     at: c.fetchedAt,
     stale: !!c.stale,
     context: c.context,
-    authRequired: !!c.authRequired
+    authRequired: !!c.authRequired,
+    nctWaterUrl: c.nctWaterUrl,
+    waterServiceUrl: c.waterServiceUrl
   }
 }
 

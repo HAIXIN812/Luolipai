@@ -4,6 +4,7 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">zhyd.sec.lit.edu.cn</domain>
         <domain includeSubdomains="false">ecard.lit.edu.cn</domain>
+        <domain includeSubdomains="false">waterecard.lit.edu.cn</domain>
         <domain includeSubdomains="false">ids.lit.edu.cn</domain>
     </domain-config>
 </network-security-config>

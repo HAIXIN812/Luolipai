@@ -2562,7 +2562,9 @@ export const androidApi = {
     if (/^https?:\/\/jwc\.haust\.edu\.cn(?:\/|$)/i.test(target)) {
       target = notices.toWebVpnUrl(target) || target
     }
-    if (!/^https:\/\//.test(target)) return false
+    const isHttps = /^https:\/\//i.test(target)
+    const isLitHttp = /^http:\/\/(?:[a-z0-9-]+\.)*lit\.edu\.cn(?::\d+)?(?:\/|$)/i.test(target)
+    if (!isHttps && !isLitHttp) return false
     if (!canOpenInAppOverlay({ opening: openInAppOpening, authOverlayBusy: authOverlayActive })) {
       log('openInApp busy', { opening: openInAppOpening, authOverlayActive })
       return false

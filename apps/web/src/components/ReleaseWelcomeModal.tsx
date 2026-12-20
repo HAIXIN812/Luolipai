@@ -10,7 +10,7 @@ const QQ_GROUP_NAME = '科小喵校园助手交流群'
 const QQ_GROUP_NUMBER = '1091433495'
 
 export function hasSeenReleaseWelcome(): boolean {
-  // 已切换为洛理喵版本，不再弹出原河科大版本的更新欢迎与 QQ 群弹窗
+  // 已切换为洛理派版本，不再弹出原河科大版本的更新欢迎与 QQ 群弹窗
   return true
 }
 

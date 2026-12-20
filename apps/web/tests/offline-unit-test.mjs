@@ -925,6 +925,12 @@ async function runTests() {
   assert.equal(parseLeftTimeMinutes('剩余271小时7分钟'), 271 * 60 + 7)
   assert.equal(parseLeftTimeMinutes('剩余3天2小时'), 3 * 1440 + 2 * 60)
   assert.equal(parseLeftTimeMinutes('剩余45分钟'), 45)
+  assert.equal(parseLeftTimeMinutes('剩余3天2小时10分30秒'), 3 * 1440 + 2 * 60 + 10)
+  assert.equal(parseLeftTimeMinutes('距截止还有5天'), 5 * 1440)
+  assert.equal(
+    parseLeftTimeMinutes('截止时间：2026-12-25 12:00', new Date(2026, 11, 20, 12, 0, 0).getTime()),
+    5 * 1440
+  )
   assert.equal(parseLeftTimeMinutes('已截止'), null)
 
   const todos = buildChaoxingTodos(
@@ -2847,8 +2853,8 @@ async function runTests() {
       'https://cas.haust.edu.cn/cas/login;jsessionid=[REDACTED]'
     )
     assert.equal(buildGitHubIssueUrl('### test report'), '', '未配置仓库时不应指向原河科大仓库')
-    const issueUrl = buildGitHubIssueUrl('### test report', undefined, 'example/luolimiao')
-    assert.ok(issueUrl.startsWith('https://github.com/example/luolimiao/issues/new?'))
+    const issueUrl = buildGitHubIssueUrl('### test report', undefined, 'example/luolipai')
+    assert.ok(issueUrl.startsWith('https://github.com/example/luolipai/issues/new?'))
     assert.equal(
       classifySchoolPage('https://cas-haust-edu-cn-s.haust.edu.cn/cas/login;jsessionid=ABCDEF?service=https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/'),
       'expired',

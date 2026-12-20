@@ -11,6 +11,8 @@ export type LitCardParseResult =
       status: 'ok'
       balance: string
       validUntil?: string
+      nctWaterUrl?: string
+      waterServiceUrl?: string
       fetchedAt: string
     }
   | { status: 'auth_required'; message: string }
@@ -73,10 +75,30 @@ export function parseLitCardHtml(
   }
 
   const validMatch = /有效期[：:]\s*(\d{4}-\d{2}-\d{2})/.exec(stripTags(source))
+
+  let nctWaterUrl: string | undefined
+  let waterServiceUrl: string | undefined
+  const linkRegex = /<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi
+  let linkMatch: RegExpExecArray | null
+  while ((linkMatch = linkRegex.exec(source)) !== null) {
+    const rawHref = linkMatch[1].replace(/&amp;/gi, '&').trim()
+    const bodyText = stripTags(linkMatch[2])
+    const resolved = /^https?:\/\//i.test(rawHref)
+      ? rawHref
+      : `${LIT_ECARD_ORIGIN}${rawHref.startsWith('/') ? rawHref : `/${rawHref}`}`
+    if (!nctWaterUrl && (/NCT水控/i.test(bodyText) || /waterecard\.lit\.edu\.cn|authenticationNct/i.test(rawHref))) {
+      nctWaterUrl = resolved
+    } else if (!waterServiceUrl && (/用水服务/.test(bodyText) || /\/waterpage\/waterHomePage/i.test(rawHref))) {
+      waterServiceUrl = resolved
+    }
+  }
+
   return {
     status: 'ok',
     balance,
     validUntil: validMatch ? validMatch[1] : undefined,
+    nctWaterUrl,
+    waterServiceUrl,
     fetchedAt
   }
 }

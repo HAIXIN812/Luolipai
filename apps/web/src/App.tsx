@@ -967,13 +967,13 @@ export default function App() {
   const refreshingRef = useRef<Promise<void> | null>(null)
   const schoolSession = useRef(0)
 
-  const refreshGrades = useCallback(async () => {
+  const refreshGrades = useCallback(async (termCode = '') => {
     if (demoModeRef.current || !supportsGrades()) return
     const reqId = ++gradesRequest.current
     const sess = schoolSession.current
     setGradesLoading(true)
     try {
-      const res = await data.grades('')
+      const res = await data.grades(termCode)
       if (reqId !== gradesRequest.current || sess !== schoolSession.current || demoModeRef.current) return
       if (res) setGradesResult(res)
     } finally {
@@ -981,12 +981,13 @@ export default function App() {
     }
   }, [])
 
-  const refreshCardOnly = useCallback(async () => {
-    if (demoModeRef.current) return
+  const refreshCardOnly = useCallback(async (): Promise<CardInfo | null> => {
+    if (demoModeRef.current) return null
     const cd = await data.card()
     if (cd && !demoModeRef.current) {
       setCard(cd)
     }
+    return cd
   }, [])
   const pendingRefreshOptsRef = useRef<{ force: boolean; knownStatus?: SessionStatus } | null>(null)
   /** 课表/考试没拉到时的原因（空串 = 正常），给空状态提示用 */
@@ -2291,14 +2292,20 @@ export default function App() {
                   <button
                     className="softbtn"
                     type="button"
-                    onClick={() => void data.openInApp(LIT_ZHYD_BUY_URL, '自助购电')}
+                    onClick={async () => {
+                      const ok = await data.openInApp(LIT_ZHYD_BUY_URL, '自助购电')
+                      if (!ok) await data.openExternal(LIT_ZHYD_BUY_URL)
+                    }}
                   >
                     自助购电
                   </button>
                   <button
                     className="softbtn"
                     type="button"
-                    onClick={() => void data.openInApp(LIT_ZHYD_DETAIL_URL, '用电明细')}
+                    onClick={async () => {
+                      const ok = await data.openInApp(LIT_ZHYD_DETAIL_URL, '用电明细')
+                      if (!ok) await data.openExternal(LIT_ZHYD_DETAIL_URL)
+                    }}
                   >
                     用电明细
                   </button>
@@ -2730,7 +2737,8 @@ export default function App() {
           loading={gradesLoading}
           loggedIn={Boolean(status?.loggedIn) && !demoMode}
           supported={supportsGrades()}
-          onRefresh={() => void refreshGrades()}
+          onRefresh={() => void refreshGrades('')}
+          onFetchTerm={(code) => void refreshGrades(code)}
           onBack={() => setSub(null)}
           onLogin={onLoginTap}
         />
@@ -2753,11 +2761,33 @@ export default function App() {
               toast('未完成一卡通授权，可重试')
             }
           } : undefined}
-          onOpenHome={() => {
+          onOpenNctWater={supportsCardAuth() ? async () => {
+            let targetUrl = card?.nctWaterUrl || card?.waterServiceUrl
+            if (!targetUrl) {
+              const latest = await refreshCardOnly()
+              targetUrl = latest?.nctWaterUrl || latest?.waterServiceUrl
+            }
+            if (!targetUrl) {
+              toast('请先完成校园一卡通统一身份认证授权…')
+              const ok = await data.authorizeCard()
+              if (!ok) {
+                toast('未完成一卡通授权，请重试')
+                return
+              }
+              const latest = await refreshCardOnly()
+              void refreshDorm({ silent: true })
+              targetUrl = latest?.nctWaterUrl || latest?.waterServiceUrl
+            }
+            const finalUrl = targetUrl || LIT_ECARD_HOME_URL
+            const opened = await data.openInApp(finalUrl, 'NCT 水控')
+            if (!opened) await data.openExternal(finalUrl)
+          } : undefined}
+          onOpenHome={async () => {
             if (isNativePlatform()) {
-              void data.openInApp(LIT_ECARD_HOME_URL, '校园一卡通')
+              const opened = await data.openInApp(LIT_ECARD_HOME_URL, '校园一卡通')
+              if (!opened) await data.openExternal(LIT_ECARD_HOME_URL)
             } else {
-              void data.openExternal(LIT_ECARD_HOME_URL)
+              await data.openExternal(LIT_ECARD_HOME_URL)
             }
           }}
           onBack={() => setSub(null)}
@@ -3015,7 +3045,7 @@ export default function App() {
               <Icon name="cat" />
             </div>
             <div>
-              <b>洛理喵</b>
+              <b>洛理派</b>
               <small>CAMPUS COMPANION</small>
             </div>
           </div>

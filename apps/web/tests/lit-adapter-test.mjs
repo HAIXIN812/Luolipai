@@ -386,6 +386,8 @@ async function main() {
         <span>姓名：张三</span>
         <span>有效期：2028-07-01</span>
       </div>
+      <a href="/waterpage/waterHomePage?openid=DEMO_OPENID&amp;displayflag=1&amp;id=16"><p>用水服务</p></a>
+      <a href="/thirdredirect/thirdurl?redirecturi=http://waterecard.lit.edu.cn:9091/api/v1/app/host_router/authenticationNct/v8h5/User&amp;openid=DEMO_OPENID&amp;displayflag=1&amp;state=bjdk_lylg_face&amp;id=1"><p>NCT水控</p></a>
     </body></html>
   `
   const cardOk = parseLitCardHtml(sampleEcardHtml, 'http://ecard.lit.edu.cn/homesso/openHomePage', '2026-12-20T09:20:00.000Z')
@@ -393,6 +395,14 @@ async function main() {
   if (cardOk.status === 'ok') {
     assert.equal(cardOk.balance, '128.50')
     assert.equal(cardOk.validUntil, '2028-07-01')
+    assert.equal(
+      cardOk.nctWaterUrl,
+      'http://ecard.lit.edu.cn/thirdredirect/thirdurl?redirecturi=http://waterecard.lit.edu.cn:9091/api/v1/app/host_router/authenticationNct/v8h5/User&openid=DEMO_OPENID&displayflag=1&state=bjdk_lylg_face&id=1'
+    )
+    assert.equal(
+      cardOk.waterServiceUrl,
+      'http://ecard.lit.edu.cn/waterpage/waterHomePage?openid=DEMO_OPENID&displayflag=1&id=16'
+    )
   }
 
   const cardErr = parseLitCardHtml(

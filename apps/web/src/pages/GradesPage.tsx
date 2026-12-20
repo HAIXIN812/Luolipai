@@ -40,6 +40,7 @@ export function GradesPage(props: {
   loggedIn: boolean
   supported: boolean
   onRefresh: () => void
+  onFetchTerm?: (termCode: string) => void
   onBack: () => void
   onLogin: () => void
 }) {
@@ -47,12 +48,23 @@ export function GradesPage(props: {
   const items = result?.items ?? []
 
   const [selectedTerm, setSelectedTerm] = useState('all')
+  const [customTerm, setCustomTerm] = useState('')
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const searchId = useId()
   const searchInput = useRef<HTMLInputElement>(null)
   const searchTrigger = useRef<HTMLButtonElement>(null)
+
+  const historyTermOptions = useMemo(() => {
+    const nowYear = new Date().getFullYear()
+    const opts: Array<{ code: string; name: string }> = []
+    for (let y = nowYear; y >= nowYear - 6; y--) {
+      opts.push({ code: `${y}02`, name: `${y}-${y + 1}-2` })
+      opts.push({ code: `${y}01`, name: `${y}-${y + 1}-1` })
+    }
+    return opts
+  }, [])
 
   const terms = useMemo(() => {
     const map = new Map<string, string>()
@@ -97,9 +109,9 @@ export function GradesPage(props: {
   const subTitle = !supported
     ? '当前环境暂不支持成绩查询'
     : items.length
-      ? `共 ${items.length} 门课程${syncTime ? ` · 同步于 ${syncTime}` : ''}`
+      ? `${terms.length > 1 ? `共 ${terms.length} 个学期 · ` : ''}${items.length} 门课程${syncTime ? ` · 同步于 ${syncTime}` : ''}`
       : loading
-        ? '正在拉取教务成绩…'
+        ? '正在拉取全部历史成绩…'
         : loggedIn
           ? '暂无已发布成绩'
           : '登录教务后查看'
@@ -185,7 +197,7 @@ export function GradesPage(props: {
       ) : null}
 
       {!supported ? (
-        <Empty title="当前模式暂未接入成绩查询" sub="请在洛理喵教务适配模式下使用。" icon="cap" />
+        <Empty title="当前模式暂未接入成绩查询" sub="请在洛理派教务适配模式下使用。" icon="cap" />
       ) : !loggedIn && !items.length ? (
         <Empty title="登录后查看学期成绩" sub="将直连洛阳理工学院乘方教务系统拉取个人课程成绩与绩点。" icon="cap">
           <button className="primary" style={{ marginTop: 14 }} type="button" onClick={props.onLogin}>
@@ -239,33 +251,82 @@ export function GradesPage(props: {
           </section>
 
           {/* 学期筛选条 */}
-          {terms.length > 1 ? (
-            <div className="notice-channels" role="group" aria-label="按学期筛选">
+          <div className="notice-channels" role="group" aria-label="按学期筛选">
+            <button
+              type="button"
+              className="notice-channel"
+              aria-pressed={activeTerm === 'all'}
+              onClick={() => {
+                if (activeTerm !== 'all') haptic('light')
+                setSelectedTerm('all')
+              }}
+            >
+              全部学期 ({items.length})
+            </button>
+            {terms.map((t) => (
               <button
+                key={t.code}
                 type="button"
                 className="notice-channel"
-                aria-pressed={activeTerm === 'all'}
+                aria-pressed={activeTerm === t.code}
                 onClick={() => {
-                  if (activeTerm !== 'all') haptic('light')
-                  setSelectedTerm('all')
+                  if (activeTerm !== t.code) haptic('light')
+                  setSelectedTerm(t.code)
                 }}
               >
-                全部学期
+                {t.name}
               </button>
-              {terms.map((t) => (
-                <button
-                  key={t.code}
-                  type="button"
-                  className="notice-channel"
-                  aria-pressed={activeTerm === t.code}
-                  onClick={() => {
-                    if (activeTerm !== t.code) haptic('light')
-                    setSelectedTerm(t.code)
-                  }}
-                >
-                  {t.name}
-                </button>
-              ))}
+            ))}
+          </div>
+
+          {props.onFetchTerm && loggedIn ? (
+            <div
+              className="card"
+              style={{
+                padding: '10px 12px',
+                marginBottom: 14,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8
+              }}
+            >
+              <select
+                aria-label="选择以往学期补查"
+                value={customTerm}
+                onChange={(e) => setCustomTerm(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  height: 36,
+                  borderRadius: 10,
+                  border: '1px solid var(--line)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  padding: '0 10px',
+                  fontSize: 13
+                }}
+              >
+                <option value="">查询全部以往学期成绩…</option>
+                {historyTermOptions.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.name} 学期
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="softbtn"
+                disabled={loading}
+                style={{ height: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
+                onClick={() => {
+                  haptic('light')
+                  props.onFetchTerm?.(customTerm)
+                  if (customTerm) setSelectedTerm(customTerm)
+                  else setSelectedTerm('all')
+                }}
+              >
+                {loading ? '查询中…' : customTerm ? '补查学期' : '同步全部'}
+              </button>
             </div>
           ) : null}
 

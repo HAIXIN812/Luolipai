@@ -135,7 +135,9 @@ export function createLitCapacitorCardService(): LitCardService {
           balance: parsed.balance,
           context: parsed.validUntil ? `有效期至 ${parsed.validUntil}` : '洛阳理工校园一卡通',
           stale: false,
-          authRequired: false
+          authRequired: false,
+          nctWaterUrl: parsed.nctWaterUrl,
+          waterServiceUrl: parsed.waterServiceUrl
         }
         writeCachedCard(info)
         return info
@@ -211,7 +213,7 @@ export function createLitCapacitorCardService(): LitCardService {
     clear: async () => {
       clearCachedCard()
       try {
-        await browser.clearCookiesForHosts({ hosts: 'ecard.lit.edu.cn,ids.lit.edu.cn' })
+        await browser.clearCookiesForHosts({ hosts: 'ecard.lit.edu.cn,waterecard.lit.edu.cn,ids.lit.edu.cn' })
       } catch {
         // ignore
       }

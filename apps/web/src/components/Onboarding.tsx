@@ -19,16 +19,16 @@ export type OnboardingProps = {
 
 const STEPS = [
   {
-    title: '你好，洛理喵',
+    title: '你好，洛理派',
     description: '洛阳理工学院校园助手，先挑一个顺眼的外观主题。'
   },
   {
     title: '校园日常，一屏搞定',
-    description: '查课表、看教务通知、管学习通待办，并预留电费与校园一卡通入口。'
+    description: '课表、成绩、教务通知、学习通、宿舍电费与校园一卡通，全都就手好用。'
   },
   {
     title: '开启有条不紊的校园生活',
-    description: '登录洛阳理工教务系统同步真实课表与通知，也可以先体验示例数据。'
+    description: '登录洛阳理工教务系统同步真实课表与成绩，也可以先体验示例数据。'
   }
 ] as const
 
@@ -42,41 +42,47 @@ const CORE_CARDS = [
   {
     icon: 'calendar',
     tone: 'indigo',
-    title: '洛理真实课表与实践课',
-    desc: '直连乘方教务，自动识别换教室周次、无场地课程与整周实践安排，内置洛阳理工真实作息时间。'
+    title: '洛理课表与成绩查询',
+    desc: '直连乘方教务，内置洛阳理工真实作息，自动识别换教室周次、实践课与分学期绩点。'
   },
   {
     icon: 'book',
     tone: 'sky',
-    title: '超星学习通作业与待办',
+    title: '超星学习通作业待办',
     desc: '集中查看未交作业、测验与考试提醒，不错过任何课程截止时间。'
   },
   {
     icon: 'bell',
     tone: 'amber',
-    title: '教务通知与上课提醒',
-    desc: '同步教务未读通知并离线缓存，支持安卓课表桌面小组件与课前提醒。'
+    title: '教务通知与桌面小组件',
+    desc: '同步教务未读通知并离线缓存，支持安卓桌面课表小组件与课前提醒。'
   },
   {
     icon: 'bolt',
     tone: 'teal',
-    title: '宿舍电费与校园一卡通',
-    desc: '直连洛理智慧用电与校园一卡通，共用统一身份认证，一次扫码自动同步宿舍电量与校园卡余额。'
+    title: '宿舍电费、一卡通与 NCT 水控',
+    desc: '共用洛理统一身份认证，一次扫码同步宿舍电量、校园卡余额并直达 NCT 水控。'
   }
 ] as const
 
 const PRIVACY_BULLETS = [
   {
     icon: 'shield',
-    text: '所有课表与通知由本机直连洛阳理工教务系统（lljw.lit.edu.cn），不经过第三方中转服务器。'
+    tone: 'indigo',
+    title: '本机直连学校系统',
+    desc: '所有课表、成绩、电费与一卡通数据均由本机直连洛阳理工官方系统，无第三方中转。'
   },
   {
     icon: 'storage',
-    text: '教务密码仅在当次加密登录时使用，不明文落盘保存；随时可在「我的」一键清除本地缓存。'
+    tone: 'teal',
+    title: '凭据最小化留存',
+    desc: '教务密码仅在当次加密登录时使用，不明文落盘；随时可在「我的」一键清除缓存。'
   },
   {
     icon: 'check',
-    text: '默认关闭云端统计与自动更新外连，纯粹轻量、免费无广告。'
+    tone: 'sky',
+    title: '纯净免费无上报',
+    desc: '默认关闭云端统计与多余后台外连，清爽无广告，专注校园日常体验。'
   }
 ] as const
 
@@ -134,13 +140,13 @@ export function Onboarding({
   }
 
   return (
-    <div className="oobe" role="region" aria-label="欢迎使用洛理喵">
+    <div className="oobe" role="region" aria-label="欢迎使用洛理派">
       <header className="oobe-top">
         <div className="oobe-brand">
           <span aria-hidden="true">
             <Icon name="cat" />
           </span>
-          <b>洛理喵</b>
+          <b>洛理派</b>
         </div>
 
         <div className="oobe-progress" aria-label={`第 ${currentStep + 1} 步，共 ${total} 步`}>
@@ -190,14 +196,14 @@ export function Onboarding({
           ) : null}
 
           {currentStep === 1 ? (
-            <div className="oobe-v2-feature-grid">
+            <div className="oobe-v2-feature-list">
               {CORE_CARDS.map((card) => (
-                <article key={card.title} className="oobe-panel oobe-v2-feature-card">
-                  <span className={`oobe-v2-feature-ico is-${card.tone}`} aria-hidden="true">
+                <article key={card.title} className="oobe-v2-feature">
+                  <span className={`oobe-v2-ficon is-${card.tone}`} aria-hidden="true">
                     <Icon name={card.icon} />
                   </span>
-                  <div className="oobe-v2-feature-copy">
-                    <b>{card.title}</b>
+                  <div className="oobe-v2-fcopy">
+                    <strong>{card.title}</strong>
                     <p>{card.desc}</p>
                   </div>
                 </article>
@@ -206,20 +212,18 @@ export function Onboarding({
           ) : null}
 
           {currentStep === 2 ? (
-            <div className="oobe-v2-stack">
-              <div className="oobe-panel oobe-v2-card">
-                <div className="oobe-v2-label">本机直连 · 隐私优先</div>
-                <ul className="oobe-v2-privacy-list">
-                  {PRIVACY_BULLETS.map((item) => (
-                    <li key={item.text}>
-                      <span aria-hidden="true">
-                        <Icon name={item.icon} />
-                      </span>
-                      <span>{item.text}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            <div className="oobe-v2-feature-list">
+              {PRIVACY_BULLETS.map((item) => (
+                <article key={item.title} className="oobe-v2-feature">
+                  <span className={`oobe-v2-ficon is-${item.tone}`} aria-hidden="true">
+                    <Icon name={item.icon} />
+                  </span>
+                  <div className="oobe-v2-fcopy">
+                    <strong>{item.title}</strong>
+                    <p>{item.desc}</p>
+                  </div>
+                </article>
+              ))}
             </div>
           ) : null}
         </div>
@@ -239,7 +243,7 @@ export function Onboarding({
             </button>
           ) : replayMode ? (
             <button type="button" className="primary oobe-v2-next" onClick={onSkip}>
-              进入洛理喵
+              进入洛理派
             </button>
           ) : (
             <div className="oobe-v2-final">

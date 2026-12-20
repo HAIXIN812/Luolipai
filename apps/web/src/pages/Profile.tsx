@@ -189,7 +189,7 @@ const credits: Row[] = [
 const privacySections = [
   {
     title: '1. 本地优先与零教务中转服务器',
-    body: '洛理喵是一款纯本地运行的开源校园助手。你的教务课表、实践课安排、通知缓存与学习通待办均由本机直接与洛阳理工学院教务系统或超星官方接口通信，不经过开发者或任何第三方中转服务器。'
+    body: '洛理派是一款纯本地运行的开源校园助手。你的教务课表、实践课安排、通知缓存与学习通待办均由本机直接与洛阳理工学院教务系统或超星官方接口通信，不经过开发者或任何第三方中转服务器。'
   },
   {
     title: '2. 账号凭据与密码安全',
@@ -209,7 +209,7 @@ const privacySections = [
   },
   {
     title: '6. 非官方开源声明',
-    body: '洛理喵为基于开源项目二次适配的非官方第三方工具，免费无广告，与洛阳理工学院官方及超星官方无隶属关系。'
+    body: '洛理派为基于开源项目二次适配的非官方第三方工具，免费无广告，与洛阳理工学院官方及超星官方无隶属关系。'
   }
 ]
 
@@ -676,9 +676,9 @@ export function Profile(props: ProfileProps) {
             <Icon name="shield" />
             本地优先 · 开源透明
           </span>
-          <h2>洛理喵隐私与数据安全许可</h2>
+          <h2>洛理派隐私与数据安全许可</h2>
           <p>
-            我们尊重每一位洛阳理工学院同学的隐私权。洛理喵以「最小权限、本机存储、直连学校接口」为核心原则设计，以下是完整的数据处理说明。
+            我们尊重每一位洛阳理工学院同学的隐私权。洛理派以「最小权限、本机存储、直连学校接口」为核心原则设计，以下是完整的数据处理说明。
           </p>
         </section>
 
@@ -1047,7 +1047,7 @@ export function Profile(props: ProfileProps) {
             <span className="pf-about-orb pf-about-orb-b" />
           </div>
           <div className="pf-about-hero-copy">
-            <h2>洛理喵</h2>
+            <h2>洛理派</h2>
             <span className="pf-about-hero-ver">{versionName}</span>
           </div>
           {repository ? (
@@ -1148,10 +1148,10 @@ export function Profile(props: ProfileProps) {
             onClick={() => navigate('about')}
           >
             <span className="pf-app-icon-img-wrap">
-              <img className="pf-app-icon-img" src={appIconUrl} alt="洛理喵应用图标" />
+              <img className="pf-app-icon-img" src={appIconUrl} alt="洛理派应用图标" />
             </span>
             <span className="pf-row-copy">
-              <span className="pf-app-title">洛理喵</span>
+              <span className="pf-app-title">洛理派</span>
               <span className="pf-row-desc">
                 版本 {versionName} · {props.hasUpdate ? <strong className="pf-update-accent">发现新版本</strong> : releaseLabel}
               </span>

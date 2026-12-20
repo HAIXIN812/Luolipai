@@ -257,11 +257,20 @@ export function NoticesPage(props: {
 }
 
 export function CardPage(props: {
-  view: { balance: string | null; at: string; stale: boolean; context?: string; authRequired?: boolean } | null
+  view: {
+    balance: string | null
+    at: string
+    stale: boolean
+    context?: string
+    authRequired?: boolean
+    nctWaterUrl?: string
+    waterServiceUrl?: string
+  } | null
   supported?: boolean
   refreshing: boolean
   onRefresh: () => void
   onAuthorize?: () => void
+  onOpenNctWater?: () => void
   onOpenHome?: () => void
   onBack: () => void
 }) {
@@ -311,22 +320,31 @@ export function CardPage(props: {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
-        {supported && props.onAuthorize ? (
+        {supported && props.onOpenNctWater ? (
           <button
-            className={view?.balance ? 'softbtn' : 'primary'}
+            className="primary"
             type="button"
-            onClick={props.onAuthorize}
+            onClick={props.onOpenNctWater}
           >
-            {view?.balance ? '重新授权校园一卡通' : '去授权校园一卡通（微信扫码 / 统一认证）'}
+            打开 NCT 水控（饮水 / 淋浴）
           </button>
         ) : null}
         {props.onOpenHome ? (
           <button
-            className={supported && !view?.balance ? 'softbtn' : 'primary'}
+            className={supported ? 'softbtn' : 'primary'}
             type="button"
             onClick={props.onOpenHome}
           >
             {supported ? '打开一卡通服务页（校园码 / 充值 / 账单）' : '在浏览器打开校园一卡通官网'}
+          </button>
+        ) : null}
+        {supported && props.onAuthorize ? (
+          <button
+            className="softbtn"
+            type="button"
+            onClick={props.onAuthorize}
+          >
+            {view?.balance ? '重新授权校园一卡通' : '去授权校园一卡通（微信扫码 / 统一认证）'}
           </button>
         ) : null}
       </div>

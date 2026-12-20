@@ -1,4 +1,4 @@
-name: Build Android APK (洛理喵)
+name: Build Android APK (洛理派)
 
 on:
   push:
@@ -128,13 +128,13 @@ jobs:
           fi
 
           test -n "$APK_SRC" && test -f "$APK_SRC"
-          OUT_NAME="luolimiao-${BUILD_TYPE}-v${VER_NAME}.apk"
+          OUT_NAME="luolipai-${BUILD_TYPE}-v${VER_NAME}.apk"
           cp "$APK_SRC" "apk-out/${OUT_NAME}"
           APK_SHA256=$(sha256sum "apk-out/${OUT_NAME}" | awk '{print $1}')
           APK_SIZE=$(du -h "apk-out/${OUT_NAME}" | awk '{print $1}')
 
           {
-            echo "## 洛理喵 Android APK 构建摘要"
+            echo "## 洛理派 Android APK 构建摘要"
             echo "- **文件**：\`${OUT_NAME}\`（${APK_SIZE}）"
             echo "- **包名（applicationId）**：\`${APP_ID}\`"
             echo "- **版本**：\`v${VER_NAME}\`（versionCode \`${VER_CODE}\`）"
@@ -145,6 +145,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: luolimiao-android-${{ env.BUILD_TYPE }}-apk
+          name: luolipai-android-${{ env.BUILD_TYPE }}-apk
           path: apk-out/*.apk
           retention-days: 30

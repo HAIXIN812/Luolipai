@@ -16,6 +16,7 @@ import type {
   ChargerData,
   CourseTable,
   Exam,
+  GradeRecord,
   GradeResult,
   NoticeBody,
   NoticeItem,
@@ -369,15 +370,98 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     }
   }
 
+  function mergeGradeRecords(...lists: GradeRecord[][]): GradeRecord[] {
+    const map = new Map<string, GradeRecord>()
+    for (const list of lists) {
+      for (const rec of list) {
+        const key = rec.id && !rec.id.startsWith('grade-')
+          ? `${rec.termCode}|${rec.id}`
+          : `${rec.termCode}|${rec.courseName}|${rec.scoreText}|${rec.credits}`
+        map.set(key, rec)
+      }
+    }
+    return [...map.values()].sort((a, b) => {
+      const tc = b.termCode.localeCompare(a.termCode)
+      if (tc !== 0) return tc
+      return a.courseName.localeCompare(b.courseName, 'zh-CN')
+    })
+  }
+
+  function buildHistoricalTermCodes(anchorXnxqdm?: string): string[] {
+    const m = /^(\d{4})0([12])$/.exec(String(anchorXnxqdm || '').trim())
+    const anchorYear = m ? Number(m[1]) : new Date().getFullYear()
+    const codes: string[] = []
+    for (let y = anchorYear; y >= anchorYear - 5; y--) {
+      codes.push(`${y}02`, `${y}01`)
+    }
+    return codes
+  }
+
+  async function fetchAllGradePages(xnxqdm: string): Promise<GradeRecord[]> {
+    const pageSize = 200
+    const maxPages = 15
+    const all: GradeRecord[] = []
+    const seen = new Set<string>()
+    for (let page = 1; page <= maxPages; page++) {
+      const res = await client.getGrades({ xnxqdm, page, rows: pageSize })
+      const batch = litGradeRowsToRecords(res.rows)
+      let added = 0
+      for (const rec of batch) {
+        const key = rec.id && !rec.id.startsWith('grade-')
+          ? `${rec.termCode}|${rec.id}`
+          : `${rec.termCode}|${rec.courseName}|${rec.scoreText}|${rec.credits}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          all.push(rec)
+          added += 1
+        }
+      }
+      if (batch.length === 0 || added === 0 || all.length >= res.total) {
+        break
+      }
+    }
+    return all
+  }
+
   async function refreshGrades(termCode = ''): Promise<GradeResult> {
     const myVersion = sessionVersion
     const fetchedAt = new Date().toISOString()
+    const cleanTerm = String(termCode || '').trim()
     try {
-      const res = await client.getGrades({ xnxqdm: termCode, page: 1, rows: 500 })
+      let records = await fetchAllGradePages(cleanTerm)
+
+      if (cleanTerm) {
+        // 指定补查某一历史学期：与已缓存的其他学期成绩合并保留
+        const prev = readCache<GradeResult>('grades')?.items ?? []
+        records = mergeGradeRecords(prev, records)
+      } else {
+        // 查询全部历史成绩：若服务端将空 xnxqdm 视作仅当前学期，则自动并行探测近 5 学年全部历史学期
+        const distinctTerms = new Set(records.map((r) => r.termCode).filter(Boolean))
+        if (distinctTerms.size <= 1) {
+          const anchor = calendarCache?.xnxqdm || [...distinctTerms][0] || ''
+          const candidates = buildHistoricalTermCodes(anchor).filter((c) => !distinctTerms.has(c))
+          const extraLists: GradeRecord[][] = []
+          for (let i = 0; i < candidates.length; i += 3) {
+            const chunk = candidates.slice(i, i + 3)
+            const settled = await Promise.allSettled(chunk.map((code) => fetchAllGradePages(code)))
+            for (const s of settled) {
+              if (s.status === 'fulfilled' && s.value.length > 0) {
+                extraLists.push(s.value)
+              } else if (s.status === 'rejected' && s.reason instanceof LitAuthExpiredError) {
+                throw s.reason
+              }
+            }
+          }
+          records = mergeGradeRecords(records, ...extraLists)
+        } else {
+          records = mergeGradeRecords(records)
+        }
+      }
+
       const result: GradeResult = {
         fetchedAt,
-        total: res.total,
-        items: litGradeRowsToRecords(res.rows)
+        total: records.length,
+        items: records
       }
       if (myVersion === sessionVersion) {
         writeCache('grades', result)

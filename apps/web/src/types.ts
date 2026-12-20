@@ -251,6 +251,8 @@ export type CardInfo = {
   context?: string
   stale?: boolean
   authRequired?: boolean
+  nctWaterUrl?: string
+  waterServiceUrl?: string
 }
 
 export type ClassroomWeek = {

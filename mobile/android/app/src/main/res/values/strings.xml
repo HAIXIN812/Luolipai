@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">洛理喵</string>
-    <string name="title_activity_main">洛理喵</string>
+    <string name="app_name">洛理派</string>
+    <string name="title_activity_main">洛理派</string>
     <string name="package_name">cn.edu.lit.campusassistant</string>
     <string name="custom_url_scheme">cn.edu.lit.campusassistant</string>
     <string name="widget_today_label">今日课表</string>

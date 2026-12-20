@@ -228,11 +228,11 @@ export function ThemeModal({
 
 export function AboutModal({ connected, onClose }: { connected: boolean; onClose: () => void }) {
   return (
-    <Modal title="关于洛理喵" onClose={onClose}>
+    <Modal title="关于洛理派" onClose={onClose}>
       <div className="cat" style={{ margin: '10px auto 20px' }}>
         <Icon name="cat" />
       </div>
-      <h3 style={{ textAlign: 'center' }}>洛理喵 · 洛阳理工学院校园助手</h3>
+      <h3 style={{ textAlign: 'center' }}>洛理派 · 洛阳理工学院校园助手</h3>
       <p className="bodycopy">
         直连洛阳理工学院乘方教务与超星学习通，支持课表、实践课、教务通知，并预留电费与校园一卡通接口。
         {connected ? '' : '当前未连接本机数据服务。'}

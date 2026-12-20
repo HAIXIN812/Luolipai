@@ -130,7 +130,7 @@ export function buildDiagnosticReport(meta: {
   const online = typeof navigator !== 'undefined' ? String(navigator.onLine) : 'unknown'
 
   const headerLines = [
-    '### 洛理喵脱敏诊断报告',
+    '### 洛理派脱敏诊断报告',
     `- 应用版本：${meta.appVersion || 'unknown'}`,
     `- 运行平台：${meta.platform || 'android'} | ${androidMatch ? androidMatch[0] : 'OS unknown'} | ${webviewMatch ? `WebView ${webviewMatch[0]}` : 'WebView unknown'}`,
     `- 网络状态：online=${online}`,

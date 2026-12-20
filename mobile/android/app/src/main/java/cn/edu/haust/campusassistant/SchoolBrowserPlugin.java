@@ -2492,6 +2492,7 @@ public class SchoolBrowserPlugin extends Plugin {
                     String normalized = host.trim().toLowerCase();
                     if (normalized.matches("[a-z0-9.-]+") &&
                             (normalized.equals("haust.edu.cn") || normalized.endsWith(".haust.edu.cn") ||
+                             normalized.equals("lit.edu.cn") || normalized.endsWith(".lit.edu.cn") ||
                              normalized.equals("chaoxing.com") || normalized.endsWith(".chaoxing.com"))) {
                         hosts.add(normalized);
                     }
@@ -2499,13 +2500,17 @@ public class SchoolBrowserPlugin extends Plugin {
                 List<String[]> removals = new ArrayList<>();
                 Set<String> seenRemovals = new LinkedHashSet<>();
                 String[] haustPaths = {"/", "/xysf/", "/xysf/aAppPage/", "/xysf/api/", "/eams/", "/cas/", "/authserver/"};
+                String[] litPaths = {"/", "/zhyd/", "/homesso/", "/authserver/", "/thirdredirect/", "/waterpage/", "/new/"};
                 String[] chaoxingPaths = {"/", "/work/", "/exam-ans/", "/v2/", "/widget/", "/mycourse/"};
                 for (String host : hosts) {
                     boolean isHaust = host.equals("haust.edu.cn") || host.endsWith(".haust.edu.cn");
-                    String root = isHaust ? ".haust.edu.cn" : ".chaoxing.com";
-                    String[] probePaths = isHaust ? haustPaths : chaoxingPaths;
+                    boolean isLit = host.equals("lit.edu.cn") || host.endsWith(".lit.edu.cn");
+                    String root = isHaust ? ".haust.edu.cn" : isLit ? ".lit.edu.cn" : ".chaoxing.com";
+                    String[] probePaths = isHaust ? haustPaths : isLit ? litPaths : chaoxingPaths;
+                    String[] schemes = isLit ? new String[]{"https://", "http://"} : new String[]{"https://"};
+                    for (String scheme : schemes) {
                     for (String path : probePaths) {
-                        String url = "https://" + host + path;
+                        String url = scheme + host + path;
                         String cookie = cm.getCookie(url);
                         if (cookie == null || cookie.isEmpty()) continue;
                         Set<String> expirePaths = new LinkedHashSet<>();
@@ -2537,6 +2542,7 @@ public class SchoolBrowserPlugin extends Plugin {
                                 }
                             }
                         }
+                    }
                     }
                 }
                 if (removals.isEmpty()) {

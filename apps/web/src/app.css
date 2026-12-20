@@ -808,6 +808,11 @@ b, strong { font-weight: 650; }
   background: var(--raised);
 }
 .native-login-segments button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 8px;
   min-height: 40px;
   border: 0;
   border-radius: 10px;

@@ -1,7 +1,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 /**
- * 洛理喵 · 匿名日活（DAU）+ 核心功能热度客户端统计（Umami Cloud，默认关闭）
+ * 洛理派 · 匿名日活（DAU）+ 核心功能热度客户端统计（Umami Cloud，默认关闭）
  *
  * 隐私边界：
  * - 未通过 VITE_UMAMI_WEBSITE_ID 配置自有站点 ID 时零请求，彻底不向原项目上报
@@ -18,7 +18,7 @@ const ENV_UMAMI_HOSTNAME =
 
 export const UMAMI_ENDPOINT = 'https://cloud.umami.is/api/send'
 export const UMAMI_WEBSITE_ID = ENV_UMAMI_WEBSITE_ID
-export const UMAMI_HOSTNAME = ENV_UMAMI_HOSTNAME || 'luolimiao.app'
+export const UMAMI_HOSTNAME = ENV_UMAMI_HOSTNAME || 'luolipai.app'
 let runtimeWebsiteId = UMAMI_WEBSITE_ID
 
 export function setDauWebsiteId(websiteId: string): void {

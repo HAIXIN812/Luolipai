@@ -1,6 +1,6 @@
 {
   "appId": "cn.edu.lit.campusassistant",
-  "appName": "洛理喵",
+  "appName": "洛理派",
   "webDir": "../apps/web/dist",
   "android": {
     "allowMixedContent": true,

@@ -243,7 +243,7 @@ export function buildDemoChaoxingCourses() {
 export function getDemoNoticeBody(item: NoticeItem): NoticeBody {
   const bodies: Record<string, string> = {
     'demo-jwc-1':
-      '这是一条演示模式的示例教务通知正文。\n\n登录你的洛阳理工教务账号后，洛理喵会自动同步乘方教务未读通知，并支持离线缓存阅读。',
+      '这是一条演示模式的示例教务通知正文。\n\n登录你的洛阳理工教务账号后，洛理派会自动同步乘方教务未读通知，并支持离线缓存阅读。',
     'demo-school-1':
       '这是一条演示模式的示例全校通知。\n\n在真实模式下，支持校园网直连与校外 WebVPN 自动切换，所有已读状态和缓存内容仅保存在你的本机设备中。',
     'demo-news-1':

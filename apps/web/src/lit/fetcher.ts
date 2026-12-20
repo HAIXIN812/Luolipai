@@ -49,12 +49,49 @@ export interface LitFetcher {
  */
 export class MemoryCookieJar {
   private readonly store = new Map<string, string>()
+  private readonly storageKey?: string
+
+  constructor(storageKey?: string) {
+    this.storageKey = storageKey || undefined
+    this.hydrate()
+  }
+
+  private hydrate(): void {
+    if (!this.storageKey || typeof localStorage === 'undefined') return
+    try {
+      const raw = localStorage.getItem(this.storageKey)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      if (!parsed || typeof parsed !== 'object') return
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof k === 'string' && k && typeof v === 'string' && v) {
+          this.store.set(k, v)
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }
+
+  private persist(): void {
+    if (!this.storageKey || typeof localStorage === 'undefined') return
+    try {
+      if (this.store.size === 0) {
+        localStorage.removeItem(this.storageKey)
+      } else {
+        localStorage.setItem(this.storageKey, JSON.stringify(Object.fromEntries(this.store.entries())))
+      }
+    } catch {
+      // storage quota or private mode
+    }
+  }
 
   updateFromHeader(raw: string | string[] | undefined): void {
     if (!raw) return
     const items = Array.isArray(raw)
       ? raw
       : raw.split(/,\s*(?=[^;,=\s]+=[^;,]+)/)
+    let changed = false
     for (const item of items) {
       const firstPart = item.split(';')[0]?.trim()
       if (!firstPart) continue
@@ -65,11 +102,13 @@ export class MemoryCookieJar {
       if (!name) continue
       const isExpired = /;\s*max-age\s*=\s*0(?:\s*;|$)/i.test(item)
       if (!value || isExpired) {
-        this.store.delete(name)
-      } else {
+        if (this.store.delete(name)) changed = true
+      } else if (this.store.get(name) !== value) {
         this.store.set(name, value)
+        changed = true
       }
     }
+    if (changed) this.persist()
   }
 
   toCookieHeader(): string {
@@ -84,6 +123,7 @@ export class MemoryCookieJar {
 
   clear(): void {
     this.store.clear()
+    this.persist()
   }
 }
 
@@ -170,8 +210,16 @@ export function createBrowserLitFetcher(basePath = '/lit-api'): LitFetcher {
  * - 内置 MemoryCookieJar，自动收集每次响应的 Set-Cookie（JSESSIONID）并在后续请求中透传
  * - 如需更换为 React Native / Cordova 原生插件，按 LitFetcher 接口注入即可
  */
-export function createCapacitorLitFetcher(origin = LIT_ORIGIN): LitFetcher {
-  const jar = new MemoryCookieJar()
+export const DEFAULT_LIT_COOKIE_STORAGE_KEY = 'lit.cookie.jar.v1'
+
+export function createCapacitorLitFetcher(
+  origin = LIT_ORIGIN,
+  options?: { cookieStorageKey?: string }
+): LitFetcher {
+  const storageKey = options?.cookieStorageKey === undefined
+    ? DEFAULT_LIT_COOKIE_STORAGE_KEY
+    : options.cookieStorageKey
+  const jar = new MemoryCookieJar(storageKey || undefined)
   return {
     async request(req: LitFetchRequest): Promise<LitFetchResponse> {
       const url = joinUrl(origin, req.path)

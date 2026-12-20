@@ -12,11 +12,14 @@ export type OnboardingProps = {
   onBindAccount: () => void
   onStartDemo: () => void
   onSkip: () => void
+  onOpenExternal?: (url: string) => void
   theme?: Theme
   onChangeTheme?: (t: Theme) => void
   subscribedColleges?: string[]
   onChangeSubscribedColleges?: (ids: string[]) => void
 }
+
+const UPSTREAM_KEXIAOMIAO_URL = 'https://github.com/asweopqvcbmbko-cmyk/kexiaomiao'
 
 const STEPS = [
   {
@@ -25,11 +28,15 @@ const STEPS = [
   },
   {
     title: '校园日常，一屏搞定',
-    description: '课表、成绩、教务通知、学习通、宿舍电费与校园一卡通，全都就手好用。'
+    description: '课表、成绩、考试、校历、学习通、宿舍电费与校园一卡通，全都就手好用。'
   },
   {
-    title: '开启有条不紊的校园生活',
-    description: '登录洛阳理工教务系统同步真实课表与成绩，也可以先体验示例数据。'
+    title: '本地直连，纯净安心',
+    description: '所有数据均由本机直接访问学校官方系统，不经过第三方中转服务器。'
+  },
+  {
+    title: '开源致谢 · 正式启程',
+    description: '本项目基于开源项目「科小喵」二次适配，保留原 MIT 开源协议与署名。'
   }
 ] as const
 
@@ -94,6 +101,7 @@ export function Onboarding({
   onBindAccount,
   onStartDemo,
   onSkip,
+  onOpenExternal,
   theme,
   onChangeTheme
 }: OnboardingProps) {
@@ -227,6 +235,48 @@ export function Onboarding({
                   </div>
                 </article>
               ))}
+            </div>
+          ) : null}
+
+          {currentStep === 3 ? (
+            <div className="oobe-v2-feature-list">
+              <article className="oobe-v2-feature">
+                <span className="oobe-v2-ficon is-indigo" aria-hidden="true">
+                  <Icon name="github" />
+                </span>
+                <div className="oobe-v2-fcopy">
+                  <strong>基于「科小喵」开源项目构建</strong>
+                  <p>
+                    洛理派基于开源校园助手「科小喵」Fork 并完成洛阳理工学院专属适配，严格遵循原项目 MIT 开源协议并保留原始署名，已移除全部原版赞赏码。
+                  </p>
+                  <button
+                    type="button"
+                    className="softbtn"
+                    style={{ marginTop: 10, fontSize: 12.5, padding: '6px 12px' }}
+                    onClick={() => {
+                      haptic('light')
+                      if (onOpenExternal) onOpenExternal(UPSTREAM_KEXIAOMIAO_URL)
+                      else window.open(UPSTREAM_KEXIAOMIAO_URL, '_blank', 'noopener,noreferrer')
+                    }}
+                  >
+                    <Icon name="github" />
+                    <span>访问科小喵原仓库</span>
+                    <Icon name="external" />
+                  </button>
+                </div>
+              </article>
+
+              <article className="oobe-v2-feature">
+                <span className="oobe-v2-ficon is-teal" aria-hidden="true">
+                  <Icon name="heart" />
+                </span>
+                <div className="oobe-v2-fcopy">
+                  <strong>特别感谢</strong>
+                  <p>
+                    衷心感谢「科小喵」原项目作者的开源共享与大方授权，同时也感谢 Gemini 4 Neon 在项目适配与打磨中的鼎力协助。现在登录教务账号或用示例数据即可开启体验！
+                  </p>
+                </div>
+              </article>
             </div>
           ) : null}
         </div>

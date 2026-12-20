@@ -2545,7 +2545,9 @@ async function runTests() {
       sanitizeDiagnosticUrl('https://cas.haust.edu.cn/cas/login;jsessionid=ABCDEF?service=http://jwgl.haust.edu.cn'),
       'https://cas.haust.edu.cn/cas/login;jsessionid=[REDACTED]'
     )
-    assert.equal(buildGitHubIssueUrl('### test report'), '', '未配置仓库时不应指向原河科大仓库')
+    const defaultIssueUrl = buildGitHubIssueUrl('### test report')
+    assert.ok(!/haust|kexiaomiao/i.test(defaultIssueUrl), '默认反馈链接不应指向原河科大仓库')
+    assert.ok(defaultIssueUrl.startsWith('https://github.com/HAIXIN812/luolipai/issues/new?'), '默认反馈链接应指向洛理派仓库')
     const issueUrl = buildGitHubIssueUrl('### test report', undefined, 'example/luolipai')
     assert.ok(issueUrl.startsWith('https://github.com/example/luolipai/issues/new?'))
     assert.equal(

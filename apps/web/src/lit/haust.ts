@@ -41,6 +41,7 @@ import {
   waitForAuthInput
 } from '../android/lib/auth-flow.ts'
 import { LitApiError, LitAuthExpiredError, LitClient } from './client.ts'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { createLitCapacitorCardService } from './card.ts'
 import { createLitCapacitorDormService } from './dorm.ts'
 import {
@@ -51,11 +52,43 @@ import {
 } from './fetcher.ts'
 
 const CACHE_PREFIX = 'lit.cache.'
+const KEEPALIVE_INTERVAL_MS = 4 * 60 * 1000
 
 type CachedCalendar = {
   xnxqdm: string
   firstMonday: string
   resolvedAt: string
+}
+
+export interface LitCredentialStore {
+  read?: () => Promise<{ username?: string; password?: string } | null>
+  save?: (username: string, password: string) => Promise<boolean>
+  clear?: () => Promise<boolean>
+  status?: () => Promise<{ saved: boolean; username: string; encryptionAvailable: boolean }>
+}
+
+const nativeSchoolCredentials = registerPlugin<{
+  read(): Promise<{ username?: string; password?: string }>
+  write(credential: { username: string; password: string }): Promise<void>
+  clear(): Promise<void>
+}>('SchoolCredentials')
+
+/**
+ * 读取已保存的教务账号凭据（Android 原生端从 Keystore 加密存储读取完整学号/密码，Web 端仅回退上次学号）。
+ */
+export async function readSavedSchoolCredential(): Promise<{ username: string; password: string } | null> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const saved = await nativeSchoolCredentials.read()
+      if (saved?.username && saved?.password) {
+        return { username: saved.username, password: saved.password }
+      }
+    }
+  } catch {
+    // 原生凭据读取不可用时回退
+  }
+  const cachedUser = readCache<string>('username')
+  return cachedUser ? { username: cachedUser, password: '' } : null
 }
 
 export interface CreateLitHaustOptions {
@@ -67,6 +100,8 @@ export interface CreateLitHaustOptions {
   basePath?: string
   /** 教务源站地址，默认 https://lljw.lit.edu.cn */
   origin?: string
+  /** 可选凭据存储适配（Android 原生端默认接入 SchoolCredentials Keystore） */
+  credentialStore?: LitCredentialStore
 }
 
 function readCache<T>(key: string): T | null {
@@ -144,7 +179,10 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
   const listeners = new Set<(st: SessionStatus) => void>()
   const noticeBodies = new Map<string, string>()
   let sessionVersion = 0
+  let lastAliveAt = 0
+  let keepAliveInFlight = false
   let currentSession: SessionStatus | null = readCache<SessionStatus>('session')
+  let hasSavedCred = Boolean(currentSession?.credentialSaved)
   let calendarCache: CachedCalendar | null = readCache<CachedCalendar>('calendar')
 
   // 启动时恢复缓存的通知正文映射
@@ -153,6 +191,16 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     for (const [k, v] of Object.entries(savedBodies)) {
       noticeBodies.set(k, v)
     }
+  }
+
+  function hasLocalAcademicAccount(): boolean {
+    return Boolean(
+      currentSession?.loggedIn ||
+      calendarCache ||
+      readCache<CourseTable>('courses') ||
+      readCache<GradeResult>('grades') ||
+      readCache<{ exams?: Exam[] }>('exams')?.exams?.length
+    )
   }
 
   function emitSession(st: SessionStatus): SessionStatus {
@@ -175,6 +223,63 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
       verified: true,
       credentialSaved: false,
       ...(hint ? { hint } : {})
+    })
+  }
+
+  /**
+   * 服务端 JSESSIONID 闲置超时后的软过期：保留已登录态与离线课表/成绩/考试，
+   * 避免用户每次隔半小时打开 App 就被踢回未登录界面。
+   */
+  function markSessionExpired(hint = '教务会话已过期，可离线查看课表，点击刷新重新验证'): SessionStatus {
+    if (!hasLocalAcademicAccount()) {
+      return markLoggedOut(hint)
+    }
+    return emitSession({
+      ...(currentSession || {}),
+      loggedIn: true,
+      checkedAt: currentSession?.checkedAt || new Date().toISOString(),
+      verified: false,
+      credentialSaved: hasSavedCred || Boolean(currentSession?.credentialSaved),
+      hint
+    })
+  }
+
+  function touchAlive(currentWeek?: number | null): void {
+    lastAliveAt = Date.now()
+    if (currentSession?.loggedIn && (currentSession.verified === false || currentSession.hint)) {
+      const next: SessionStatus = {
+        ...currentSession,
+        loggedIn: true,
+        checkedAt: new Date().toISOString(),
+        ...(currentWeek !== undefined ? { currentWeek } : {}),
+        verified: true,
+        credentialSaved: hasSavedCred || Boolean(currentSession.credentialSaved)
+      }
+      delete next.hint
+      emitSession(next)
+    }
+  }
+
+  // 前台轻量保活：应用回到前台且距上次有效通信超过 4 分钟时刷新一次会话 TTL
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return
+      if (!currentSession?.loggedIn || currentSession.verified === false) return
+      if (keepAliveInFlight || Date.now() - lastAliveAt < KEEPALIVE_INTERVAL_MS) return
+      keepAliveInFlight = true
+      const myVersion = sessionVersion
+      void client.getCurMonthCalendar(formatYearMonthOffset(new Date(), 0))
+        .then(() => {
+          if (myVersion === sessionVersion) lastAliveAt = Date.now()
+        })
+        .catch((err) => {
+          if (myVersion === sessionVersion && err instanceof LitAuthExpiredError) {
+            markSessionExpired('教务会话已过期，可离线查看课表，点击刷新重新验证')
+          }
+        })
+        .finally(() => {
+          keepAliveInFlight = false
+        })
     })
   }
 
@@ -251,13 +356,22 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
           if (myVersion !== sessionVersion) {
             return { ok: false, reason: 'cancelled', message: '登录已被新操作取消' }
           }
+          writeCache('username', request.username)
+          let saved = false
+          if (request.remember && options.credentialStore?.save) {
+            saved = await options.credentialStore.save(request.username, request.password).catch(() => false)
+          } else if (!request.remember && options.credentialStore?.clear) {
+            await options.credentialStore.clear().catch(() => false)
+          }
+          hasSavedCred = saved
+          lastAliveAt = Date.now()
           const session = emitSession({
             loggedIn: true,
             checkedAt: new Date().toISOString(),
             url: outcome.url || '/new/welcome.page',
             currentWeek,
             verified: true,
-            credentialSaved: false
+            credentialSaved: saved
           })
           return { ok: true, platform: 'school', session }
         }
@@ -299,6 +413,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
       if (myVersion !== sessionVersion) {
         return currentSession || { loggedIn: false, checkedAt: new Date().toISOString(), verified: false }
       }
+      lastAliveAt = Date.now()
       const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
       return emitSession({
         loggedIn: true,
@@ -306,11 +421,11 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
         url: '/new/welcome.page',
         currentWeek,
         verified: true,
-        credentialSaved: false
+        credentialSaved: hasSavedCred || Boolean(currentSession?.credentialSaved)
       })
     } catch (err) {
       if (err instanceof LitAuthExpiredError) {
-        return markLoggedOut('会话已过期，请重新登录')
+        return markSessionExpired('教务会话已过期，可离线查看课表，点击刷新重新验证')
       }
       if (currentSession) {
         return { ...currentSession, verified: false }
@@ -350,6 +465,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
         writeCache('courses', table)
         writeCache('practice', practiceItems)
         const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
+        touchAlive(currentWeek)
         if (currentSession?.loggedIn && currentWeek !== currentSession.currentWeek) {
           emitSession({ ...currentSession, currentWeek, checkedAt: new Date().toISOString(), verified: true })
         }
@@ -357,7 +473,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
       return table
     } catch (err) {
       if (err instanceof LitAuthExpiredError) {
-        markLoggedOut('教务会话已过期')
+        markSessionExpired('教务会话已过期，当前显示离线课表')
       }
       throw err
     }
@@ -372,12 +488,13 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
       const exams = litExamRowsToExams(res.rows)
       if (myVersion === sessionVersion) {
         writeCache('exams', { fetchedAt, exams })
+        touchAlive()
       }
       return { fetchedAt, exams }
     } catch (err) {
       const cached = readCache<{ fetchedAt?: string; exams?: Exam[] }>('exams')
       if (err instanceof LitAuthExpiredError) {
-        markLoggedOut('教务会话已过期')
+        markSessionExpired('教务会话已过期，当前显示离线考试安排')
         return {
           fetchedAt,
           exams: cached?.exams ?? [],
@@ -553,11 +670,12 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
       }
       if (myVersion === sessionVersion) {
         writeCache('grades', result)
+        touchAlive()
       }
       return result
     } catch (err) {
       if (err instanceof LitAuthExpiredError) {
-        markLoggedOut('教务会话已过期')
+        markSessionExpired('教务会话已过期，当前显示离线成绩')
         const cached = readCache<GradeResult>('grades')
         return {
           fetchedAt,
@@ -601,11 +719,13 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
       if (myVersion === sessionVersion) {
         writeCache('notices', { fetchedAt, items })
         writeCache('noticeBodies', bodyDict)
+        touchAlive()
       }
       return { fetchedAt, items }
     } catch (err) {
       const cached = readCache<{ fetchedAt: string; items: NoticeItem[] }>('notices')
       if (err instanceof LitAuthExpiredError) {
+        markSessionExpired('教务会话已过期，当前显示离线通知')
         return {
           fetchedAt,
           items: cached?.items ?? [],
@@ -653,12 +773,15 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
 
   async function clearCred(): Promise<boolean> {
     sessionVersion += 1
+    lastAliveAt = 0
+    hasSavedCred = false
     try {
       await client.logout()
     } catch {
       // 退出登录网络失败时仍需清理本地状态与 Cookie
       await fetcher.clearCookies?.()
     }
+    await options.credentialStore?.clear?.().catch(() => false)
     clearLitCache()
     calendarCache = null
     noticeBodies.clear()
@@ -666,10 +789,31 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     return true
   }
 
+  async function credStatus(): Promise<{ saved: boolean; username: string; encryptionAvailable: boolean }> {
+    if (options.credentialStore?.status) {
+      try {
+        const st = await options.credentialStore.status()
+        hasSavedCred = Boolean(st.saved)
+        return st
+      } catch {
+        // fall through
+      }
+    }
+    return {
+      saved: false,
+      username: readCache<string>('username') || '',
+      encryptionAvailable: false
+    }
+  }
+
   function cachedAcademic() {
+    const cachedExams = readCache<{ exams?: Exam[]; fetchedAt?: string }>('exams')
     return {
       courses: readCache<CourseTable>('courses'),
-      exams: { exams: [] as Exam[], fetchedAt: undefined as string | undefined },
+      exams: {
+        exams: cachedExams?.exams ?? ([] as Exam[]),
+        fetchedAt: cachedExams?.fetchedAt
+      },
       grades: readCache<GradeResult>('grades'),
       notices: readCache<{ items: NoticeItem[]; fetchedAt?: string }>('notices'),
       session: currentSession
@@ -695,6 +839,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     noticeBody,
     clearCache,
     clearCred,
+    credStatus,
     cachedAcademic,
     onSession
   }
@@ -756,11 +901,7 @@ export function createLitHaust(options: CreateLitHaustOptions = {}): Haust {
       window.open(url, '_blank', 'noopener,noreferrer')
       return true
     },
-    credStatus: async () => ({
-      saved: false,
-      username: '',
-      encryptionAvailable: false
-    }),
+    credStatus: () => school.credStatus(),
     clearCred: () => school.clearCred(),
     clearCache: () => school.clearCache(),
     onSession: (cb) => school.onSession(cb)
@@ -776,7 +917,47 @@ export function createLitHaustOverrides(
   base: Haust,
   options: CreateLitHaustOptions = {}
 ): Haust {
-  const school = createLitSchoolService({ transport: 'capacitor', ...options })
+  const defaultCredStore: LitCredentialStore = {
+    read: readSavedSchoolCredential,
+    save: async (username: string, password: string) => {
+      if (base.credSave) return base.credSave(username, password)
+      try {
+        if (Capacitor.isNativePlatform()) {
+          await nativeSchoolCredentials.write({ username, password })
+          return true
+        }
+      } catch {
+        // ignore
+      }
+      return false
+    },
+    clear: async () => {
+      if (base.credClear) return base.credClear()
+      try {
+        if (Capacitor.isNativePlatform()) {
+          await nativeSchoolCredentials.clear()
+          return true
+        }
+      } catch {
+        // ignore
+      }
+      return false
+    },
+    status: async () => {
+      if (base.credStatus) return base.credStatus()
+      const saved = await readSavedSchoolCredential()
+      return {
+        saved: Boolean(saved?.username && saved?.password),
+        username: saved?.username || '',
+        encryptionAvailable: Capacitor.isNativePlatform()
+      }
+    }
+  }
+  const school = createLitSchoolService({
+    transport: 'capacitor',
+    credentialStore: defaultCredStore,
+    ...options
+  })
   const dorm = createLitCapacitorDormService()
   const card = createLitCapacitorCardService()
 
@@ -829,11 +1010,7 @@ export function createLitHaustOverrides(
         session: ac.session
       }
     },
-    credStatus: async () => ({
-      saved: false,
-      username: '',
-      encryptionAvailable: false
-    }),
+    credStatus: () => school.credStatus(),
     clearCred: async () => {
       await dorm.clear()
       await card.clear()

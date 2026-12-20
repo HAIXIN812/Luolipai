@@ -1056,8 +1056,14 @@ export default function App() {
           const st = knownStatus?.loggedIn ? knownStatus : await data.status()
           if (demoModeRef.current || session !== schoolSession.current) return
           if (st) setStatus(st)
-          let tableOk = false
-          if (st?.loggedIn) {
+          const softExpired = Boolean(st?.loggedIn && st.verified === false && /会话已过期/.test(st.hint || ''))
+          if (softExpired) {
+            // 会话软过期：保留离线缓存不踢出登录；仅在用户主动手动刷新时引导一步重新验证
+            if (force) {
+              toast('教务会话已过期，请重新验证以同步最新数据')
+              if (supportsNativeAuth()) setModal({ kind: 'schoolLogin' })
+            }
+          } else if (st?.loggedIn) {
             const [t, e] = await Promise.all([data.courses(), data.exams()])
             if (demoModeRef.current || session !== schoolSession.current) return
             if (t) {
@@ -1069,7 +1075,7 @@ export default function App() {
               setExams(nextExams)
               updateFingerprint('exam', fingerprintExam(nextExams), !force || !!fpRef.current.exam)
             }
-            tableOk = !!(t && t.courses && t.courses.length)
+            const tableOk = !!(t && t.courses && t.courses.length)
             setCourseError(tableOk ? '' : String((t as any)?.error || (e as any)?.error || '课程/考试没拉下来'))
             if (tableOk) times.academic = Date.now()
             if (!tableOk && force) toast('教务数据没拉下来，点刷新重试')
@@ -2997,6 +3003,7 @@ export default function App() {
           onBindAccount={handleOnboardingBind}
           onStartDemo={handleOnboardingDemo}
           onSkip={handleOnboardingSkip}
+          onOpenExternal={(url) => void data.openExternal(url)}
         />
         {toastMsg ? <div className="toast" role="status" aria-live="polite">{toastMsg}</div> : null}
       </>

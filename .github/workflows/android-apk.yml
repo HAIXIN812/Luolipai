@@ -3,6 +3,7 @@ name: Build Android APK (洛理派)
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       build_type:
@@ -21,8 +22,11 @@ concurrency:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
-      BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
+      # v* tag 触发时自动走 release，无需手动输入 build_type
+      BUILD_TYPE: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || github.event.inputs.build_type || 'debug' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -92,7 +96,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "::error::v* tag releases require ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
+              exit 1
+            fi
             echo "No release keystore secret configured; building unsigned release APK."
             exit 0
           fi
@@ -115,6 +123,7 @@ jobs:
           fi
 
       - name: Package & summarize APK artifact
+        id: package_apk
         run: |
           mkdir -p apk-out
           VER_NAME=$(grep -oP 'versionName\s+"\K[^"]+' mobile/android/app/build.gradle || echo "0.0.0")
@@ -132,6 +141,7 @@ jobs:
           cp "$APK_SRC" "apk-out/${OUT_NAME}"
           APK_SHA256=$(sha256sum "apk-out/${OUT_NAME}" | awk '{print $1}')
           APK_SIZE=$(du -h "apk-out/${OUT_NAME}" | awk '{print $1}')
+          echo "${APK_SHA256}  ${OUT_NAME}" > apk-out/SHA256SUMS.txt
 
           {
             echo "## 洛理派 Android APK 构建摘要"
@@ -141,10 +151,40 @@ jobs:
             echo "- **变体**：\`${BUILD_TYPE}\`"
             echo "- **SHA-256**：\`${APK_SHA256}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "apk_name=${OUT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify signed APK (v* tag)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "apk-out/${{ steps.package_apk.outputs.apk_name }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: luolipai-android-${{ env.BUILD_TYPE }}-apk
-          path: apk-out/*.apk
+          path: |
+            apk-out/*.apk
+            apk-out/SHA256SUMS.txt
           retention-days: 30
+
+      - name: Publish GitHub Release (v* tag)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: 洛理派 ${{ github.ref_name }}
+          body: |
+            ## 洛理派 ${{ github.ref_name }}
+
+            - 安装包：`${{ steps.package_apk.outputs.apk_name }}`
+            - SHA-256：`${{ steps.package_apk.outputs.apk_sha256 }}`
+
+            本版本由 GitHub Actions 从 tag `${{ github.ref_name }}` 自动构建并签名。
+          files: |
+            apk-out/*.apk
+            apk-out/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          make_latest: true

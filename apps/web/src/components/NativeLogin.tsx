@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { data } from '../api'
 import { haptic } from '../haptics'
 import { readChaoxingAccount } from '../android/lib/chaoxing-auth'
+import { readSavedSchoolCredential } from '../lit/haust'
 import type { AuthOptions, AuthProgressEvent, AuthRequest, AuthResult } from '../types'
 import { AuthMorphOverlay } from './AuthMorphOverlay'
 import type { AuthOverlayState } from './AuthMorphOverlay'
@@ -47,12 +48,21 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     heading.current?.focus()
+    let cancelled = false
+    if (school) {
+      void readSavedSchoolCredential().then((saved) => {
+        if (cancelled || !saved) return
+        if (saved.username) setAccount((cur) => cur || saved.username)
+        if (saved.password) setPassword((cur) => cur || saved.password)
+      })
+    }
     return () => {
+      cancelled = true
       controller.current?.abort()
       clearTimeout(timer.current)
       previousFocus?.focus()
     }
-  }, [])
+  }, [school])
 
   useEffect(() => {
     if (!retryAt) return
@@ -267,9 +277,11 @@ export function NativeLogin({ platform, authenticate, onClose, onSuccess, onManu
                   </div>
                 </label>
               )}
-              {!school && mode === 'password' && <label className="native-login-remember">
+              {mode === 'password' && <label className="native-login-remember">
                 <input type="checkbox" role="switch" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-                记住密码（本机 Keystore 加密保存，支持自动无感续登）
+                {school
+                  ? '记住密码（本机 Keystore 加密保存，会话过期后仅需填验证码）'
+                  : '记住密码（本机 Keystore 加密保存，支持自动无感续登）'}
               </label>}
               <button className="primary" type="submit" disabled={mode === 'sms' && !sms}>登录</button>
               {!school && onManualLogin && (

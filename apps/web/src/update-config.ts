@@ -8,7 +8,7 @@ const ENV_REPO =
     ? String((import.meta as any).env.VITE_UPDATE_REPO).trim()
     : ''
 
-export const UPDATE_GITHUB_REPO = ENV_REPO || ''
+export const UPDATE_GITHUB_REPO = ENV_REPO || 'HAIXIN812/luolipai'
 export const UPDATE_MANIFEST_BRANCH = 'main'
 export const UPDATE_MANIFEST_FILE = 'update-manifest.json'
 export const SPONSORS_MANIFEST_FILE = 'sponsors.json'

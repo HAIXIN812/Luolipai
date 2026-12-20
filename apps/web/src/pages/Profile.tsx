@@ -904,7 +904,7 @@ export function Profile(props: ProfileProps) {
           <h2 className="pf-group-label">鸣谢</h2>
           <div className="llp-about-credit-card">
             <p className="llp-about-credit-copy">
-              本项目基于开源校园助手 <strong>「科小喵」</strong> 二次开发与适配构建，诚挚感谢原项目作者的开源贡献与底层架构设计。
+              本项目基于开源校园助手 <strong>「科小喵」</strong> 二次开发与适配构建，保留原仓库 MIT 开源协议与署名并已移除原版赞赏码。衷心感谢原项目作者与 <strong>Gemini 4 Neon</strong> 的支持与协助。
             </p>
             <button
               type="button"

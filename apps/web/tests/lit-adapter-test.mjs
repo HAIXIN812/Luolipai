@@ -5,8 +5,9 @@
 import assert from 'node:assert/strict'
 import { createCipheriv } from 'node:crypto'
 import { encryptLitPassword } from '../src/lit/crypto.ts'
-import { MemoryCookieJar } from '../src/lit/fetcher.ts'
+import { LIT_ORIGIN, MemoryCookieJar } from '../src/lit/fetcher.ts'
 import { LitClient, LitAuthExpiredError } from '../src/lit/client.ts'
+import { createLitSchoolService } from '../src/lit/haust.ts'
 import { isLitCasAuthPage, parseLitDormHtml } from '../src/lit/dorm-parser.ts'
 import { parseLitCardHtml } from '../src/lit/card-parser.ts'
 import {
@@ -476,6 +477,103 @@ async function main() {
   assert.deepEqual(added, ['dorm', 'card', 'taobao-pickup', 'pdd-pickup', 'exams'])
   assert.deepEqual(moveCampusModule(added, 'exams', -1), ['dorm', 'card', 'taobao-pickup', 'exams', 'pdd-pickup'])
   assert.deepEqual(normalizeCampusHomeModules(['card', 'invalid', 'card', 'calendar']), ['card', 'calendar'])
+
+  // 13. Cookie 持久化与会话软过期回归测试（禁止会话过期自动踢出登录）
+  const memStorage = new Map()
+  const mockLocalStorage = {
+    getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
+    setItem: (k, v) => { memStorage.set(k, String(v)) },
+    removeItem: (k) => { memStorage.delete(k) },
+    key: (i) => Array.from(memStorage.keys())[i] ?? null,
+    get length() { return memStorage.size }
+  }
+  const prevLocalStorage = globalThis.localStorage
+  Object.defineProperty(globalThis, 'localStorage', { value: mockLocalStorage, configurable: true, writable: true })
+  try {
+    const jar1 = new MemoryCookieJar('test.cookie.jar')
+    jar1.updateFromHeader('JSESSIONID=PERSIST_SID_999; Path=/; HttpOnly')
+    const jar2 = new MemoryCookieJar('test.cookie.jar')
+    assert.equal(jar2.get('JSESSIONID'), 'PERSIST_SID_999', '重启后应能从本地存储恢复 JSESSIONID')
+    jar2.clear()
+    const jar3 = new MemoryCookieJar('test.cookie.jar')
+    assert.equal(jar3.get('JSESSIONID'), undefined, 'clear() 后应同步清空持久化 Cookie')
+
+    // 模拟已登录并有本地缓存 -> 服务端会话过期 -> 不应自动登出，仅软过期；主动 clearCred 才真正登出
+    let expired = false
+    let savedCred = null
+    const service = createLitSchoolService({
+      fetcher: {
+        async request(req) {
+          if (expired) {
+            return {
+              status: 200,
+              headers: {},
+              text: '<html><body><form action="/new/login"></form></body></html>',
+              contentType: 'text/html',
+              url: `${LIT_ORIGIN}/new/login`
+            }
+          }
+          if (req.path.startsWith('/new/curMonthXnxq')) {
+            return {
+              status: 200,
+              headers: {},
+              text: JSON.stringify({
+                code: 0,
+                data: [{ rq: '2026-12-23', xnxqdm: '202601', zc: 17, xqxh: 3, xqmc: '星期三', zt: '1' }]
+              }),
+              contentType: 'application/json',
+              url: `${LIT_ORIGIN}${req.path}`
+            }
+          }
+          if (req.path === '/new/student/xsksap/xsksapDatas') {
+            return {
+              status: 200,
+              headers: {},
+              text: JSON.stringify({
+                total: 1,
+                rows: [{ kcbh: 'EX01', kcmc: '数据结构', ksrq: '2026-12-30', kssd: '14:30-16:30', ksdd: 'DE302', zw: '18' }]
+              }),
+              contentType: 'application/json',
+              url: `${LIT_ORIGIN}${req.path}`
+            }
+          }
+          return { status: 200, headers: {}, text: 'ok', contentType: 'text/plain', url: `${LIT_ORIGIN}/` }
+        }
+      },
+      credentialStore: {
+        save: async (u, p) => { savedCred = { u, p }; return true },
+        clear: async () => { savedCred = null; return true },
+        status: async () => ({ saved: Boolean(savedCred), username: savedCred?.u || '', encryptionAvailable: true })
+      }
+    })
+
+    const aliveStatus = await service.status()
+    assert.equal(aliveStatus.loggedIn, true)
+    assert.equal(aliveStatus.verified, true)
+    const examRes = await service.refreshExams()
+    assert.equal(examRes.exams.length, 1)
+    assert.equal(service.cachedAcademic().exams.exams.length, 1, 'cachedAcademic 应恢复已缓存考试安排')
+
+    expired = true
+    const expiredStatus = await service.status()
+    assert.equal(expiredStatus.loggedIn, true, '会话过期时应保持已登录离线态，禁止自动踢出登录')
+    assert.equal(expiredStatus.verified, false, '会话过期时应标记 verified=false')
+    assert.match(expiredStatus.hint || '', /会话已过期/)
+
+    const expiredExams = await service.refreshExams()
+    assert.equal(expiredExams.authRequired, true)
+    assert.equal(expiredExams.stale, true)
+    assert.equal(expiredExams.exams.length, 1, '会话过期刷新失败时仍应返回离线缓存')
+
+    await service.clearCred()
+    assert.equal(service.cachedAcademic().session?.loggedIn, false, '主动退出登录后应变为 loggedIn=false')
+  } finally {
+    if (prevLocalStorage === undefined) {
+      delete globalThis.localStorage
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', { value: prevLocalStorage, configurable: true, writable: true })
+    }
+  }
 
   console.log('ALL LIT ADAPTER & CLIENT TESTS PASSED')
 }

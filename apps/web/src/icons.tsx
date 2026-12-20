@@ -80,6 +80,10 @@ const icons: Record<string, IconSpec> = {
   external: {
     stroke: 'M8 16 18 6M10 6h8v8'
   },
+  package: {
+    fill: 'M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6L12 3.2Z',
+    stroke: 'M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6L12 3.2ZM4 7.6l8 4.4 8-4.4M12 12v8.8M8.2 5.3l7.8 4.3'
+  },
   download: {
     stroke: 'M12 3.5v11.5m0 0-4-4m4 4 4-4M4.5 17.5v1.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1.5'
   },

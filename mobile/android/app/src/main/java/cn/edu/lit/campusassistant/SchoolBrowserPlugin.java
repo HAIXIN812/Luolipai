@@ -114,7 +114,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 })
 public class SchoolBrowserPlugin extends Plugin {
     private static final Set<String> ALLOWED_LAUNCH_PACKAGES = new HashSet<>(Arrays.asList(
-            "com.lantu.MobileCampus.haust", "com.chaoxing.mobile"
+            "com.chaoxing.mobile", "com.taobao.taobao", "com.xunmeng.pinduoduo"
     ));
 
     private static final String UA =
@@ -2473,9 +2473,25 @@ public class SchoolBrowserPlugin extends Plugin {
         }
         try {
             android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
-            if (miniProgram) i.setPackage("com.tencent.mm");
+            String lower = url.toLowerCase();
+            if (miniProgram) {
+                i.setPackage("com.tencent.mm");
+            } else if (lower.startsWith("taobao://") || lower.startsWith("tbopen://")) {
+                i.setPackage("com.taobao.taobao");
+            } else if (lower.startsWith("pinduoduo://")) {
+                i.setPackage("com.xunmeng.pinduoduo");
+            }
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
+            try {
+                getContext().startActivity(i);
+            } catch (android.content.ActivityNotFoundException pkgMiss) {
+                if (i.getPackage() != null && !miniProgram) {
+                    i.setPackage(null);
+                    getContext().startActivity(i);
+                } else {
+                    throw pkgMiss;
+                }
+            }
             JSObject ret = new JSObject();
             ret.put("ok", true);
             call.resolve(ret);

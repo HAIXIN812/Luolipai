@@ -33,6 +33,8 @@ const themeLabels: Record<Theme, string> = {
   system: '跟随系统'
 }
 const repository = isUpdateRepoConfigured(UPDATE_GITHUB_REPO) ? UPDATE_GITHUB_REPO : ''
+const UPSTREAM_KEXIAOMIAO_REPO = 'asweopqvcbmbko-cmyk/kexiaomiao'
+const UPSTREAM_KEXIAOMIAO_URL = `https://github.com/${UPSTREAM_KEXIAOMIAO_REPO}`
 
 type ProfileProps = {
   status: SessionStatus | null
@@ -897,6 +899,33 @@ export function Profile(props: ProfileProps) {
             tone: 'violet'
           }
         ]} iosBadge />
+
+        <section className="pf-section" aria-label="开源鸣谢">
+          <h2 className="pf-group-label">鸣谢</h2>
+          <div className="llp-about-credit-card">
+            <p className="llp-about-credit-copy">
+              本项目基于开源校园助手 <strong>「科小喵」</strong> 二次开发与适配构建，诚挚感谢原项目作者的开源贡献与底层架构设计。
+            </p>
+            <button
+              type="button"
+              className="llp-about-credit-link"
+              onClick={() => {
+                haptic('light')
+                if (props.onOpenExternal) props.onOpenExternal(UPSTREAM_KEXIAOMIAO_URL)
+                else window.open(UPSTREAM_KEXIAOMIAO_URL, '_blank', 'noopener,noreferrer')
+              }}
+            >
+              <span className="llp-about-credit-link-main">
+                <Icon name="github" />
+                <span>
+                  <b>科小喵原项目仓库</b>
+                  <small>{UPSTREAM_KEXIAOMIAO_URL}</small>
+                </span>
+              </span>
+              <Icon name="external" />
+            </button>
+          </div>
+        </section>
 
         <section className="pf-section" aria-label="技术栈与致谢">
           <h2 className="pf-group-label">架构与技术栈</h2>

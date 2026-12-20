@@ -34,6 +34,11 @@ import {
   writeCampusHomeModules,
   type CampusModuleId
 } from './lib/campus-layout'
+import {
+  PDD_PICKUP_URLS,
+  openPddPickup,
+  openTaobaoPickup
+} from './lib/parcel-pickup'
 import { readDauEnabled, setDauAppVersion, startDailyActiveReporter, subscribeDauEnabled, trackAppEvent } from './lib/dau'
 import { clearDiagnosticLogs } from './lib/diagnostics'
 import { buildWidgetSnapshot, syncCampusWidgetSnapshot } from './android/lib/campus-widget'
@@ -2544,6 +2549,31 @@ export default function App() {
       card: {
         desc: cardDesc,
         onOpen: () => openCampusSub('card', fromMore)
+      },
+      'taobao-pickup': {
+        desc: '一键直达菜鸟身份码',
+        onOpen: () => {
+          void openTaobaoPickup({
+            openExternal: data.openExternal,
+            launchApp: data.launchApp,
+            isNative: isNativePlatform()
+          }).then((res) => {
+            if (res.message) toast(res.message)
+          })
+        }
+      },
+      'pdd-pickup': {
+        desc: PDD_PICKUP_URLS.length > 0 ? '一键直达拼多多取件码' : '待接入链接',
+        badge: PDD_PICKUP_URLS.length > 0 ? undefined : '待接入',
+        onOpen: () => {
+          void openPddPickup({
+            openExternal: data.openExternal,
+            launchApp: data.launchApp,
+            isNative: isNativePlatform()
+          }).then((res) => {
+            if (res.message) toast(res.message)
+          })
+        }
       },
       notices: {
         desc: unreadNotices.length > 0 ? `${unreadNotices.length} 条未读公告` : '校内教务公告',

@@ -4545,17 +4545,19 @@ b, strong { font-weight: 650; }
   color: #eef2ff;
 }
 
-/* 原生河科汇资料库 */
+/* 仪表盘网格容器 */
 .dashboard {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: clip;
 }
-.dashboard > * {
+.dashboard > :not(.ag-header) {
   min-width: 0;
   max-width: 100%;
+}
+.dashboard > .ag-header {
+  max-width: none;
 }
 .hk-mode-switch {
   margin: 0 0 12px;

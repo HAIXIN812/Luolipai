@@ -469,12 +469,12 @@ async function main() {
   assert.equal(probedExams.endpoint, '/new/student/xsksrw/paginateXsksrw')
   assert.equal(probedExams.rows.length, 1)
 
-  // 12. 校园主页自定义布局（默认仅宿舍电费与一卡通在一级菜单，其余归入二级菜单）
-  assert.deepEqual([...DEFAULT_CAMPUS_HOME_MODULES], ['dorm', 'card'])
+  // 12. 校园主页自定义布局（默认展示宿舍电费、一卡通、淘宝/拼多多取件码，其余归入二级菜单）
+  assert.deepEqual([...DEFAULT_CAMPUS_HOME_MODULES], ['dorm', 'card', 'taobao-pickup', 'pdd-pickup'])
   assert.deepEqual(getSecondaryCampusModules(DEFAULT_CAMPUS_HOME_MODULES), ['notices', 'grades', 'exams', 'calendar'])
   const added = toggleCampusModule(DEFAULT_CAMPUS_HOME_MODULES, 'exams')
-  assert.deepEqual(added, ['dorm', 'card', 'exams'])
-  assert.deepEqual(moveCampusModule(added, 'exams', -1), ['dorm', 'exams', 'card'])
+  assert.deepEqual(added, ['dorm', 'card', 'taobao-pickup', 'pdd-pickup', 'exams'])
+  assert.deepEqual(moveCampusModule(added, 'exams', -1), ['dorm', 'card', 'taobao-pickup', 'exams', 'pdd-pickup'])
   assert.deepEqual(normalizeCampusHomeModules(['card', 'invalid', 'card', 'calendar']), ['card', 'calendar'])
 
   console.log('ALL LIT ADAPTER & CLIENT TESTS PASSED')

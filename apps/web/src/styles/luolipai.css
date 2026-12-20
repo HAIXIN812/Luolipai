@@ -954,6 +954,82 @@
   opacity: 0.55;
 }
 
+.llp-about-credit-card {
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.llp-about-credit-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.llp-about-credit-copy strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.llp-about-credit-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+  transition: transform 160ms var(--ik-spring), border-color 160ms ease;
+}
+
+.llp-about-credit-link:active {
+  transform: scale(0.985);
+}
+
+.llp-about-credit-link-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.llp-about-credit-link-main > svg,
+.llp-about-credit-link > svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--brand);
+}
+
+.llp-about-credit-link-main span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.llp-about-credit-link-main b {
+  font-size: 13.5px;
+  font-weight: 680;
+  color: var(--text);
+}
+
+.llp-about-credit-link-main small {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--brand);
+  word-break: break-all;
+}
+
 .llp-about-stack-tags {
   display: flex;
   flex-wrap: wrap;

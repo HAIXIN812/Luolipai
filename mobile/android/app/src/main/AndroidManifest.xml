@@ -126,5 +126,7 @@
     <queries>
         <package android:name="com.chaoxing.mobile" />
         <package android:name="com.autonavi.minimap" />
+        <package android:name="com.taobao.taobao" />
+        <package android:name="com.xunmeng.pinduoduo" />
     </queries>
 </manifest>

@@ -1,78 +1,57 @@
-# 科小喵（KeXiaoMiao）· 科大校园助手
+# 洛理派（LuoLiPai）· 洛阳理工学院校园助手
 
-[![CI](https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/actions/workflows/ci.yml/badge.svg)](https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-一款面向科大学生的轻量级校园日常助手，采用 **React + TypeScript + Capacitor Android**（兼顾 Electron 桌面端复用）架构，纯本地直连校园服务，**无任何第三方中转服务器**，所有账号凭据仅保存在本机安全存储中。
-
-iPhone 可使用 [iOS 原生版（SwiftUI）](./apps/ios)，自签 IPA 和安装说明见 [v0.3.9 发布页](https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases/tag/v0.3.9)。
+一款面向**洛阳理工学院**学生的轻量级校园日常助手，采用 **React + TypeScript + Capacitor Android** 架构，纯本地直连洛阳理工学院官方教务、智慧用电、校园一卡通与超星学习通，**无任何第三方中转服务器**，默认关闭云端统计与多余后台上报。
 
 ## 应用预览
 
-画面使用 v0.2.3 的演示数据。点击海报可查看原图。
+> 预览图位置已预留，后续可将真机截图放至 `docs/gallery/` 并替换下方占位。
 
-<table>
-  <tr>
-    <td><a href="./docs/gallery/01-home.png"><img src="./docs/gallery/01-home.png" alt="科小喵首页" width="420"></a></td>
-    <td><a href="./docs/gallery/02-schedule.png"><img src="./docs/gallery/02-schedule.png" alt="日课表与周课表" width="420"></a></td>
-  </tr>
-  <tr>
-    <td><a href="./docs/gallery/03-exams.png"><img src="./docs/gallery/03-exams.png" alt="教务考试安排" width="420"></a></td>
-    <td><a href="./docs/gallery/04-chaoxing.png"><img src="./docs/gallery/04-chaoxing.png" alt="学习通仪表盘" width="420"></a></td>
-  </tr>
-  <tr>
-    <td><a href="./docs/gallery/05-notices.png"><img src="./docs/gallery/05-notices.png" alt="学院订阅与校园通知" width="420"></a></td>
-    <td><a href="./docs/gallery/06-campus-services.png"><img src="./docs/gallery/06-campus-services.png" alt="校园生活查询" width="420"></a></td>
-  </tr>
-  <tr>
-    <td><a href="./docs/gallery/07-appearance.png"><img src="./docs/gallery/07-appearance.png" alt="浅色与深色外观" width="420"></a></td>
-    <td><a href="./docs/gallery/08-privacy.png"><img src="./docs/gallery/08-privacy.png" alt="隐私与安全" width="420"></a></td>
-  </tr>
-</table>
+| 课表首页 | 成绩查询 | 校园服务（电费 / 一卡通 / 水控） | 超星学习通 |
+| :---: | :---: | :---: | :---: |
+| *（预留截图位 1）* | *（预留截图位 2）* | *（预留截图位 3）* | *（预留截图位 4）* |
 
 ## 核心功能
 
-- **今日课程与全周课表**：首页一眼看今日课程进度，点击卡片直达全周课表与冲突排查；支持首帧本地快照秒开与分层 SWR 无感刷新。
-- **超星学习通仪表盘**：原生聚合未交作业、双源考试安排、课程任务与学习进度，支持紧急度分组、直观倒计时徽章、忽略指定课程与一键跳转学习通 App。
-- **校园通知离线库**：基于客户端 IndexedDB 增量拉取与双网 ID 归一化（校内直连 / WebVPN），支持正文缓存离线秒读。
-- **校园生活服务**：宿舍空调电费查询（支持绑定房间）、一卡通余额、校园充电桩空闲状态与考试倒计时。
-- **统一原生登录与无感认证动效**：教务系统与学习通（密码 / 短信验证码 / 扫码）均提供全屏原生登录界面，后台静默认证、分级风控透出，搭配 60fps 全屏遮罩→中央圆形徽章形变动效。
-- **云端自动更新（支持正式版 / Beta 渠道）**：内置多路加速与直连回退，支持每日首次打开静默检查、应用内实时下载进度、SHA256 完整性校验与一键覆盖安装。
+- **洛理课表与实践课**：直连洛阳理工乘方教务（`https://lljw.lit.edu.cn`），内置洛阳理工真实作息时间，自动识别跨周换教室、无场地课程与整周实践安排，支持桌面课表小组件与课前提醒。
+- **全历史成绩与绩点查询**：自动分页并支持合并查询以往全部学期课程成绩，提供分学期筛选、搜索、明细展开及加权平均绩点（GPA）统计。
+- **教务通知**：同步乘方教务未读通知并离线缓存。
+- **超星学习通**：聚合未交作业、考试与课程待办，直观展示剩余天数倒计时，支持忽略指定课程与一键跳转学习通 App。
+- **宿舍电费、校园一卡通与 NCT 水控**：直连洛理智慧用电（`zhyd.sec.lit.edu.cn`）与校园一卡通（`ecard.lit.edu.cn`），共享统一身份认证（`ids.lit.edu.cn`），一次扫码自动同步宿舍电量/金额/补助、校园卡余额，并支持应用内直达自助购电、用电明细、一卡通服务页与 NCT 水控。
 
 ## 技术栈
 
 - **前端 UI**：React 18、TypeScript、Vite、原生 CSS 变量（浅色 / 深色 / 跟随系统）
 - **移动端**：Capacitor 8 + 原生 Android 插件（`SchoolBrowserPlugin`、`SchoolCredentialsPlugin`、`AppUpdaterPlugin`）
-- **桌面端**：Electron（复用同一套 Web 界面与数据门面）
-- **本地存储**：Android Keystore（加密教务凭据）、IndexedDB（校园通知与正文）、`localStorage`（首帧快照与偏好设置）
+- **本地存储**：本机加密存储（学习通凭据）、IndexedDB（通知缓存）、`localStorage`（首帧快照与偏好设置）
 
 ## 目录结构
 
 ```text
 .
 ├── apps/
-│   ├── web/                # React + TypeScript 主界面与离线单元测试
+│   ├── web/                # React + TypeScript 主界面、洛阳理工适配层（src/lit/）与离线单测
 │   └── desktop/            # Electron 桌面端适配
 ├── mobile/
 │   └── android/            # Capacitor Android 工程与原生 Java 插件
-├── scripts/
-│   ├── init-release-keystore.ps1  # 一次性生成本地固定 Release 签名密钥
-│   └── release-apk.ps1            # 一键构建固定签名 APK 并推送至 GitHub Releases
-└── docs/                   # 设计文档与验收记录
+├── .github/workflows/
+│   └── android-apk.yml     # GitHub Actions 云端自动构建 Android APK
+└── docs/                   # 文档与预览图目录
 ```
 
 ## 本地开发与构建
 
-### 1. 安装依赖与运行 Web 本地联调（洛阳理工乘方教务）
+### 1. 安装依赖与运行 Web 本地联调
 
 ```bash
 pnpm install
 pnpm dev:web
 ```
 
-- 浏览器打开 `http://localhost:5183` 即可联调洛阳理工学院教务管理系统（`https://lljw.lit.edu.cn`）。`apps/web/vite.config.ts` 已配置 `/lit-api` 反向代理，并自动重写 `Set-Cookie` 域、路径与 `Secure`/`SameSite` 属性，确保本地 `http://localhost:5183` 正确维护 `JSESSIONID` 会话且规避浏览器 CORS。
-- 打开 `http://localhost:5183/?preview=1` 可在离线状态下预览演示数据与交互动效。
-- **移动端真机打包说明（Capacitor / RN / Cordova）**：浏览器 `fetch` 在真机 WebView 中无法绕开跨源 CORS，也难以可靠维护教务 `JSESSIONID`。教务请求层已抽象出可注入的 `LitFetcher` 接口（见 `apps/web/src/lit/fetcher.ts`）：Capacitor 真机运行时自动切换为内置 `MemoryCookieJar` 的 `createCapacitorLitFetcher()`（基于 `CapacitorHttp`）；若迁移至 React Native 或 Cordova，请按 `LitFetcher` 接口注入支持持久化 CookieJar 的原生 HTTP 客户端。
+- 浏览器打开 `http://localhost:5183` 即可联调洛阳理工学院教务管理系统（`https://lljw.lit.edu.cn`）。`apps/web/vite.config.ts` 已配置 `/lit-api` 反向代理与 `Set-Cookie` 重写，保障本地 `JSESSIONID` 会话正常维护。
+- 打开 `http://localhost:5183/?preview=1` 可离线预览界面。
+- Capacitor 真机运行时自动切换为基于 `CapacitorHttp` + `MemoryCookieJar` 的原生请求链路。
 
 ### 2. 类型检查与离线单元测试
 
@@ -83,35 +62,20 @@ pnpm test
 
 ### 3. 构建 Android APK
 
+- **云端自动打包（推荐）**：推送到 GitHub `main` 分支，或在仓库 **Actions → Build Android APK (洛理派)** 手动触发，构建完成后在底部 **Artifacts** 下载 `luolipai-debug-v1.0.apk`。
+- **本地打包（需 JDK 21 + Android SDK 36）**：
+
 ```bash
 pnpm build:web
-cd mobile && npx cap sync android
+cd mobile && npm ci && npm run sync
 cd android && ./gradlew assembleDebug
-```
-
-### 4. 一键签名发版（云端自动更新）
-
-首次发版前在本机生成固定签名密钥（已加入 `.gitignore`，不会入库）：
-
-```powershell
-.\scripts\init-release-keystore.ps1
-```
-
-发版推送至 GitHub Releases 并自动更新 `update-manifest.json`：
-
-```powershell
-# 发布 Beta 测试版
-.\scripts\release-apk.ps1 -Channel beta -VersionName 0.2.0-beta.2 -Notes "更新说明"
-
-# 发布正式版
-.\scripts\release-apk.ps1 -Channel stable -VersionName 0.2.0 -Notes "正式版更新说明"
 ```
 
 ## 隐私与免责声明
 
-- 本项目为开源第三方校园工具，与科大官方及超星学习通无官方隶属关系。
-- 所有网络请求均由用户设备直接发往学校教务、校园门户、WebVPN 或超星官方域名，**不经过任何第三方后台服务器**，不收集、不上传任何个人账号或隐私数据。
-- 选择「记住密码」后，教务与学习通密码登录的凭据会在 Android 本机加密保存，可在「我的」中清除。
+- 本项目为基于开源项目二次适配的非官方第三方校园工具，免费无广告，与洛阳理工学院官方及超星官方无隶属关系。
+- 所有业务请求均由本机直接发往洛阳理工学院官方域名或超星官方接口，**不经过任何第三方中转服务器**，默认关闭外部统计与自动更新上报。
+- 教务登录密码仅用于当次加密认证，不明文落盘保存；随时可在「我的 → 存储与账号安全」一键清除所有本地缓存与登录状态。
 
 ## License
 

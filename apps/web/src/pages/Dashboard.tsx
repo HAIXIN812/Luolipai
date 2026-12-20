@@ -1011,7 +1011,7 @@ export function Dashboard(props: {
           </div>
           <h2>连接超星学习通</h2>
           <p>
-            在应用内登录一次学习通（支持手机号、验证码或河科大机构账号），即可自动汇总全部课程的待办作业与考试，点击直达提交页。
+            在应用内登录一次学习通（支持手机号、验证码或洛阳理工机构账号），即可自动汇总全部课程的待办作业与考试，点击直达提交页。
           </p>
           <div className="dash-connect-actions">
             <button className="primary" type="button" onClick={props.onLogin} disabled={props.loading}>

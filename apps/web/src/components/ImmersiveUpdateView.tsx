@@ -352,7 +352,7 @@ export function ImmersiveUpdateView({
                 <img className="pf-upd-app-icon" src={appIconUrl} alt="" />
               </div>
               <span className="pf-upd-ver">{displayVersion}</span>
-              <h2>科小喵</h2>
+              <h2>洛理派</h2>
               <p>
                 {hasUpdate
                   ? `${release.channel === 'beta' ? 'Beta 测试版' : '正式版'}${release.size ? ` · ${formatBytes(release.size)}` : ''}`

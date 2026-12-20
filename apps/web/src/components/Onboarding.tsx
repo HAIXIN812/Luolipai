@@ -3,6 +3,7 @@ import { useState, type TouchEvent } from 'react'
 import { haptic } from '../haptics'
 import { Icon } from '../icons'
 import { applyTheme, readTheme, type Theme } from '../theme'
+import appIconUrl from '../assets/app-icon.png'
 
 export type OnboardingProps = {
   step: number
@@ -143,9 +144,11 @@ export function Onboarding({
     <div className="oobe" role="region" aria-label="欢迎使用洛理派">
       <header className="oobe-top">
         <div className="oobe-brand">
-          <span aria-hidden="true">
-            <Icon name="cat" />
-          </span>
+          <img
+            src={appIconUrl}
+            alt="洛理派"
+            style={{ width: 32, height: 32, borderRadius: 9, display: 'block', objectFit: 'cover' }}
+          />
           <b>洛理派</b>
         </div>
 

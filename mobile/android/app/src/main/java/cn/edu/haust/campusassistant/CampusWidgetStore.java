@@ -263,7 +263,7 @@ public final class CampusWidgetStore {
 
         views.setTextViewText(R.id.today_title, "今日课表 · " + WEEKDAY_CN[today]);
         views.setTextColor(R.id.today_title, primaryText);
-        views.setTextViewText(R.id.today_meta, currentWeek > 0 ? ("第 " + currentWeek + " 周 · " + todayList.size() + " 节") : "科小喵");
+        views.setTextViewText(R.id.today_meta, currentWeek > 0 ? ("第 " + currentWeek + " 周 · " + todayList.size() + " 节") : "洛理派");
         views.setTextColor(R.id.today_meta, accent);
         views.setInt(R.id.today_divider, "setBackgroundColor", dark ? 0x22FFFFFF : 0x160F172A);
 
@@ -272,7 +272,7 @@ public final class CampusWidgetStore {
             views.setViewVisibility(R.id.today_empty_box, View.VISIBLE);
             views.setViewVisibility(R.id.today_courses_container, View.GONE);
             views.setViewVisibility(R.id.today_more_hint, View.GONE);
-            views.setTextViewText(R.id.today_empty_title, all.isEmpty() ? "打开科小喵同步课表" : "今日无课 · 好好休息");
+            views.setTextViewText(R.id.today_empty_title, all.isEmpty() ? "打开洛理派同步课表" : "今日无课 · 好好休息");
             views.setTextColor(R.id.today_empty_title, primaryText);
             views.setTextViewText(R.id.today_empty_sub, all.isEmpty() ? "登录后桌面小组件会自动刷新本周课程" : "点击卡片查看整周课表与待办");
             views.setTextColor(R.id.today_empty_sub, secondaryText);

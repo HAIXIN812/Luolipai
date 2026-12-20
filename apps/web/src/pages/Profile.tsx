@@ -16,29 +16,15 @@ import { data, supportsSaveImageToGallery } from '../api'
 import { PushSettingsView } from '../components/PushSettingsView'
 import { WidgetSettingsView } from '../components/WidgetSettingsView'
 import { AppGlassButton, AppHeader } from '../components/AppGlassKit'
-import { LiquidSegmented } from '../components/LiquidSegmented'
-import { saveImageAssetToGallery } from '../components/ContributorSupport'
 import { Modal } from '../components/ui'
-import { CONTRIBUTORS, getContributor, type ContributorId } from '../contributors'
 import type { NativePushPrefs, NativePushScheduleItem } from '../android/lib/native-push'
 import { isAndroidWidgetSupported, type WidgetSnapshot } from '../android/lib/campus-widget'
-import {
-  DEFAULT_SPONSORS_MANIFEST,
-  SPONSORS,
-  fetchRemoteSponsors,
-  readCachedSponsors,
-  type SponsorsManifest
-} from '../sponsors'
 import appIconUrl from '../assets/app-icon.png'
-import qqGroupQrImg from '../assets/qq-group-qr.jpg'
 import type { Theme } from '../theme'
 import type { SessionStatus } from '../types'
 import './profile-system.css'
 
-export type ProfileSubPage = 'root' | 'about' | 'privacy' | 'support' | 'feedback' | 'notifications' | 'widgets' | 'security' | 'charge-device'
-
-const QQ_GROUP_NAME = '科小喵校园助手交流群'
-const QQ_GROUP_NUMBER = '1091433495'
+export type ProfileSubPage = 'root' | 'settings' | 'about' | 'privacy' | 'support' | 'feedback' | 'notifications' | 'widgets' | 'security' | 'charge-device'
 
 const themeLabels: Record<Theme, string> = {
   light: '浅色',
@@ -205,7 +191,7 @@ const privacySections = [
   },
   {
     title: '5. 随时可控与彻底清除',
-    body: '你可以随时在「我的 → 存储与账号安全」单独退出学习通，或一键彻底销毁本机所有会话、Cookie、诊断日志、桌面小组件数据与账号缓存。'
+    body: '你可以随时在「我的 → 设置 → 存储与账号安全」单独退出学习通，或一键彻底销毁本机所有会话、Cookie、诊断日志、桌面小组件数据与账号缓存。'
   },
   {
     title: '6. 非官方开源声明',
@@ -214,83 +200,28 @@ const privacySections = [
 ]
 
 const depthOf = (page: ProfileSubPage) =>
-  (page === 'root' ? 0 : page === 'privacy' ? 2 : 1)
+  page === 'root'
+    ? 0
+    : page === 'settings' || page === 'about' || page === 'notifications' || page === 'widgets'
+      ? 1
+      : 2
 
 export function Profile(props: ProfileProps) {
   const [internalPage, setInternalPage] = useState<ProfileSubPage>('root')
   const [transitionDir, setTransitionDir] = useState<'none' | 'enter' | 'exit'>('none')
   const [query, setQuery] = useState('')
-  const [supportTarget, setSupportTarget] = useState<ContributorId>('kexiaomiao')
-  const [savingQr, setSavingQr] = useState(false)
-  const [qrSaved, setQrSaved] = useState(false)
-  const [sponsorGuideOpen, setSponsorGuideOpen] = useState(false)
-  const [savingGroupQr, setSavingGroupQr] = useState(false)
-  const [groupQrSaved, setGroupQrSaved] = useState(false)
-  const [groupCopied, setGroupCopied] = useState(false)
   const [diagCopied, setDiagCopied] = useState(false)
   const [diagRev, setDiagRev] = useState(0)
   const [accountModalOpen, setAccountModalOpen] = useState(false)
   const [credSavedState, setCredSavedState] = useState<boolean | null>(null)
   const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(() => readDauEnabled())
-  const [sponsorsState, setSponsorsState] = useState<{
-    manifest: SponsorsManifest
-    hasCache: boolean
-    loading: boolean
-  }>(() => {
-    const cached = readCachedSponsors()
-    const fallback: SponsorsManifest = { ...DEFAULT_SPONSORS_MANIFEST, entries: SPONSORS }
-    return {
-      manifest: cached ?? fallback,
-      hasCache: Boolean(cached),
-      loading: false
-    }
-  })
-  const sponsorsReqId = useRef(0)
-  const qrSavedTimer = useRef<number | null>(null)
-  const groupQrSavedTimer = useRef<number | null>(null)
-  const groupCopiedTimer = useRef<number | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const subHeading = useRef<HTMLHeadingElement>(null)
   const aboutTrigger = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => () => {
-    sponsorsReqId.current += 1
-    if (qrSavedTimer.current !== null) window.clearTimeout(qrSavedTimer.current)
-    if (groupQrSavedTimer.current !== null) window.clearTimeout(groupQrSavedTimer.current)
-    if (groupCopiedTimer.current !== null) window.clearTimeout(groupCopiedTimer.current)
-  }, [])
+  const privacyReturnTo = useRef<'about' | 'settings'>('about')
 
   const page = props.subPage ?? internalPage
   const prevPage = useRef<ProfileSubPage>(page)
-
-  const refreshSponsors = async (manual: boolean) => {
-    const reqId = ++sponsorsReqId.current
-    if (manual) haptic('light')
-    setSponsorsState((prev) => ({ ...prev, loading: true }))
-    const res = await fetchRemoteSponsors({
-      fallback: { ...DEFAULT_SPONSORS_MANIFEST, entries: SPONSORS }
-    })
-    if (reqId !== sponsorsReqId.current) return
-    setSponsorsState({
-      manifest: res.manifest,
-      hasCache: res.ok || res.fromCache,
-      loading: false
-    })
-    if (manual) {
-      if (res.ok) {
-        haptic('success')
-        props.onToast?.('致谢名单已更新')
-      } else {
-        props.onToast?.('暂时无法同步云端名单，已展示本地内容')
-      }
-    }
-  }
-
-  useEffect(() => {
-    if (page === 'support') {
-      void refreshSponsors(false)
-    }
-  }, [page])
 
   useEffect(() => {
     if (page !== prevPage.current) {
@@ -317,112 +248,10 @@ export function Profile(props: ProfileProps) {
   const releaseLabel = /beta/i.test(versionName) ? 'Beta' : '正式版'
 
   const openRepository = () => {
+    if (!repository) return
     const url = `https://github.com/${repository}`
     if (props.onOpenExternal) props.onOpenExternal(url)
     else window.open(url, '_blank', 'noopener,noreferrer')
-  }
-
-  useEffect(() => {
-    if (!sponsorGuideOpen) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSponsorGuideOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sponsorGuideOpen])
-
-  useAndroidBack(() => {
-    if (!sponsorGuideOpen) return false
-    setSponsorGuideOpen(false)
-    return true
-  })
-
-  const activeContributor = getContributor(supportTarget)
-
-  const saveQrToGallery = async () => {
-    const targetQr = activeContributor.qrImage
-    if (!targetQr || savingQr) return
-    haptic('light')
-    setSavingQr(true)
-    try {
-      const res = await saveImageAssetToGallery(targetQr, activeContributor.qrFilePrefix)
-      if (res.saved) {
-        haptic('success')
-        setQrSaved(true)
-        if (qrSavedTimer.current !== null) window.clearTimeout(qrSavedTimer.current)
-        qrSavedTimer.current = window.setTimeout(() => setQrSaved(false), 2400)
-        if (activeContributor.id === 'kexiaomiao') {
-          setSponsorGuideOpen(true)
-        } else {
-          props.onToast?.(`${activeContributor.authorName}的赞赏码已保存到相册`)
-        }
-      } else {
-        props.onToast?.(res.message || '保存失败，请直接截屏识别')
-      }
-    } catch {
-      props.onToast?.('保存失败，请直接截屏识别')
-    } finally {
-      setSavingQr(false)
-    }
-  }
-
-  const saveGroupQrToGallery = async () => {
-    if (savingGroupQr) return
-    haptic('light')
-    setSavingGroupQr(true)
-    try {
-      const res = await saveImageAssetToGallery(qqGroupQrImg, 'KeXiaoMiao-QQ-Group-QR')
-      if (res.saved) {
-        haptic('success')
-        setGroupQrSaved(true)
-        if (groupQrSavedTimer.current !== null) window.clearTimeout(groupQrSavedTimer.current)
-        groupQrSavedTimer.current = window.setTimeout(() => setGroupQrSaved(false), 2400)
-        props.onToast?.('群二维码已保存到相册，可打开 QQ 扫一扫加入')
-      } else {
-        props.onToast?.(res.message || '保存失败，请直接截屏识别')
-      }
-    } catch {
-      props.onToast?.('保存失败，请直接截屏识别')
-    } finally {
-      setSavingGroupQr(false)
-    }
-  }
-
-  const copyGroupNumber = async () => {
-    haptic('light')
-    let copied = false
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(QQ_GROUP_NUMBER)
-        copied = true
-      }
-    } catch {
-      copied = false
-    }
-    if (!copied) {
-      try {
-        const el = document.createElement('textarea')
-        el.value = QQ_GROUP_NUMBER
-        el.setAttribute('readonly', '')
-        el.style.position = 'fixed'
-        el.style.opacity = '0'
-        document.body.appendChild(el)
-        el.select()
-        copied = document.execCommand('copy')
-        document.body.removeChild(el)
-      } catch {
-        copied = false
-      }
-    }
-    if (copied) {
-      haptic('success')
-      setGroupCopied(true)
-      if (groupCopiedTimer.current !== null) window.clearTimeout(groupCopiedTimer.current)
-      groupCopiedTimer.current = window.setTimeout(() => setGroupCopied(false), 2400)
-      props.onToast?.(`已复制 QQ 群号 ${QQ_GROUP_NUMBER}`)
-    } else {
-      props.onToast?.(`复制失败，请手动输入群号 ${QQ_GROUP_NUMBER}`)
-    }
   }
 
   const loggedIn = !!props.status?.loggedIn && !props.demoMode
@@ -527,9 +356,84 @@ export function Profile(props: ProfileProps) {
           : '未激活')
     : undefined
 
+  const settingsGroups: { title?: string; rows: Row[] }[] = [
+    {
+      title: '数据与账号安全',
+      rows: [
+        {
+          title: '存储与账号安全',
+          description: '缓存管理、退出学习通与清除凭据',
+          value: '缓存与凭据',
+          icon: 'storage',
+          tone: 'sky',
+          onClick: () => navigate('security')
+        },
+        ...(props.chargeDevice ? [{
+          title: '充电设备与实况',
+          value: chargeSummaryValue,
+          icon: 'bolt',
+          tone: 'teal' as const,
+          dot: props.chargeDevice.activated && !props.chargeDevice.revoked,
+          onClick: () => navigate('charge-device')
+        }] : [])
+      ]
+    },
+    {
+      title: '诊断与引导',
+      rows: [
+        {
+          title: '问题诊断与日志',
+          description: '复制脱敏排查报告或清空本地日志',
+          value: '脱敏导出',
+          icon: 'chat',
+          tone: 'sky',
+          onClick: () => navigate('feedback')
+        },
+        {
+          title: '重新查看新手引导',
+          description: '再次浏览洛理派核心功能介绍',
+          icon: 'book',
+          tone: 'blue',
+          onClick: props.onReplayOnboarding
+        }
+      ]
+    },
+    {
+      title: '应用与许可',
+      rows: [
+        ...(repository ? [{
+          title: '软件更新',
+          value: updateValue,
+          icon: 'refresh',
+          tone: 'violet' as const,
+          badge: props.hasUpdate,
+          onClick: props.onOpenUpdateSettings
+        }] : []),
+        {
+          title: '隐私许可',
+          value: '本地优先',
+          icon: 'shield',
+          tone: 'green',
+          onClick: () => {
+            privacyReturnTo.current = 'settings'
+            navigate('privacy')
+          }
+        },
+        {
+          title: '关于应用',
+          value: props.hasUpdate ? '发现新版本' : versionName,
+          icon: 'info',
+          tone: 'violet',
+          badge: props.hasUpdate,
+          onClick: () => navigate('about')
+        }
+      ]
+    }
+  ]
+
   const groups: { title?: string; rows: Row[] }[] = [
     {
-      title: '账号与安全',
+      title: '账号与同步',
       rows: [
         {
           title: '教务账号',
@@ -546,18 +450,11 @@ export function Profile(props: ProfileProps) {
             void data.credStatus().then((res) => setCredSavedState(Boolean(res?.saved))).catch(() => setCredSavedState(null))
           }
         },
-        { title: '数据同步', value: syncValue, icon: 'sync', tone: 'green', syncing: props.refreshing, onClick: props.onRefresh },
-        {
-          title: '存储与账号安全',
-          value: '缓存与凭据',
-          icon: 'storage',
-          tone: 'sky',
-          onClick: () => navigate('security')
-        }
+        { title: '数据同步', value: syncValue, icon: 'sync', tone: 'green', syncing: props.refreshing, onClick: props.onRefresh }
       ]
     },
     {
-      title: '体验与组件',
+      title: '个性与提醒',
       rows: [
         { title: '外观主题', value: themeLabels[props.theme], icon: 'sun', tone: 'amber', dialog: true, onClick: props.onOpenTheme },
         ...(props.pushPrefs && props.onChangePushPrefs ? [{
@@ -575,50 +472,34 @@ export function Profile(props: ProfileProps) {
           icon: 'grid',
           tone: 'blue' as const,
           onClick: () => navigate('widgets')
-        }] : []),
-        ...(props.chargeDevice ? [{
-          title: '充电设备与实况',
-          value: chargeSummaryValue,
-          icon: 'bolt',
-          tone: 'teal' as const,
-          dot: props.chargeDevice.activated && !props.chargeDevice.revoked,
-          onClick: () => navigate('charge-device')
         }] : [])
       ]
     },
     {
-      title: '诊断与更多',
+      title: '通用',
       rows: [
         {
-          title: '问题诊断与日志',
-          value: '脱敏导出',
-          icon: 'chat',
-          tone: 'sky' as const,
-          onClick: () => navigate('feedback')
-        },
-        ...(repository ? [{
-          title: '软件更新',
-          value: updateValue,
-          icon: 'refresh',
-          tone: 'violet' as const,
-          badge: props.hasUpdate,
-          onClick: props.onOpenUpdateSettings
-        }] : [])
+          title: '设置',
+          value: '安全、诊断与杂项',
+          icon: 'settings',
+          tone: 'neutral',
+          onClick: () => navigate('settings')
+        }
       ]
     }
   ]
 
   const searchableGroups: { title?: string; rows: Row[] }[] = [
     ...groups,
+    ...settingsGroups,
     { title: '存储与账号安全', rows: securityRows },
-    ...(chargeDeviceRows.length ? [{ title: '充电设备与实况', rows: chargeDeviceRows }] : []),
-    { title: '关于应用', rows: [{ title: '重新查看新手引导', icon: 'book', tone: 'blue', onClick: props.onReplayOnboarding }] }
+    ...(chargeDeviceRows.length ? [{ title: '充电设备与实况', rows: chargeDeviceRows }] : [])
   ]
 
   const aboutRow: Row = {
     title: '关于应用',
     value: props.hasUpdate ? '发现新版本' : versionName,
-    icon: 'cat',
+    icon: 'info',
     tone: 'violet',
     badge: props.hasUpdate,
     onClick: () => navigate('about')
@@ -630,12 +511,31 @@ export function Profile(props: ProfileProps) {
     return searchTerms.every((term) => text.includes(term))
   }
   const searchActive = searchTerms.length > 0
-  const matchingRows = searchActive
-    ? searchableGroups.flatMap(({ title, rows }) => rows.filter((row) => matches(row, title || '')))
-    : []
   const aboutMatches = searchActive && matches(aboutRow)
+  const matchingRows = searchActive
+    ? Array.from(
+        new Map(
+          searchableGroups
+            .flatMap(({ title, rows }) => rows.filter((row) => matches(row, title || '')))
+            .filter((row) => !(aboutMatches && row.title === aboutRow.title))
+            .map((row) => [row.title, row] as const)
+        ).values()
+      )
+    : []
 
   const pageAnimClass = transitionDir === 'enter' ? 'pf-page-enter' : transitionDir === 'exit' ? 'pf-page-return' : ''
+
+  /* ── 设置子页（收纳存储安全、诊断日志、引导与协议杂项） ── */
+  if (page === 'settings') {
+    return (
+      <div key="settings" className={`profile-system pf-page ${pageAnimClass}`}>
+        <AppHeader title="设置" onBack={() => navigate('root')} backLabel="返回我的" />
+        {settingsGroups.map((group, idx) => (
+          <SettingsGroup key={group.title || idx} title={group.title} rows={group.rows} iosBadge />
+        ))}
+      </div>
+    )
+  }
 
   /* ── 推送与提醒子页 ── */
   if (page === 'notifications' && props.pushPrefs && props.onChangePushPrefs) {
@@ -667,9 +567,14 @@ export function Profile(props: ProfileProps) {
 
   /* ── 隐私政策子页 ── */
   if (page === 'privacy') {
+    const returnPage = privacyReturnTo.current
     return (
       <div key="privacy" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="隐私许可" onBack={() => navigate('about')} backLabel="返回关于应用" />
+        <AppHeader
+          title="隐私许可"
+          onBack={() => navigate(returnPage)}
+          backLabel={returnPage === 'settings' ? '返回设置' : '返回关于应用'}
+        />
 
         <section className="pf-card pf-privacy-lead">
           <span className="pf-privacy-badge">
@@ -723,198 +628,6 @@ export function Profile(props: ProfileProps) {
     )
   }
 
-  /* ── 捐赠支持子页 ── */
-  if (page === 'support') {
-    const { manifest, hasCache, loading } = sponsorsState
-    const sorted = manifest.entries
-    const podium = sorted.length >= 3 ? [sorted[1], sorted[0], sorted[2]] : []
-    const rest = sorted.length >= 3 ? sorted.slice(3) : sorted
-    const showInitialLoading = loading && !hasCache && sorted.length === 0
-
-    return (
-      <div key="support" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="捐赠支持" onBack={() => navigate('root')} backLabel="返回设置" />
-
-        <div style={{ marginBottom: 12 }}>
-          <LiquidSegmented
-            ariaLabel="选择支持的作者"
-            value={supportTarget}
-            onChange={(next) => {
-              setSupportTarget(next as ContributorId)
-              setQrSaved(false)
-            }}
-            options={CONTRIBUTORS.map((c) => ({ value: c.id, label: c.tabLabel }))}
-          />
-        </div>
-
-        <section className="pf-card pf-support-note">
-          <h2>{activeContributor.id === 'kexiaomiao' ? '感谢支持' : `${activeContributor.moduleName} · ${activeContributor.authorName}`}</h2>
-          <p>{activeContributor.supportNote}</p>
-        </section>
-
-        <section className="pf-card pf-qr-card" aria-label={`${activeContributor.authorName}赞赏码`}>
-          {activeContributor.qrImage ? (
-            <>
-              <img className="pf-qr-full-img" src={activeContributor.qrImage} alt={`${activeContributor.authorName}微信赞赏码`} />
-              {supportsSaveImageToGallery() ? (
-                <div className="pf-qr-action-bar">
-                  <AppGlassButton
-                    variant="primary"
-                    block
-                    disabled={savingQr}
-                    icon={<Icon name={qrSaved ? 'check' : 'download'} />}
-                    onClick={() => saveQrToGallery()}
-                  >
-                    {savingQr ? '正在保存到相册…' : qrSaved ? '已保存到系统相册' : '保存赞赏码到相册'}
-                  </AppGlassButton>
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="pf-qr-stage">
-              <div className="pf-qr-placeholder">
-                <img className="pf-qr-placeholder-icon" src={appIconUrl} alt={activeContributor.moduleName} />
-                <b>{activeContributor.authorName}的微信赞赏码即将上线</b>
-                <small>将采用隐藏实名的微信赞赏码，安全保护双方隐私</small>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section className="pf-card pf-support-note">
-          <h2>使用方式</h2>
-          <p>
-            保存上方微信赞赏码到相册，打开微信「扫一扫」从相册识别即可（微信赞赏码仅展示昵称，安全透明）。谢谢你愿意支持这个小小的校园助手继续变好。
-          </p>
-        </section>
-
-        {activeContributor.id === 'kexiaomiao' && manifest.published ? (
-          <section className="pf-card pf-sponsor-card" aria-label="感谢投喂">
-            <div className="pf-sponsor-head-row">
-              <div className="pf-sponsor-head">
-                <h2>{manifest.title}</h2>
-                <p>{manifest.subtitle}</p>
-              </div>
-              <button
-                type="button"
-                className="pf-sponsor-refresh"
-                aria-label="刷新致谢名单"
-                disabled={loading}
-                onClick={() => void refreshSponsors(true)}
-              >
-                <Icon name="refresh" className={loading ? 'pf-spin' : undefined} />
-              </button>
-            </div>
-
-            {podium.length === 3 ? (
-              <div className="pf-podium" aria-label="前三名致谢">
-                {podium.map((entry, idx) => {
-                  const rank = idx === 1 ? 1 : idx === 0 ? 2 : 3
-                  return (
-                    <div key={`${entry.name}-${rank}`} className={`pf-podium-col rank-${rank}`}>
-                      <span className="pf-podium-medal" aria-hidden="true">
-                        {rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}
-                      </span>
-                      <b className="pf-podium-name">{entry.name}</b>
-                      <span className="pf-podium-amt">¥{entry.amount.toFixed(2)}</span>
-                      {entry.note ? (
-                        <small className="pf-podium-note" title={entry.note}>“{entry.note}”</small>
-                      ) : null}
-                      <div className="pf-podium-pillar">{rank}</div>
-                    </div>
-                  )
-                })}
-              </div>
-            ) : null}
-
-            {rest.length > 0 ? (
-              <div className="pf-sponsor-list">
-                <div className="pf-sponsor-list-head">
-                  <span>昵称</span>
-                  <span>赞赏金额</span>
-                </div>
-                {rest.map((entry, idx) => {
-                  const meta = [entry.note, entry.date].filter(Boolean).join(' · ')
-                  const medal = podium.length === 0 ? (idx === 0 ? '🥇' : idx === 1 ? '🥈' : null) : null
-                  return (
-                    <div key={`${entry.name}-${idx}`} className="pf-sponsor-row">
-                      <span className="pf-sponsor-person-wrap">
-                        {medal ? <span className="pf-sponsor-row-medal" aria-hidden="true">{medal}</span> : null}
-                        <span className="pf-sponsor-person">
-                          <span className="pf-sponsor-person-name">{entry.name}</span>
-                          {meta ? <small className="pf-sponsor-person-meta">{meta}</small> : null}
-                        </span>
-                      </span>
-                      <b>¥{entry.amount.toFixed(2)}</b>
-                    </div>
-                  )
-                })}
-              </div>
-            ) : podium.length === 0 ? (
-              <div className="pf-sponsor-empty">
-                <span>
-                  {showInitialLoading
-                    ? '正在同步最新致谢名单…'
-                    : '虚位以待，成为第一位投喂科小喵的同学～'}
-                </span>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        {sponsorGuideOpen && typeof document !== 'undefined'
-          ? createPortal(
-              <div
-                className="pf-dialog-scrim"
-                role="presentation"
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) setSponsorGuideOpen(false)
-                }}
-              >
-                <div
-                  className="pf-dialog"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="pf-sponsor-guide-title"
-                >
-                  <div className="pf-dialog-badge" aria-hidden="true">
-                    <Icon name="check" />
-                  </div>
-                  <h3 id="pf-sponsor-guide-title" className="pf-dialog-title">赞赏码已保存到相册</h3>
-                  <p className="pf-dialog-body">
-                    打开微信「扫一扫」，从相册选择刚保存的赞赏码即可完成赞赏。
-                  </p>
-                  <p className="pf-dialog-body">
-                    赞助成功后，欢迎加入<strong>{QQ_GROUP_NAME}</strong>（群号 {QQ_GROUP_NUMBER}）——作者会优先关注并重点处理赞助者的 Bug 反馈与功能建议；如果想在致谢榜留名，也可以在群里发个消息备注昵称。
-                  </p>
-                  <div className="pf-dialog-actions">
-                    <AppGlassButton
-                      variant="primary"
-                      block
-                      onClick={() => {
-                        setSponsorGuideOpen(false)
-                        navigate('feedback')
-                      }}
-                    >
-                      去反馈交流群
-                    </AppGlassButton>
-                    <AppGlassButton
-                      variant="secondary"
-                      block
-                      onClick={() => setSponsorGuideOpen(false)}
-                    >
-                      知道了
-                    </AppGlassButton>
-                  </div>
-                </div>
-              </div>,
-              document.body
-            )
-          : null}
-      </div>
-    )
-  }
-
   /* ── 反馈交流子页 ── */
   if (page === 'feedback') {
     void diagRev
@@ -954,7 +667,7 @@ export function Profile(props: ProfileProps) {
 
     return (
       <div key="feedback" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="问题诊断与日志" onBack={() => navigate('root')} backLabel="返回设置" />
+        <AppHeader title="问题诊断与日志" onBack={() => navigate('settings')} backLabel="返回设置" />
 
         <section className="pf-card pf-support-note">
           <h2>问题诊断与 Bug 反馈</h2>
@@ -1019,7 +732,7 @@ export function Profile(props: ProfileProps) {
   if (page === 'security') {
     return (
       <div key="security" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="存储与账号安全" onBack={() => navigate('root')} backLabel="返回设置" />
+        <AppHeader title="存储与账号安全" onBack={() => navigate('settings')} backLabel="返回设置" />
         <SettingsGroup rows={securityRows} iosBadge />
       </div>
     )
@@ -1029,7 +742,7 @@ export function Profile(props: ProfileProps) {
   if (page === 'charge-device') {
     return (
       <div key="charge-device" className={`profile-system pf-page ${pageAnimClass}`}>
-        <AppHeader title="充电设备与实况" onBack={() => navigate('root')} backLabel="返回设置" />
+        <AppHeader title="充电设备与实况" onBack={() => navigate('settings')} backLabel="返回设置" />
         <SettingsGroup rows={chargeDeviceRows} iosBadge />
       </div>
     )
@@ -1082,7 +795,14 @@ export function Profile(props: ProfileProps) {
 
         <SettingsGroup rows={[
           { title: '重新查看新手引导', icon: 'book', tone: 'blue', onClick: props.onReplayOnboarding },
-          { title: '隐私许可', tone: 'green', onClick: () => navigate('privacy') },
+          {
+            title: '隐私许可',
+            tone: 'green',
+            onClick: () => {
+              privacyReturnTo.current = 'about'
+              navigate('privacy')
+            }
+          },
           { title: '开源许可', value: 'MIT License', tone: 'violet' }
         ]} />
 

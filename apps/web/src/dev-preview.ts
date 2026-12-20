@@ -151,34 +151,25 @@ const PREVIEW_NOTICES: NoticeItem[] = [
     title: '关于2026-2027学年第一学期期末考试安排的通知',
     date: plusDays(0),
     dept: '教务处',
-    url: 'https://jwc-haust-edu-cn-s.haust.edu.cn/tzgg.htm'
+    url: 'https://lljw.lit.edu.cn/'
   },
   {
-    source: 'school',
-    sourceName: '全校通知',
+    source: 'jwc',
+    sourceName: '教务处',
     id: 'preview-2',
-    title: '关于冬季供暖与校园安全巡查的通知',
+    title: '关于本学期选课与补退选时间安排的通知',
     date: plusDays(-1),
-    dept: '校长办公室',
-    url: 'https://www-haust-edu-cn-s.haust.edu.cn/'
+    dept: '教务处',
+    url: 'https://lljw.lit.edu.cn/'
   },
   {
-    source: 'news',
-    sourceName: '校园新闻',
+    source: 'jwc',
+    sourceName: '教务处',
     id: 'preview-3',
-    title: '我校学子在全国大学生学科竞赛中喜获佳绩',
+    title: '关于开展全国大学生学科竞赛报名的通知',
     date: plusDays(-2),
-    dept: '党委宣传部',
-    url: 'https://www-haust-edu-cn-s.haust.edu.cn/'
-  },
-  {
-    source: 'cl',
-    sourceName: '材料学院',
-    id: 'preview-4',
-    title: '材料科学与工程学院学术报告预告',
-    date: plusDays(-3),
-    dept: '材料科学与工程学院',
-    url: 'https://cl.haust.edu.cn/index/tzgg.htm'
+    dept: '教务处',
+    url: 'https://lljw.lit.edu.cn/'
   }
 ]
 
@@ -327,8 +318,14 @@ export function createDevPreviewHaust(): NonNullable<Window['haust']> {
       card: PREVIEW_CARD,
       session: PREVIEW_SESSION
     }),
-    openExternal: async () => true,
-    openInApp: async () => true,
+    openExternal: async (url: string) => {
+      if (url && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer')
+      return Boolean(url)
+    },
+    openInApp: async (url: string) => {
+      if (url && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer')
+      return Boolean(url)
+    },
     launchApp: async () => ({ launched: true, installed: true }),
     credStatus: async () => ({ saved: true, username: 'preview', encryptionAvailable: true }),
     clearCred: async () => true,

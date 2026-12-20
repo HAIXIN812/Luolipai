@@ -892,8 +892,8 @@ public class SchoolBrowserPlugin extends Plugin {
                 long totalBytes = conn.getContentLengthLong();
                 String safeCourseDir = sanitizePathSegment(subDir, "", 48);
                 String relPath = safeCourseDir.isEmpty()
-                        ? Environment.DIRECTORY_DOWNLOADS + "/科小喵"
-                        : Environment.DIRECTORY_DOWNLOADS + "/科小喵/" + safeCourseDir;
+                        ? Environment.DIRECTORY_DOWNLOADS + "/洛理派"
+                        : Environment.DIRECTORY_DOWNLOADS + "/洛理派/" + safeCourseDir;
 
                 OutputStream out;
                 Uri resultUri;
@@ -913,7 +913,7 @@ public class SchoolBrowserPlugin extends Plugin {
                     displayPath = relPath + "/" + finalName;
                 } else {
                     File baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    File dir = safeCourseDir.isEmpty() ? new File(baseDir, "科小喵") : new File(new File(baseDir, "科小喵"), safeCourseDir);
+                    File dir = safeCourseDir.isEmpty() ? new File(baseDir, "洛理派") : new File(new File(baseDir, "洛理派"), safeCourseDir);
                     if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建下载目录");
                     File outFile = new File(dir, finalName);
                     out = new FileOutputStream(outFile);
@@ -1118,8 +1118,8 @@ public class SchoolBrowserPlugin extends Plugin {
                 long totalBytes = conn.getContentLengthLong();
                 String safeCourseDir = sanitizePathSegment(subDir, "", 48);
                 String relPath = safeCourseDir.isEmpty()
-                        ? Environment.DIRECTORY_DOWNLOADS + "/科小喵"
-                        : Environment.DIRECTORY_DOWNLOADS + "/科小喵/" + safeCourseDir;
+                        ? Environment.DIRECTORY_DOWNLOADS + "/洛理派"
+                        : Environment.DIRECTORY_DOWNLOADS + "/洛理派/" + safeCourseDir;
 
                 OutputStream out;
                 String displayPath;
@@ -1139,7 +1139,7 @@ public class SchoolBrowserPlugin extends Plugin {
                     displayPath = relPath + "/" + finalName;
                 } else {
                     File baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    File dir = safeCourseDir.isEmpty() ? new File(baseDir, "科小喵") : new File(new File(baseDir, "科小喵"), safeCourseDir);
+                    File dir = safeCourseDir.isEmpty() ? new File(baseDir, "洛理派") : new File(new File(baseDir, "洛理派"), safeCourseDir);
                     if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建下载目录");
                     File outFile = new File(dir, finalName);
                     out = new FileOutputStream(outFile);

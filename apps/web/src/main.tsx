@@ -7,6 +7,7 @@ import './styles/liquid-glass-tw.css'
 import './styles/tokens.css'
 import './styles/app-glass-kit.css'
 import './app.css'
+import './styles/luolipai.css'
 
 /**
  * 启动：

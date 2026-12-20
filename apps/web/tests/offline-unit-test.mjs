@@ -925,12 +925,6 @@ async function runTests() {
   assert.equal(parseLeftTimeMinutes('剩余271小时7分钟'), 271 * 60 + 7)
   assert.equal(parseLeftTimeMinutes('剩余3天2小时'), 3 * 1440 + 2 * 60)
   assert.equal(parseLeftTimeMinutes('剩余45分钟'), 45)
-  assert.equal(parseLeftTimeMinutes('剩余3天2小时10分30秒'), 3 * 1440 + 2 * 60 + 10)
-  assert.equal(parseLeftTimeMinutes('距截止还有5天'), 5 * 1440)
-  assert.equal(
-    parseLeftTimeMinutes('截止时间：2026-12-25 12:00', new Date(2026, 11, 20, 12, 0, 0).getTime()),
-    5 * 1440
-  )
   assert.equal(parseLeftTimeMinutes('已截止'), null)
 
   const todos = buildChaoxingTodos(

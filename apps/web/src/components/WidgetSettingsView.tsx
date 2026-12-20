@@ -338,7 +338,7 @@ export function WidgetSettingsView({ snapshot, onBack, onToast, animClass = '' }
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                   <strong style={{ fontSize: 13 }}>校园状态</strong>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: '#5560f5' }}>科小喵</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: '#5560f5' }}>洛理派</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5 }}>
                   <div style={{ background: '#ffecef', borderRadius: 9, padding: '5px 8px', display: 'flex', justifyContent: 'space-between' }}>
@@ -436,7 +436,7 @@ export function WidgetSettingsView({ snapshot, onBack, onToast, animClass = '' }
               }}
             >
               返回桌面，长按空白处（或双指捏合），打开“小组件”或“添加小部件”，找到
-              <strong style={{ color: 'var(--text)' }}> 科小喵</strong>，再选择“{guideWidgetLabel}”等组件。小米/澎湃桌面可能需要继续进入底部的“安卓小部件”。不同桌面版本的入口名称可能不同，添加后会自动同步课表与校园状态。
+              <strong style={{ color: 'var(--text)' }}> 洛理派</strong>，再选择“{guideWidgetLabel}”等组件。小米/澎湃桌面可能需要继续进入底部的“安卓小部件”。不同桌面版本的入口名称可能不同，添加后会自动同步课表与校园状态。
             </p>
             <button
               type="button"

@@ -108,43 +108,13 @@ export function isChaoxingLoginUrl(url: string): boolean {
   }
 }
 
-export function parseLeftTimeMinutes(text: string, now = Date.now()): number | null {
-  const raw = String(text || '').trim()
-  if (!raw || /已过期|已截止|已结束|超时|逾期/.test(raw)) return null
-  const compact = raw.replace(/\s+/g, '')
-  const duration = compact.replace(/^(?:距离?截止|剩余|还剩|还有)[：:]?/, '')
-  const parts = /^(?:(\d+)天)?(?:(\d+)(?:个?小时|时))?(?:(\d+)分钟?)?(?:(\d+)秒)?$/.exec(duration)
-  if (parts && duration && (parts[1] || parts[2] || parts[3] || parts[4])) {
-    const [, days = '0', hours = '0', minutes = '0', seconds = '0'] = parts
-    const total = Number(days) * 1440 + Number(hours) * 60 + Number(minutes) + (Number(seconds) > 0 && Number(days) === 0 && Number(hours) === 0 && Number(minutes) === 0 ? 1 : 0)
-    return Number.isSafeInteger(total) ? total : null
-  }
-  // 匹配文案中内嵌的「剩余/还有 X天Y小时Z分」
-  const embedded = /(?:剩余|还剩|还有|距截止(?:还有)?)[：:]?(?:(\d+)天)?(?:(\d+)(?:个?小时|时))?(?:(\d+)分钟?)?/.exec(compact)
-  if (embedded && (embedded[1] || embedded[2] || embedded[3])) {
-    const [, days = '0', hours = '0', minutes = '0'] = embedded
-    const total = Number(days) * 1440 + Number(hours) * 60 + Number(minutes)
-    return Number.isSafeInteger(total) ? total : null
-  }
-  // 匹配单个截止时间戳（如「截止：2026-12-28 23:59」或「2026/12/28 23:59」；避免误匹配带「至」的考试时间段）
-  if (!/至|~/.test(raw)) {
-    const dt = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(raw)
-    if (dt) {
-      const targetMs = new Date(
-        Number(dt[1]),
-        Number(dt[2]) - 1,
-        Number(dt[3]),
-        Number(dt[4]),
-        Number(dt[5]),
-        dt[6] ? Number(dt[6]) : 0
-      ).getTime()
-      if (Number.isFinite(targetMs)) {
-        const diff = Math.ceil((targetMs - now) / 60_000)
-        return diff > 0 ? diff : 0
-      }
-    }
-  }
-  return null
+export function parseLeftTimeMinutes(text: string): number | null {
+  const duration = text.replace(/\s+/g, '').replace(/^剩余[：:]?/, '')
+  const parts = /^(?:(\d+)天)?(?:(\d+)(?:个?小时))?(?:(\d+)分钟?)?$/.exec(duration)
+  if (!parts || !duration) return null
+  const [, days = '0', hours = '0', minutes = '0'] = parts
+  const total = Number(days) * 1440 + Number(hours) * 60 + Number(minutes)
+  return Number.isSafeInteger(total) ? total : null
 }
 
 const EXPIRED_WORK_RE = /已过期|已截止|已结束|超时|逾期|无法提交|不能提交/
@@ -183,7 +153,7 @@ export function buildChaoxingTodos(works: ChaoxingWork[], exams: ChaoxingExam[],
     ...exams.filter((exam) => !exam.finished && !isChaoxingExamExpired(exam, now)).map((exam) => ({ ...exam, kind: 'exam' as const }))
   ]
   return pending.map((item) => {
-    let minutes = parseLeftTimeMinutes(item.kind === 'work' ? item.leftTime : item.timeLeft, now)
+    let minutes = parseLeftTimeMinutes(item.kind === 'work' ? item.leftTime : item.timeLeft)
     let urgent = minutes != null && minutes <= 24 * 60
     if (minutes == null && item.kind === 'exam') {
       const windowMs = parseExamWindowMs(item.timeLeft)
@@ -579,27 +549,7 @@ function readList(root: ParentNode, href: string, kind: ListKind, parseTable: ty
       const status = norm(stateEl ? stateEl.textContent : '')
       const cls = String((stateEl && stateEl.className) || '')
       const course = text(option, 'span:nth-of-type(2)')
-      const leftTimeSelectors = ['.fr', '.time', '.timeNot', '.deadLine', '.deadline', '[class*="time"]', '[class*="left"]', '[class*="date"]']
-      let leftTime = ''
-      for (const sel of leftTimeSelectors) {
-        const hit = text(option, sel) || text(row, sel)
-        if (hit && hit !== title && hit !== status && hit !== course) {
-          leftTime = hit
-          break
-        }
-      }
-      if (!leftTime && typeof row.querySelectorAll === 'function') {
-        const nodes = Array.from(row.querySelectorAll('span, p, div, em, i'))
-        for (const el of nodes) {
-          if (el.children && el.children.length > 0) continue
-          const v = norm(el.textContent)
-          if (!v || v === title || v === status || v === course) continue
-          if (/(?:剩余|还剩|还有|截止|距截止).*(?:天|小时|分|\d{1,2}:\d{2})|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\s+\d{1,2}:\d{2}/.test(v)) {
-            leftTime = v
-            break
-          }
-        }
-      }
+      const leftTime = text(option, '.fr') || text(option, '.time')
       const expired = /已过期|已截止|已结束|超时|逾期|无法提交|不能提交/.test(status + ' ' + leftTime)
         || /expired|overdue|timeout/i.test(cls + ' ' + String(row.className || ''))
       const uncommitted = !/已提交|已完成|待批阅|已批阅|已互评/.test(status) &&

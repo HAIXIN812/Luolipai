@@ -40,7 +40,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="科小喵"
+                android:text="洛理派"
                 android:textColor="#5560F5"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />

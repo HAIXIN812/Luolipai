@@ -1186,11 +1186,16 @@ export function litNoticeRowsToItems(
     const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(rawDate)
     const date = dateMatch ? dateMatch[1] : rawDate
     const dept = String(row.fbdw ?? row.fbr ?? row.dept ?? '').trim() || '教务处'
-    const rawUrl = String(row.url ?? '').trim()
+    const bodyText = String(row.ggnr ?? row.xxnr ?? row.nr ?? row.content ?? '').trim()
+    const rawCandidate = String(
+      row.url ?? row.gglj ?? row.lj ?? row.href ?? row.link ?? row.detailUrl ?? ''
+    ).trim()
+    const bodyHrefMatch = /href=["'](https?:\/\/[^"'\s<>]+)["']/i.exec(bodyText)
+    const bodyPlainUrlMatch = /(https?:\/\/[^\s"'<>）)]+)/i.exec(bodyText)
+    const rawUrl = rawCandidate || bodyHrefMatch?.[1] || bodyPlainUrlMatch?.[1] || ''
     const url = rawUrl
       ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : `${cleanOrigin}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`)
-      : ''
-    const bodyText = String(row.ggnr ?? row.xxnr ?? row.nr ?? row.content ?? '').trim()
+      : `${cleanOrigin}/`
 
     return {
       item: {

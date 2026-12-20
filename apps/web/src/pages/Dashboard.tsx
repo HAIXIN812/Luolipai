@@ -117,12 +117,6 @@ function formatCountdown(minutes: number | null, fallbackText = ''): CountdownBa
     }
   }
   if (minutes == null || !Number.isFinite(minutes)) {
-    const parsedFallback = parseLeftTimeMinutes(fallbackText)
-    if (parsedFallback != null && Number.isFinite(parsedFallback)) {
-      minutes = parsedFallback
-    }
-  }
-  if (minutes == null || !Number.isFinite(minutes)) {
     const clean = fallbackText.replace(/^剩余[：:]?/, '').trim()
     if (!clean) return null
     const compact = clean.length > 10 ? `${clean.slice(0, 9)}…` : clean
@@ -147,12 +141,12 @@ function formatCountdown(minutes: number | null, fallbackText = ''): CountdownBa
   if (days <= 3) {
     return {
       main: String(days),
-      unit: '天',
-      short: remH ? `剩 ${days} 天 ${remH}h` : `剩 ${days} 天`,
+      unit: '天后',
+      short: remH ? `${days} 天 ${remH}h` : `${days} 天后`,
       level: 'soon'
     }
   }
-  return { main: String(days), unit: '天', short: `剩 ${days} 天`, level: 'normal' }
+  return { main: String(days), unit: '天后', short: `${days} 天后`, level: 'normal' }
 }
 
 function isCourseCacheFresh(result?: ChaoxingActivitiesResult | ChaoxingProgressResult | null) {
@@ -755,8 +749,6 @@ export function Dashboard(props: {
             <span className="dash-cd done">手动完成</span>
           ) : cd ? (
             <span className={`dash-cd ${cd.level}`}>{cd.short}</span>
-          ) : item.kind === 'work' ? (
-            <span className="dash-cd normal">不限时</span>
           ) : (
             <span className="dash-cd normal">进行中</span>
           )}
@@ -1001,7 +993,7 @@ export function Dashboard(props: {
       {!props.supported && !props.demoMode ? (
         <Empty
           title="桌面端暂未接入学习通抓取"
-          sub="在 Android 手机端打开科小喵，即可通过内嵌浏览器复用学习通登录态汇总待办作业与考试。"
+          sub="在 Android 手机端打开洛理派，即可通过内嵌浏览器复用学习通登录态汇总待办作业与考试。"
           icon="grid"
         />
       ) : !loggedIn && !hasCachedData && !props.demoMode ? (
@@ -1342,7 +1334,7 @@ export function Dashboard(props: {
                 />
               )}
 
-              <p className="dash-mat-tip">点击课程直达学习通资料页（支持双指缩放），下载自动保存至 Download/科小喵/&lt;课程名&gt;/</p>
+              <p className="dash-mat-tip">点击课程直达学习通资料页（支持双指缩放），下载自动保存至 Download/洛理派/&lt;课程名&gt;/</p>
             </div>
           ) : (
             <div className="dash-stream">
@@ -1509,7 +1501,7 @@ export function Dashboard(props: {
                       {normalTodos.length > 0 && (
                         <div className="dash-group">
                           <div className="dash-group-head">
-                            <span>{todoFilter === 'work' ? '待提交作业' : todoFilter === 'exam' ? '待考 / 测评' : '待完成任务'}</span>
+                            <span>近期进行中</span>
                             <em>{normalTodos.length}</em>
                           </div>
                           <div className="card dash-list">

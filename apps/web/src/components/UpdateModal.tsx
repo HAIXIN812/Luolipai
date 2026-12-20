@@ -199,7 +199,7 @@ export function UpdateAvailableModal({
 
       {phase === 'needs_permission' && (
         <div className="update-perm-box">
-          <p>安装包已下载并校验通过。首次应用内更新需要在系统设置中允许「科小喵」安装未知应用。</p>
+          <p>安装包已下载并校验通过。首次应用内更新需要在系统设置中允许「洛理派」安装未知应用。</p>
           <div className="update-actions">
             <button className="primary" type="button" onClick={() => void handleOpenSettings()}>
               去开启安装权限

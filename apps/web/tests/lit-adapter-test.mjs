@@ -216,14 +216,17 @@ async function main() {
   assert.equal(grades[1].scoreText, '良好')
   assert.equal(grades[1].isActive, false)
 
-  // 7. 未读通知映射
+  // 7. 未读通知映射（含默认教务原文兜底与正文内嵌链接提取）
   const notices = litNoticeRowsToItems([
-    { ggdm: 'N01', bt: '关于期末考试安排的通知', fbsj: '2026-12-18 10:00:00', fbdw: '教务处', ggnr: '测试通知正文' }
+    { ggdm: 'N01', bt: '关于期末考试安排的通知', fbsj: '2026-12-18 10:00:00', fbdw: '教务处', ggnr: '测试通知正文' },
+    { ggdm: 'N02', bt: '附带链接的通知', fbsj: '2026-12-19', fbdw: '教务处', ggnr: '请查看 https://lljw.lit.edu.cn/new/notice/detail?id=2 了解详情' }
   ])
-  assert.equal(notices.length, 1)
+  assert.equal(notices.length, 2)
   assert.equal(notices[0].item.source, 'jwc')
   assert.equal(notices[0].item.date, '2026-12-18')
+  assert.equal(notices[0].item.url, 'https://lljw.lit.edu.cn/')
   assert.equal(notices[0].bodyText, '测试通知正文')
+  assert.equal(notices[1].item.url, 'https://lljw.lit.edu.cn/new/notice/detail?id=2')
 
   // 8. LitClient 协议契约测试（注入 mock LitFetcher）
   const calls = []

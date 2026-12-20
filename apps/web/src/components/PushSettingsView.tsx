@@ -130,7 +130,7 @@ export function PushSettingsView({
       const perm = await nativePush.requestNativePushPermission()
       setStatus(perm)
       if (!perm.notificationsEnabled || !perm.permissionGranted) {
-        onToast?.('请先在系统设置中允许科小喵发送通知')
+        onToast?.('请先在系统设置中允许洛理派发送通知')
         await nativePush.openNativeNotificationSettings()
         return
       }

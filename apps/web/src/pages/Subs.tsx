@@ -305,37 +305,47 @@ export function CardPage(props: {
         </div>
       ) : null}
 
-      <div className="card" style={{ padding: 24, textAlign: 'center' }}>
-        <small>{view?.balance ? '账户余额' : '校园一卡通余额'}</small>
-        <div style={{ fontSize: 42, fontWeight: 650, margin: '10px 0', color: 'var(--brand)' }}>
+      <div className="llp-ecard-surface">
+        <div className="llp-ecard-row">
+          <span className="llp-ecard-school">洛阳理工学院 · 校园一卡通</span>
+          <span className="llp-ecard-chip" aria-hidden="true" />
+        </div>
+        <div className="llp-ecard-balance-label">
+          {view?.balance ? '账户可用余额' : '校园一卡通余额'}
+        </div>
+        <div className="llp-ecard-balance">
           {view?.balance ? `¥${view.balance}` : supported ? '未授权' : '安卓端可用'}
         </div>
-        <small style={{ display: 'block', lineHeight: 1.55 }}>
+        <div className="llp-ecard-meta">
           {view?.balance
             ? [view.context, `上次同步 ${atText}`].filter(Boolean).join(' · ')
             : supported
-              ? '与宿舍电费共用同一套洛理统一身份认证（ids.lit.edu.cn），授权一次两项互通'
-              : '已适配洛阳理工校园一卡通（ecard.lit.edu.cn）；因统一认证跨域限制，打包安装 Android 版后即可应用内扫码查余额'}
-        </small>
+              ? '与宿舍电费共用洛理统一身份认证（ids.lit.edu.cn），授权一次两项互通'
+              : '已适配洛阳理工校园一卡通（ecard.lit.edu.cn）；打包安装 Android 版后即可应用内扫码查余额与直达 NCT 水控'}
+        </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
         {supported && props.onOpenNctWater ? (
           <button
             className="primary"
+            style={{ marginTop: 0 }}
             type="button"
             onClick={props.onOpenNctWater}
           >
-            打开 NCT 水控（饮水 / 淋浴）
+            <Icon name="droplet" />
+            <span>打开 NCT 水控（饮水 / 淋浴）</span>
           </button>
         ) : null}
         {props.onOpenHome ? (
           <button
             className={supported ? 'softbtn' : 'primary'}
+            style={!supported ? { marginTop: 0 } : undefined}
             type="button"
             onClick={props.onOpenHome}
           >
-            {supported ? '打开一卡通服务页（校园码 / 充值 / 账单）' : '在浏览器打开校园一卡通官网'}
+            <Icon name="card" />
+            <span>{supported ? '打开一卡通服务页（校园码 / 充值 / 账单）' : '在浏览器打开校园一卡通官网'}</span>
           </button>
         ) : null}
         {supported && props.onAuthorize ? (
@@ -344,7 +354,8 @@ export function CardPage(props: {
             type="button"
             onClick={props.onAuthorize}
           >
-            {view?.balance ? '重新授权校园一卡通' : '去授权校园一卡通（微信扫码 / 统一认证）'}
+            <Icon name="shield" />
+            <span>{view?.balance ? '重新授权校园一卡通' : '去授权校园一卡通（微信扫码 / 统一认证）'}</span>
           </button>
         ) : null}
       </div>

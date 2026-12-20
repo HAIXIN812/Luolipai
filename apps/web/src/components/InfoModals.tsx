@@ -1,8 +1,8 @@
 import { Icon } from '../icons'
 import { Modal } from './ui'
 import { bellTableLabel, periodTime, weekdayName, type ConflictGroup } from '../adapters'
-import { useGlassMode } from '../glass-mode'
 import type { Theme } from '../theme'
+import appIconUrl from '../assets/app-icon.png'
 
 /** 从 App.tsx 拆出的纯展示弹窗：只接 props，不碰全局状态 */
 
@@ -178,10 +178,9 @@ export function ThemeModal({
   onChange: (t: Theme) => void
   onClose: () => void
 }) {
-  const [glassMode, setGlassMode] = useGlassMode()
   return (
     <Modal title="外观与主题" onClose={onClose}>
-      <p className="bodycopy">选择适合现在的色调，所有页面即时更新。</p>
+      <p className="bodycopy">选择适合现在的色调，全局默认启用液态折射玻璃质感。</p>
       <div className="themechoices" role="radiogroup" aria-label="主题">
         {THEME_CHOICES.map(([v, icon, name]) => (
           <button
@@ -196,31 +195,6 @@ export function ThemeModal({
           </button>
         ))}
       </div>
-      <p className="bodycopy" style={{ marginTop: 16 }}>
-        液态玻璃质感（低配或省电时可切换为轻量模式）
-      </p>
-      <div className="themechoices" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }} role="radiogroup" aria-label="液态玻璃质感">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={glassMode === 'refraction'}
-          className={`themechoice${glassMode === 'refraction' ? ' selected' : ''}`}
-          onClick={() => setGlassMode('refraction')}
-        >
-          <Icon name="sparkles" />
-          液态折射
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={glassMode === 'lite'}
-          className={`themechoice${glassMode === 'lite' ? ' selected' : ''}`}
-          onClick={() => setGlassMode('lite')}
-        >
-          <Icon name="bolt" />
-          轻量流畅
-        </button>
-      </div>
       <p className="prototype">设置保存在本机。跟随系统会自动响应设备主题变化。</p>
     </Modal>
   )
@@ -229,9 +203,11 @@ export function ThemeModal({
 export function AboutModal({ connected, onClose }: { connected: boolean; onClose: () => void }) {
   return (
     <Modal title="关于洛理派" onClose={onClose}>
-      <div className="cat" style={{ margin: '10px auto 20px' }}>
-        <Icon name="cat" />
-      </div>
+      <img
+        src={appIconUrl}
+        alt="洛理派应用图标"
+        style={{ width: 64, height: 64, borderRadius: 16, display: 'block', margin: '10px auto 18px', objectFit: 'cover' }}
+      />
       <h3 style={{ textAlign: 'center' }}>洛理派 · 洛阳理工学院校园助手</h3>
       <p className="bodycopy">
         直连洛阳理工学院乘方教务与超星学习通，支持课表、实践课、教务通知，并预留电费与校园一卡通接口。

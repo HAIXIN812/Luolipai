@@ -237,7 +237,7 @@ public class NativePushPlugin extends Plugin {
                 ? "后台强唤醒定时闹钟已准点送达（精确闹钟已生效）。"
                 : "定时测试已送达，但未开启「精确闹钟」，锁屏后提醒可能会被系统延迟 5~15 分钟。";
         PendingIntent pi = NativePushReceiver.buildAlarmPendingIntent(
-                ctx, id, NativePushReceiver.CHANNEL_COURSE, "科小喵定时闹钟测试", body, "schedule",
+                ctx, id, NativePushReceiver.CHANNEL_COURSE, "洛理派定时闹钟测试", body, "schedule",
                 PendingIntent.FLAG_UPDATE_CURRENT
         );
         NativePushReceiver.scheduleSingleAlarm(ctx, am, triggerAt, pi, exact, true);

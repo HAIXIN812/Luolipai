@@ -1,6 +1,6 @@
 import { Icon } from '../icons'
 import { haptic } from '../haptics'
-import { PageHeader } from '../components/ui'
+import appIconUrl from '../assets/app-icon.png'
 import type { cardView } from '../adapters'
 import type { NoticeItem } from '../types'
 import type { DormElectricityResult, DormRoom } from '../types/dorm-electricity'
@@ -26,13 +26,13 @@ export type CampusHubProps = {
   onBindDormRoom?: () => void
 }
 
-type CampusOrb = {
+type BentoTile = {
   key: string
   title: string
   desc: string
   badge?: string
   icon: string
-  tone: 'teal' | 'cyan' | 'rose' | 'indigo' | 'violet' | 'amber' | 'green'
+  tone: 'teal' | 'rose' | 'indigo' | 'amber'
   onClick: () => void
 }
 
@@ -72,17 +72,17 @@ export function CampusHub(props: CampusHubProps) {
   const dormSummary = formatDormStatus(props.dormRoom, props.dormElectricity, props.dormSupported)
   const cardValue = card?.balance ? `¥${card.balance}` : cardSupported ? '点击授权' : '安卓端可用'
   const cardSub = card?.balance
-    ? (card.context || '点击查看余额与一卡通服务')
+    ? (card.context || '点击查看余额、NCT 水控与一卡通服务')
     : cardSupported
       ? '与宿舍电费共享统一认证，授权一次两项互通'
       : '已适配洛理校园一卡通，点击查看或打开官网'
   const recentNotices = (props.recentNotices || []).slice(0, 3)
 
-  const orbTiles: CampusOrb[] = [
+  const bentoTiles: BentoTile[] = [
     {
       key: 'notices',
       title: '教务通知',
-      desc: noticeUnread > 0 ? `${noticeUnread} 条未读` : '校内教务公告',
+      desc: noticeUnread > 0 ? `${noticeUnread} 条未读公告` : '校内教务公告',
       badge: noticeUnread > 0 ? `${noticeUnread}` : undefined,
       icon: 'bell',
       tone: 'rose',
@@ -93,7 +93,7 @@ export function CampusHub(props: CampusHubProps) {
       title: '成绩查询',
       desc: props.gradesSummary
         ? `${props.gradesSummary.gpaText} · ${props.gradesSummary.count} 门`
-        : '学期成绩与绩点',
+        : '历年成绩与绩点',
       icon: 'cap',
       tone: 'indigo',
       onClick: props.onOpenGrades
@@ -108,7 +108,7 @@ export function CampusHub(props: CampusHubProps) {
     },
     {
       key: 'card',
-      title: '校园一卡通',
+      title: '一卡通 · 水控',
       desc: card?.balance ? `余额 ¥${card.balance}` : cardValue,
       icon: 'card',
       tone: 'amber',
@@ -118,38 +118,72 @@ export function CampusHub(props: CampusHubProps) {
 
   return (
     <div className="dashboard">
-      <PageHeader
-        title="校园"
-        sub={`洛阳理工学院 · 第 ${week} 周 · ${dateText} ${dayText}`}
-        eyebrow="LIT CAMPUS"
-        refreshing={props.refreshing}
-        onRefresh={props.onRefresh}
-      />
+      <section className="llp-campus-hero" aria-label="洛理派校园概览">
+        <div className="llp-hero-top">
+          <div className="llp-hero-brand">
+            <img className="llp-hero-logo" src={appIconUrl} alt="洛理派" />
+            <div style={{ minWidth: 0 }}>
+              <h1 className="llp-hero-title">洛阳理工学院</h1>
+              <div className="llp-hero-sub">
+                第 {week} 教学周 · {dateText} {dayText}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="llp-hero-sync"
+            aria-label="刷新校园数据"
+            disabled={props.refreshing}
+            onClick={() => {
+              haptic('light')
+              props.onRefresh()
+            }}
+          >
+            <Icon name="refresh" className={props.refreshing ? 'spin' : undefined} />
+          </button>
+        </div>
 
-      <section className="card" style={{ padding: '16px 14px 18px', marginBottom: 14 }} aria-label="校园服务快捷入口">
-        <div
-          className="campus-glass-orb-grid"
-          style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
-        >
-          {orbTiles.map((tile) => (
-            <button
-              key={tile.key}
-              type="button"
-              className="campus-hub-orb-tile"
-              onClick={() => {
-                haptic('light')
-                tile.onClick()
-              }}
-            >
-              <span className={`campus-hub-orb-ico is-${tile.tone}`} aria-hidden="true">
+        <div className="llp-hero-pills">
+          <span className="llp-hero-pill">
+            <Icon name="bolt" />
+            <span>电费 {dormSummary.value}</span>
+          </span>
+          <span className="llp-hero-pill">
+            <Icon name="card" />
+            <span>一卡通 {card?.balance ? `¥${card.balance}` : cardValue}</span>
+          </span>
+          {noticeUnread > 0 ? (
+            <span className="llp-hero-pill">
+              <Icon name="bell" />
+              <span>{noticeUnread} 条未读</span>
+            </span>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="llp-bento-grid" aria-label="校园服务快捷入口">
+        {bentoTiles.map((tile) => (
+          <button
+            key={tile.key}
+            type="button"
+            className="llp-bento-tile"
+            onClick={() => {
+              haptic('light')
+              tile.onClick()
+            }}
+          >
+            <div className="llp-bento-head">
+              <span className={`llp-bento-ico is-${tile.tone}`} aria-hidden="true">
                 <Icon name={tile.icon} />
-                {tile.badge ? <em className={`campus-hub-orb-badge is-${tile.tone}`}>{tile.badge}</em> : null}
               </span>
+              {tile.badge ? <span className="llp-bento-badge">{tile.badge}</span> : null}
+            </div>
+            <div className="llp-bento-copy">
               <b>{tile.title}</b>
               <small>{tile.desc}</small>
-            </button>
-          ))}
-        </div>
+            </div>
+          </button>
+        ))}
       </section>
 
       <section aria-label="生活服务状态">
@@ -183,7 +217,7 @@ export function CampusHub(props: CampusHubProps) {
             }}
           >
             <span style={{ flex: 1, minWidth: 0 }}>
-              <b>校园一卡通</b>
+              <b>校园一卡通 · NCT 水控</b>
               <br />
               <small>{cardSub}</small>
             </span>

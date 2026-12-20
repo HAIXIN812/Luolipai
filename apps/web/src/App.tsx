@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './icons'
+import appIconUrl from './assets/app-icon.png'
 import { AboutModal, ConflictModal, CourseModal, ThemeModal } from './components/InfoModals'
 import { Empty, Modal, PageHeader } from './components/ui'
 import { NativeLogin } from './components/NativeLogin'
@@ -1204,7 +1205,13 @@ export default function App() {
       return true
     }
     if (tab === 'profile' && profileSubPage !== 'root') {
-      setProfileSubPage(profileSubPage === 'privacy' ? 'about' : 'root')
+      const parentMap: Partial<Record<ProfileSubPage, ProfileSubPage>> = {
+        security: 'settings',
+        feedback: 'settings',
+        'charge-device': 'settings',
+        privacy: 'settings'
+      }
+      setProfileSubPage(parentMap[profileSubPage] ?? 'root')
       window.scrollTo({ top: 0 })
       return true
     }
@@ -2377,15 +2384,32 @@ export default function App() {
     if (modal.kind === 'notice') {
       const n = modal.item
       const body = noticeBodyState.body
-      const originalUrl = body?.sourceUrl || n.url
+      const originalUrl = String(
+        body?.sourceUrl || body?.url || n.url || (n.source === 'jwc' ? 'https://lljw.lit.edu.cn/' : '')
+      ).trim()
       const useInAppNotice =
         isNativePlatform() &&
-        (n.source === 'jwc' || /(?:-haust-edu-cn-s|webvpn|jwc)\.haust\.edu\.cn/i.test(originalUrl || ''))
-      const openOriginalInApp = () => {
-        if (!originalUrl) return
-        void data.openInApp(originalUrl, n.source === 'jwc' ? '教务处通知原文' : '通知原文').then((opened) => {
-          if (!opened) toast('内置浏览器正忙，请稍候再试')
-        })
+        (n.source === 'jwc' || /\.lit\.edu\.cn(?:\/|:|$)/i.test(originalUrl))
+      const openOriginalNotice = () => {
+        if (!originalUrl) {
+          toast('该通知未提供原文链接')
+          return
+        }
+        if (useInAppNotice) {
+          void (async () => {
+            const opened = await data.openInApp(originalUrl, n.source === 'jwc' ? '教务通知原文' : '通知原文')
+            if (opened) return
+            const extOpened = await data.openExternal(originalUrl)
+            if (!extOpened) toast('无法打开原文链接，请稍候重试')
+          })()
+          return
+        }
+        void (async () => {
+          const opened = await data.openExternal(originalUrl)
+          if (!opened && typeof window !== 'undefined') {
+            window.open(originalUrl, '_blank', 'noopener,noreferrer')
+          }
+        })()
       }
       return (
         <Modal title="通知正文" onClose={() => { noticeRequestId.current += 1; setModal(null) }}>
@@ -2425,10 +2449,14 @@ export default function App() {
                     className="link"
                     style={{ textAlign: 'right' }}
                     onClick={() => {
-                      if (useInAppNotice || /(?:-haust-edu-cn-s|webvpn|jwc)\.haust\.edu\.cn/i.test(att.url || '')) {
-                        void data.openInApp(att.url, att.name || '附件').then((opened) => {
-                          if (!opened) toast('内置浏览器正忙，请稍候再试')
-                        })
+                      if (useInAppNotice || /\.lit\.edu\.cn(?:\/|:|$)/i.test(att.url || '')) {
+                        void (async () => {
+                          const opened = await data.openInApp(att.url, att.name || '附件')
+                          if (!opened) {
+                            const extOpened = await data.openExternal(att.url)
+                            if (!extOpened) toast('无法打开附件链接，请稍候重试')
+                          }
+                        })()
                       } else {
                         void data.openExternal(att.url)
                       }
@@ -2445,17 +2473,13 @@ export default function App() {
               <button className="primary" onClick={() => {
                 if (supportsNativeAuth()) setModal({ kind: 'schoolLogin', returnToNotice: n })
                 else void loginSchool().then((session) => { if (session?.loggedIn) void openNotice(n) })
-              }}>登录科大 VPN 后重试</button>
+              }}>重新登录教务后重试</button>
               <button className="softbtn" onClick={() => void openNotice(n)}>重新加载</button>
             </>
           ) : body?.failure === 'network' ? (
             <button className="primary" onClick={() => void openNotice(n)}>重新加载</button>
-          ) : body?.failure === 'parse' ? (
-            <button className="primary" onClick={useInAppNotice ? openOriginalInApp : () => { if (originalUrl) void data.openExternal(originalUrl) }}>
-              {useInAppNotice ? '在应用内打开原文' : '打开原文'}
-            </button>
           ) : (
-            <button className="primary" onClick={useInAppNotice ? openOriginalInApp : () => { if (originalUrl) void data.openExternal(originalUrl) }}>
+            <button className="primary" onClick={openOriginalNotice}>
               {useInAppNotice ? '在应用内打开原文' : '打开原文'}
             </button>
           )}
@@ -2851,7 +2875,7 @@ export default function App() {
             : syncStage === 'notices'
               ? `${status?.loggedIn ? '已登录 · ' : ''}正在同步校园通知…`
               : syncStage === 'services'
-                ? `${status?.loggedIn ? '已登录 · ' : ''}正在同步校园卡与充电桩…`
+                ? `${status?.loggedIn ? '已登录 · ' : ''}正在同步一卡通与宿舍电费…`
                 : ''
 
     const chaoxingTodoCount = (() => {
@@ -3041,9 +3065,11 @@ export default function App() {
       <div className="shell">
         <aside className="sidebar">
           <div className="brand">
-            <div className="cat">
-              <Icon name="cat" />
-            </div>
+            <img
+              src={appIconUrl}
+              alt="洛理派"
+              style={{ width: 38, height: 38, borderRadius: 10, display: 'block', objectFit: 'cover', flexShrink: 0 }}
+            />
             <div>
               <b>洛理派</b>
               <small>CAMPUS COMPANION</small>

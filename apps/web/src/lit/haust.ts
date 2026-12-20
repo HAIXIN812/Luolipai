@@ -535,19 +535,22 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
 
   async function noticeBody(item: NoticeItem): Promise<NoticeBody | null> {
     const text = noticeBodies.get(item.id)
+    const targetUrl = item.url || `${origin.replace(/\/+$/, '')}/`
     if (text) {
       return {
         title: item.title,
         text,
         date: item.date,
-        url: item.url
+        url: targetUrl,
+        sourceUrl: targetUrl
       }
     }
     return {
       title: item.title,
-      text: item.url ? '请前往教务系统查看通知全文。' : '该通知暂无正文内容。',
+      text: '请前往教务系统查看通知全文。',
       date: item.date,
-      url: item.url
+      url: targetUrl,
+      sourceUrl: targetUrl
     }
   }
 

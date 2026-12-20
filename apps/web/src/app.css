@@ -86,7 +86,23 @@ b, strong { font-weight: 650; }
 .softbtn svg { width: 16px; height: 16px; }
 .softbtn:active { opacity: .82; transform: scale(.965); }
 .softbtn:disabled { opacity: .5; }
-.primary { background: var(--brand); color: var(--brand-ink); border-radius: 999px; padding: 13px 20px; width: 100%; margin-top: 20px; font-weight: 650; text-align: center; display: block; box-shadow: 0 6px 18px rgba(59, 91, 219, 0.24); box-shadow: 0 6px 18px color-mix(in srgb, var(--brand) 26%, transparent); }
+.primary {
+  background: linear-gradient(135deg, #5e44ff 0%, #7c3aed 56%, #c039b6 100%);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 13px 20px;
+  width: 100%;
+  margin-top: 20px;
+  font-weight: 650;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow:
+    0 8px 22px rgba(109, 61, 245, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
 .primary:active { transform: scale(.968); }
 .primary:disabled { opacity: .5; box-shadow: none; }
 .footer-note { text-align: center; font-size: 11px; color: var(--muted); margin: 26px 0 4px; }
@@ -1234,29 +1250,34 @@ b, strong { font-weight: 650; }
   .sidebar { display: none; }
   .content { padding: 14px 16px calc(var(--nav-h) + var(--safe-bottom) + 52px); }
   h1 { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: 0; }
-  /* 纯 CSS GPU 合成层液态玻璃四栏底栏（零 WebGL 开销、卓易通高帧率连贯滑动） */
+  /* 洛理派 · 棱镜液态玻璃悬浮导航岛 */
   .mobile-nav {
     position: fixed;
     left: 16px;
     right: 16px;
-    bottom: calc(var(--safe-bottom) + 8px);
+    bottom: calc(var(--safe-bottom) + 10px);
     max-width: 440px;
     margin: 0 auto;
     z-index: 20;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 5px;
-    border-radius: var(--ik-radius-full);
-    background: rgba(255, 255, 255, 0.80);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    backdrop-filter: blur(14px) saturate(150%);
+    border-radius: 999px;
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(242, 246, 255, 0.62) 55%,
+      rgba(252, 242, 250, 0.68) 100%
+    );
+    -webkit-backdrop-filter: blur(30px) saturate(220%);
+    backdrop-filter: blur(30px) saturate(220%);
     contain: layout style;
-    border: 1px solid rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.86);
     box-shadow:
-      0 12px 32px rgba(24, 30, 56, 0.13),
-      0 1px 2px rgba(24, 30, 56, 0.05),
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
-      inset 0 -1px 1px rgba(15, 23, 42, 0.05);
+      0 14px 36px rgba(32, 22, 84, 0.14),
+      0 2px 6px rgba(6, 182, 212, 0.08),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+      inset 0 -1px 0 rgba(109, 61, 245, 0.09);
     isolation: isolate;
     overflow: hidden;
     transform: translate3d(0, 0, 0);
@@ -1269,14 +1290,39 @@ b, strong { font-weight: 650; }
     opacity: 0;
     pointer-events: none;
   }
-  .mobile-nav::before { display: none; }
+  .mobile-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0) 48%
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
   [data-theme="dark"] .mobile-nav {
-    background: rgba(24, 25, 34, 0.74);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(
+      135deg,
+      rgba(22, 24, 38, 0.72) 0%,
+      rgba(16, 17, 29, 0.64) 55%,
+      rgba(28, 20, 38, 0.70) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.52),
-      inset 0 1px 1px rgba(255, 255, 255, 0.2),
-      inset 0 -1px 1px rgba(0, 0, 0, 0.35);
+      0 16px 40px rgba(0, 0, 0, 0.58),
+      0 0 0 0.5px rgba(139, 92, 246, 0.22),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0 rgba(34, 211, 238, 0.14);
+  }
+  [data-theme="dark"] .mobile-nav::before {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(255, 255, 255, 0) 46%
+    );
   }
   .mobile-nav-pill {
     position: absolute;
@@ -1284,26 +1330,36 @@ b, strong { font-weight: 650; }
     left: 5px;
     width: calc((100% - 10px) / 4);
     height: calc(100% - 10px);
-    border-radius: var(--ik-radius-full);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 238, 252, 0.82) 100%);
-    border: 1px solid rgba(79, 70, 229, 0.12);
+    border-radius: 999px;
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(235, 243, 255, 0.88) 48%,
+      rgba(244, 234, 255, 0.92) 100%
+    );
+    border: 1px solid rgba(109, 61, 245, 0.20);
     box-shadow:
-      0 4px 14px rgba(79, 70, 229, 0.12),
-      0 1px 2px rgba(24, 30, 56, 0.06),
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
-      inset 0 -1px 1px rgba(79, 70, 229, 0.06);
+      0 6px 18px rgba(109, 61, 245, 0.18),
+      0 1px 3px rgba(6, 182, 212, 0.12),
+      inset 0 1.5px 0 rgba(255, 255, 255, 1),
+      inset 0 -1px 0 rgba(109, 61, 245, 0.10);
     will-change: transform;
-    transition: transform 340ms cubic-bezier(0.28, 1.08, 0.42, 1), opacity 200ms ease;
+    transition: transform 360ms cubic-bezier(0.24, 1.12, 0.36, 1), opacity 200ms ease;
     pointer-events: none;
     z-index: 0;
   }
   [data-theme="dark"] .mobile-nav-pill {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.08) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: linear-gradient(
+      135deg,
+      rgba(34, 211, 238, 0.20) 0%,
+      rgba(139, 92, 246, 0.26) 54%,
+      rgba(244, 63, 94, 0.18) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.24);
     box-shadow:
-      0 4px 16px rgba(0, 0, 0, 0.36),
-      inset 0 1px 1px rgba(255, 255, 255, 0.26),
-      inset 0 -1px 1px rgba(0, 0, 0, 0.22);
+      0 6px 20px rgba(109, 61, 245, 0.30),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
+      inset 0 -1px 0 rgba(34, 211, 238, 0.16);
   }
   .mobile-nav.is-dragging .mobile-nav-pill {
     transition: none;
@@ -1326,22 +1382,22 @@ b, strong { font-weight: 650; }
   .mobile-nav button {
     position: relative;
     z-index: 1;
-    height: 48px;
-    border-radius: var(--ik-radius-full);
+    height: 50px;
+    border-radius: 999px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
     font-size: 10.5px;
-    font-weight: 500;
-    color: #646b7d;
+    font-weight: 550;
+    color: #5b6278;
     transition: color 220ms ease, transform 180ms var(--ik-spring);
   }
   [data-theme="dark"] .mobile-nav button {
-    color: #8c92a4;
+    color: #8f96ad;
   }
-  .mobile-nav button:active { transform: scale(.93); }
+  .mobile-nav button:active { transform: scale(.92); }
   .mobile-nav button .navicon {
     width: 26px;
     height: 22px;
@@ -1349,11 +1405,17 @@ b, strong { font-weight: 650; }
     display: grid;
     place-items: center;
     will-change: transform;
-    transition: transform 260ms var(--ik-spring);
+    transition: transform 280ms var(--ik-spring), filter 220ms ease;
   }
-  .mobile-nav button.active { color: #4f46e5; font-weight: 650; }
-  [data-theme="dark"] .mobile-nav button.active { color: #f5f6fb; }
-  .mobile-nav button.active .navicon { transform: translate3d(0, -1px, 0) scale(1.04); }
+  .mobile-nav button.active { color: #6d3df5; font-weight: 700; }
+  [data-theme="dark"] .mobile-nav button.active { color: #f6f4ff; }
+  .mobile-nav button.active .navicon {
+    transform: translate3d(0, -1px, 0) scale(1.07);
+    filter: drop-shadow(0 2px 6px rgba(109, 61, 245, 0.32));
+  }
+  [data-theme="dark"] .mobile-nav button.active .navicon {
+    filter: drop-shadow(0 0 8px rgba(162, 132, 255, 0.65));
+  }
   .backdrop { align-items: flex-end; padding: 10px 10px calc(10px + var(--safe-bottom)); }
   .dialog { border-radius: 26px 26px 20px 20px; }
   .toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 26px); }
@@ -4545,10 +4607,15 @@ b, strong { font-weight: 650; }
 
 /* 原生河科汇资料库 */
 .dashboard {
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: 100%;
   min-width: 0;
   overflow-x: clip;
+}
+.dashboard > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .hk-mode-switch {
   margin: 0 0 12px;

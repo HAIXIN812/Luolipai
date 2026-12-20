@@ -216,34 +216,23 @@ export function GradesPage(props: {
         <Empty title="教务暂未发布课程成绩" sub="出分后点右上角刷新即可同步。" icon="cap" />
       ) : (
         <>
-          {/* 绩点与学分汇总卡 */}
-          <section
-            className="card"
-            style={{
-              padding: '16px 14px',
-              marginBottom: 14,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-              gap: 8,
-              textAlign: 'center'
-            }}
-            aria-label="成绩汇总"
-          >
+          {/* 绩点与学分极光汇总卡 */}
+          <section className="llp-gpa-hero" aria-label="成绩汇总">
             <div>
               <small style={{ color: 'var(--muted)', display: 'block', fontSize: 12 }}>加权平均绩点</small>
-              <strong style={{ fontSize: 24, fontWeight: 700, color: 'var(--brand)', display: 'block', marginTop: 4 }}>
+              <strong className="llp-gpa-main">
                 {summary.weightedGpa !== null ? summary.weightedGpa.toFixed(2) : '—'}
               </strong>
             </div>
             <div>
               <small style={{ color: 'var(--muted)', display: 'block', fontSize: 12 }}>加权平均分</small>
-              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', marginTop: 4 }}>
+              <strong style={{ fontSize: 24, fontWeight: 720, display: 'block', marginTop: 4 }}>
                 {summary.weightedScore !== null ? summary.weightedScore.toFixed(1) : '—'}
               </strong>
             </div>
             <div>
               <small style={{ color: 'var(--muted)', display: 'block', fontSize: 12 }}>已获学分</small>
-              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', marginTop: 4 }}>
+              <strong style={{ fontSize: 24, fontWeight: 720, display: 'block', marginTop: 4 }}>
                 {summary.passedCredits}
               </strong>
               <small style={{ color: 'var(--muted)', fontSize: 11 }}>{summary.totalCourses} 门课</small>

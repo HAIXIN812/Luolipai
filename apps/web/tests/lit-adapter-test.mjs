@@ -11,12 +11,18 @@ import { createLitSchoolService } from '../src/lit/haust.ts'
 import { isLitCasAuthPage, parseLitDormHtml } from '../src/lit/dorm-parser.ts'
 import { parseLitCardHtml } from '../src/lit/card-parser.ts'
 import {
+  ALL_CAMPUS_MODULES,
   DEFAULT_CAMPUS_HOME_MODULES,
   getSecondaryCampusModules,
   moveCampusModule,
   normalizeCampusHomeModules,
   toggleCampusModule
 } from '../src/lib/campus-layout.ts'
+import {
+  PDD_PACKAGE,
+  PDD_PICKUP_URLS,
+  openPddPickup
+} from '../src/lib/parcel-pickup.ts'
 import {
   BELL_TABLES,
   extractLitTimeHm,
@@ -573,6 +579,105 @@ async function main() {
     } else {
       Object.defineProperty(globalThis, 'localStorage', { value: prevLocalStorage, configurable: true, writable: true })
     }
+  }
+
+  // 14. 拼多多取件码一步直达（原生站内深链 + 降级拉起拼多多 App）
+  assert.deepEqual([...PDD_PICKUP_URLS], [
+    'pinduoduo://com.xunmeng.pinduoduo/mdkd/package?tab=ID_CODE',
+    'pinduoduo://com.xunmeng.pinduoduo/mdkd/package'
+  ])
+  assert.equal(
+    ALL_CAMPUS_MODULES.find((m) => m.id === 'pdd-pickup')?.shortDesc,
+    '一键直达拼多多取件身份码'
+  )
+
+  // 14.1 首选深链直达成功
+  {
+    const externalCalls = []
+    const launchCalls = []
+    const res = await openPddPickup({
+      isNative: true,
+      openExternal: async (url) => {
+        externalCalls.push(url)
+        return url === PDD_PICKUP_URLS[0]
+      },
+      launchApp: async (pkg) => {
+        launchCalls.push(pkg)
+        return { launched: true, installed: true }
+      }
+    })
+    assert.equal(res.ok, true)
+    assert.deepEqual(externalCalls, [PDD_PICKUP_URLS[0]])
+    assert.deepEqual(launchCalls, [])
+  }
+
+  // 14.2 首选深链失败 -> 次选深链直达成功
+  {
+    const externalCalls = []
+    const launchCalls = []
+    const res = await openPddPickup({
+      isNative: true,
+      openExternal: async (url) => {
+        externalCalls.push(url)
+        return url === PDD_PICKUP_URLS[1]
+      },
+      launchApp: async (pkg) => {
+        launchCalls.push(pkg)
+        return { launched: true, installed: true }
+      }
+    })
+    assert.equal(res.ok, true)
+    assert.deepEqual(externalCalls, [...PDD_PICKUP_URLS])
+    assert.deepEqual(launchCalls, [])
+  }
+
+  // 14.3 深链均失败 -> 降级拉起拼多多 App（绝不打开会被微信拦截的网页）
+  {
+    const externalCalls = []
+    const launchCalls = []
+    const res = await openPddPickup({
+      isNative: true,
+      openExternal: async (url) => {
+        externalCalls.push(url)
+        return false
+      },
+      launchApp: async (pkg) => {
+        launchCalls.push(pkg)
+        return { launched: true, installed: true }
+      }
+    })
+    assert.equal(res.ok, true)
+    assert.equal(res.fallbackApp, true)
+    assert.match(res.message || '', /多多驿站/)
+    assert.deepEqual(externalCalls, [...PDD_PICKUP_URLS])
+    assert.deepEqual(launchCalls, [PDD_PACKAGE])
+  }
+
+  // 14.4 未安装拼多多客户端
+  {
+    const res = await openPddPickup({
+      isNative: true,
+      openExternal: async () => false,
+      launchApp: async () => ({ launched: false, installed: false })
+    })
+    assert.equal(res.ok, false)
+    assert.match(res.message || '', /未检测到拼多多/)
+  }
+
+  // 14.5 非原生端提示在安卓端打开
+  {
+    let called = false
+    const res = await openPddPickup({
+      isNative: false,
+      openExternal: async () => {
+        called = true
+        return true
+      },
+      launchApp: async () => ({ launched: false, installed: false })
+    })
+    assert.equal(res.ok, false)
+    assert.equal(called, false)
+    assert.match(res.message || '', /安卓端/)
   }
 
   console.log('ALL LIT ADAPTER & CLIENT TESTS PASSED')

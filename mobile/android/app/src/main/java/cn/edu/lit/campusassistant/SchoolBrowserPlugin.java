@@ -332,17 +332,22 @@ public class SchoolBrowserPlugin extends Plugin {
                     public void onPageFinished(WebView view, String u) {
                         if (u != null && u.equals(view.getUrl()) && !overlayUrl.startsWith("load-error:")) overlayUrl = u;
                         updateOverlayHostLabel(u);
-                        // 对非静默阅读窗口（学习通详情、学院师资官网）注入手机自适应、去浮窗与河科大导师正文精读模式
+                        // 按站点精细化注入，避免破坏认证滑块验证、学习通考试 iframe 与资料页滚动
                         if (!silent && view != null) {
                             String injectJs =
                                 "(function(){" +
                                 "try{" +
-                                "var m=document.querySelector('meta[name=viewport]');" +
-                                "if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}" +
-                                "if(m)m.setAttribute('content','width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes');" +
-                                "var host=location.hostname||'';" +
-                                "var isHaustInfo=host.endsWith('.haust.edu.cn')&&location.pathname.indexOf('/info/')>=0;" +
+                                "var host=(location.hostname||'').toLowerCase();" +
+                                "var path=(location.pathname||'').toLowerCase();" +
+                                // 1. 认证/滑块验证/校园缴费与一卡通页面：严禁篡改 viewport 或图片/容器样式，防止滑块放大、错位或消失
+                                "var isAuthOrPortal=host==='ids.lit.edu.cn'||host.endsWith('.lit.edu.cn')||host==='passport2.chaoxing.com'||path.indexOf('/authserver/')>=0||path.indexOf('/login')>=0;" +
+                                "if(isAuthOrPortal){return;}" +
+                                // 2. 河科大导师正文精读模式
+                                "var isHaustInfo=host.endsWith('.haust.edu.cn')&&path.indexOf('/info/')>=0;" +
                                 "if(isHaustInfo){" +
+                                "var m0=document.querySelector('meta[name=viewport]');" +
+                                "if(!m0){m0=document.createElement('meta');m0.name='viewport';document.head&&document.head.appendChild(m0);}" +
+                                "if(m0)m0.setAttribute('content','width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes');" +
                                 "var art=document.querySelector('#vsb_content,.v_news_content,.vsb_content,.article-content,.news_con');" +
                                 "var titleEl=document.querySelector('h1,.article-title,.news_title,.title,form[name=_newscontent_fromname] h2,form[name=_newscontent_fromname] h3');" +
                                 "if(art&&!document.getElementById('__haust_reader_root__')){" +
@@ -361,12 +366,39 @@ public class SchoolBrowserPlugin extends Plugin {
                                 "return;" +
                                 "}" +
                                 "}" +
+                                // 3. 学习通页面：严禁把 iframe 设为 height:auto（会导致考试题区塌陷、提交按钮上浮）及禁止给 html/body 设 overflow-x:hidden（会锁死触摸滚动）
+                                "var isChaoxing=host==='chaoxing.com'||host.endsWith('.chaoxing.com');" +
+                                "if(isChaoxing){" +
+                                "var cxId='__llp_chaoxing_fix_css__';" +
+                                "if(!document.getElementById(cxId)&&document.head){" +
+                                "var s=document.createElement('style');s.id=cxId;" +
+                                "var css='html,body{height:auto!important;min-height:100%!important;overflow-y:auto!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;-webkit-text-size-adjust:100%!important;}'+" +
+                                "'[class*=\"smartPlan\"],[class*=\"aiPlan\"],[class*=\"floatPlan\"],[class*=\"float-ad\"],[class*=\"ad-banner\"],.ai-assistant-float,.study-plan-float{display:none!important;}';" +
+                                // 3a. 学习通资料页：解除外层固定宽高截断，美化列表间距与可读性
+                                "if(path.indexOf('/coursedata/')>=0){" +
+                                "var mc=document.querySelector('meta[name=viewport]');" +
+                                "if(!mc){mc=document.createElement('meta');mc.name='viewport';document.head.appendChild(mc);}" +
+                                "mc.setAttribute('content','width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes');" +
+                                "css+='body{background:#f5f7fb!important;margin:0!important;padding:10px 10px 36px!important;box-sizing:border-box!important;font-family:-apple-system,BlinkMacSystemFont,PingFang SC,sans-serif!important;}'+" +
+                                "'.box,.main,.dataBody,.dataBox,.courseData,.right_content,.content,.fanya_content{width:auto!important;min-width:0!important;max-width:100%!important;height:auto!important;overflow:visible!important;box-sizing:border-box!important;}'+" +
+                                "'.dataBody,.dataList,table{background:#ffffff!important;border-radius:14px!important;box-shadow:0 2px 10px rgba(15,23,42,0.05)!important;}'+" +
+                                "'table{width:100%!important;border-collapse:collapse!important;display:block!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;}'+" +
+                                "'tr,li{min-height:44px!important;}'+" +
+                                "'td,th{padding:10px 8px!important;font-size:13.5px!important;line-height:1.45!important;border-bottom:1px solid #edf2f7!important;word-break:break-word!important;}'+" +
+                                "'a{color:#0f766e!important;text-decoration:none!important;}';" +
+                                "}" +
+                                "s.textContent=css;document.head.appendChild(s);" +
+                                "}" +
+                                "return;" +
+                                "}" +
+                                // 4. 其他普通阅读页：仅在缺少 viewport 时补全，不压扁 iframe 也不锁死滚动
+                                "var m=document.querySelector('meta[name=viewport]');" +
+                                "if(!m&&document.head){m=document.createElement('meta');m.name='viewport';m.setAttribute('content','width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes');document.head.appendChild(m);}" +
                                 "var id='__kexiaomiao_reader_css__';" +
                                 "if(!document.getElementById(id)&&document.head){" +
                                 "var s=document.createElement('style');s.id=id;" +
-                                "s.textContent='html,body{max-width:100vw!important;overflow-x:hidden!important;-webkit-text-size-adjust:100%!important;}'+" +
-                                "'img,table,iframe,video,svg{max-width:100%!important;height:auto!important;}'+" +
-                                "'[class*=\"smartPlan\"],[class*=\"aiPlan\"],[class*=\"floatPlan\"],[class*=\"float-ad\"],[class*=\"ad-banner\"],.ai-assistant-float,.study-plan-float{display:none!important;}';" +
+                                "s.textContent='html,body{-webkit-text-size-adjust:100%!important;-webkit-overflow-scrolling:touch!important;}'+" +
+                                "'img,video{max-width:100%!important;height:auto!important;}';" +
                                 "document.head.appendChild(s);" +
                                 "}" +
                                 "}catch(e){}" +

@@ -1,7 +1,7 @@
 /**
  * 快递取件码一键直达（淘宝 / 拼多多）
  * - 淘宝：优先通过 taobao:// 直达菜鸟取件身份码页，失败则降级拉起淘宝 App 或打开网页
- * - 拼多多：预留链接配置位（PDD_PICKUP_URLS），填入链接后即可自动直达
+ * - 拼多多：优先通过 pinduoduo:// 站内深链直达多多驿站身份码页，失败则降级拉起拼多多 App
  */
 
 const TAOBAO_IDENTITY_H5 =
@@ -14,8 +14,11 @@ export const TAOBAO_PICKUP_URLS: readonly string[] = [
   TAOBAO_IDENTITY_H5.replace(/^https:\/\//, 'taobao://')
 ]
 
-/** 拼多多取件码深链配置位（待填入后自动生效） */
-export const PDD_PICKUP_URLS: readonly string[] = []
+/** 拼多多取件身份码原生深链（直达站内路由，避免 /weixin/ 链接被浏览器拦截） */
+export const PDD_PICKUP_URLS: readonly string[] = [
+  'pinduoduo://com.xunmeng.pinduoduo/mdkd/package?tab=ID_CODE',
+  'pinduoduo://com.xunmeng.pinduoduo/mdkd/package'
+]
 
 export type PickupLaunchResult = {
   ok: boolean
@@ -24,7 +27,7 @@ export type PickupLaunchResult = {
   message?: string
 }
 
-type PickupBridge = {
+export type PickupBridge = {
   openExternal: (url: string) => Promise<boolean>
   launchApp: (packageName: string) => Promise<{ launched: boolean; installed: boolean }>
   isNative: boolean
@@ -53,13 +56,6 @@ export async function openTaobaoPickup(bridge: PickupBridge): Promise<PickupLaun
 }
 
 export async function openPddPickup(bridge: PickupBridge): Promise<PickupLaunchResult> {
-  if (PDD_PICKUP_URLS.length === 0) {
-    return {
-      ok: false,
-      pending: true,
-      message: '拼多多取件码链接待接入，敬请期待'
-    }
-  }
   if (bridge.isNative) {
     for (const url of PDD_PICKUP_URLS) {
       if (await bridge.openExternal(url)) {
@@ -71,10 +67,6 @@ export async function openPddPickup(bridge: PickupBridge): Promise<PickupLaunchR
       return { ok: true, fallbackApp: true, message: '已打开拼多多，请在「多多驿站」查看取件码' }
     }
     return { ok: false, message: '未检测到拼多多 App，请先安装拼多多客户端' }
-  }
-  const firstHttp = PDD_PICKUP_URLS.find((u) => /^https?:\/\//i.test(u))
-  if (firstHttp && (await bridge.openExternal(firstHttp))) {
-    return { ok: true }
   }
   return { ok: false, message: '请在安卓端点击直达拼多多取件码' }
 }

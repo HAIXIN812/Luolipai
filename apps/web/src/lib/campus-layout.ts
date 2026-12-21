@@ -20,7 +20,7 @@ export const ALL_CAMPUS_MODULES: readonly CampusModuleMeta[] = [
   { id: 'dorm', title: '宿舍电费', shortDesc: '洛理智慧用电余量与购电', icon: 'bolt', tone: 'teal' },
   { id: 'card', title: '一卡通 · 水控', shortDesc: '校园卡余额与 NCT 水控', icon: 'card', tone: 'amber' },
   { id: 'taobao-pickup', title: '淘宝取件码', shortDesc: '一键直达淘宝菜鸟身份码', icon: 'package', tone: 'amber' },
-  { id: 'pdd-pickup', title: '拼多多取件码', shortDesc: '待接入拼多多取件码链接', icon: 'package', tone: 'rose' },
+  { id: 'pdd-pickup', title: '拼多多取件码', shortDesc: '一键直达拼多多取件身份码', icon: 'package', tone: 'rose' },
   { id: 'notices', title: '教务通知', shortDesc: '校内教务公告与正文离线读', icon: 'bell', tone: 'rose' },
   { id: 'grades', title: '成绩查询', shortDesc: '历年课程成绩与加权绩点', icon: 'cap', tone: 'indigo' },
   { id: 'exams', title: '考试安排', shortDesc: '期末考场、时间与座位号', icon: 'clock', tone: 'violet' },

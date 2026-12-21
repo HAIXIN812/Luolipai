@@ -35,7 +35,6 @@ import {
   type CampusModuleId
 } from './lib/campus-layout'
 import {
-  PDD_PICKUP_URLS,
   openPddPickup,
   openTaobaoPickup
 } from './lib/parcel-pickup'
@@ -2569,8 +2568,7 @@ export default function App() {
         }
       },
       'pdd-pickup': {
-        desc: PDD_PICKUP_URLS.length > 0 ? '一键直达拼多多取件码' : '待接入链接',
-        badge: PDD_PICKUP_URLS.length > 0 ? undefined : '待接入',
+        desc: '一键直达拼多多身份码',
         onOpen: () => {
           void openPddPickup({
             openExternal: data.openExternal,

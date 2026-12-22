@@ -279,11 +279,15 @@ export function CardPage(props: {
       {supported && view?.authRequired ? (
         <div className="demo-banner" role="status" style={{ marginBottom: 14 }}>
           <span className="demo-banner-text">
-            {view.balance ? '一卡通会话已过期，当前显示上次缓存余额' : '请先授权洛理统一身份认证读取余额'}
+            {view.balance
+              ? (view.nctWaterUrl || view.waterServiceUrl
+                  ? '余额为上次缓存，NCT 水控仍可直接使用'
+                  : '一卡通余额会话已过期，当前显示上次缓存')
+              : '请先授权洛理统一身份认证读取余额'}
           </span>
           {props.onAuthorize ? (
             <button className="demo-banner-btn" type="button" onClick={props.onAuthorize}>
-              去授权
+              {view.balance && (view.nctWaterUrl || view.waterServiceUrl) ? '刷新余额' : '去授权'}
             </button>
           ) : null}
         </div>

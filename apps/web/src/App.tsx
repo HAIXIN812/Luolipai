@@ -994,21 +994,50 @@ export default function App() {
     const cd = await data.card()
     if (cd && !demoModeRef.current) {
       setCard(cd)
+      syncTimesRef.current.card = Date.now()
     }
     return cd
   }, [])
+
+  const refreshNoticesOnly = useCallback(async () => {
+    if (demoModeRef.current || onboardingOpenRef.current) return
+    const session = schoolSession.current
+    const subscriptionRevision = noticeSubscriptionRevision.current
+    setRefreshing(true)
+    setSwrCards((prev) => ({ ...prev, notices: true }))
+    try {
+      const nt = await data.notices()
+      if (demoModeRef.current || session !== schoolSession.current) return
+      if (nt) {
+        const items = nt.items || []
+        const authReq = !!((nt as any).authRequired || (nt as any).portalAuthRequired)
+        setNotices(items)
+        setNoticesStale(!!nt.stale)
+        setNoticesAuthRequired(authReq)
+        if (!nt.stale && !authReq && subscriptionRevision === noticeSubscriptionRevision.current) {
+          syncTimesRef.current.notices = Date.now()
+        }
+        updateFingerprint('notices', fingerprintNotices(items), true)
+      }
+    } catch {
+      // 忽略单通道失败
+    } finally {
+      setSwrCards((prev) => ({ ...prev, notices: false }))
+      setRefreshing(false)
+    }
+  }, [updateFingerprint])
   const pendingRefreshOptsRef = useRef<{ force: boolean; knownStatus?: SessionStatus } | null>(null)
   /** 课表/考试没拉到时的原因（空串 = 正常），给空状态提示用 */
   const [courseError, setCourseError] = useState('')
 
-  /** 按分层 TTL 拉取：高频（通知/校园卡/充电桩 ≥10min），低频（课表/考试 ≥6h）；force=true 强制全量 */
+  /** 按分层 TTL 拉取：校园卡 ≥10min（轻量保活），课表/考试 ≥6h；教务通知改为按需手动拉取，避免无意义请求与过期打扰 */
   const runRefreshOnce = useCallback(async (force: boolean, knownStatus?: SessionStatus) => {
     if (demoModeRef.current || onboardingOpenRef.current) return
     const now = Date.now()
     const times = syncTimesRef.current
     const session = schoolSession.current
     const needAcademic = force || !times.academic || now - times.academic >= SWR_SLOW_TTL_MS
-    const needNotices = force || !times.notices || now - times.notices >= SWR_FAST_TTL_MS
+    const needNotices = false
     const needCard = force || !times.card || now - times.card >= SWR_FAST_TTL_MS
     // 充电数据由「充电数据独立同步」useEffect 负责（不依赖校园登录），此处不再重复拉取
 
@@ -1144,6 +1173,26 @@ export default function App() {
   }, [runRefreshOnce])
 
 
+
+  /** 校园主页专属刷新：仅同步电费、一卡通与校园生活服务，不触发教务会话校验与「教务会话已过期」提示 */
+  const refreshCampusServices = useCallback(async () => {
+    void pullChargersRef.current?.(true)
+    if (demoMode) {
+      toast('当前为演示模式，登录校园账号后可同步实时数据')
+      return
+    }
+    setRefreshing(true)
+    try {
+      await Promise.allSettled([
+        refreshCardOnly(),
+        refreshDorm({ silent: true }),
+        refreshAircon({ silent: true })
+      ])
+      setLastSync(clock())
+    } finally {
+      setRefreshing(false)
+    }
+  }, [demoMode, toast, refreshCardOnly, refreshDorm, refreshAircon])
 
   const manualRefresh = () => {
     // 充电数据独立于校园登录与演示模式，刷新按钮必须真的重新拉取。
@@ -2619,7 +2668,7 @@ export default function App() {
           authRequired={noticesAuthRequired && !demoMode}
           refreshing={refreshing}
 
-          onRefresh={manualRefresh}
+          onRefresh={() => void refreshNoticesOnly()}
           onBack={handleSubBack}
           onOpen={openNotice}
           onMarkAllRead={markAllNoticesRead}
@@ -2642,7 +2691,7 @@ export default function App() {
           dormElectricity={dormResult}
           dormSupported={supportsDormElectricity()}
           refreshing={refreshing}
-          onRefresh={manualRefresh}
+          onRefresh={() => void refreshCampusServices()}
           onOpenNotices={() => openCampusSub('notices', false)}
           onOpenNotice={openNotice}
           onOpenCard={() => openCampusSub('card', false)}
@@ -3040,7 +3089,13 @@ export default function App() {
           <PullToRefresh
             disabled={!!modal || !!sub || tab === 'profile' || tab === 'home'}
             refreshing={tab === 'dashboard' ? chaoxingLoading : refreshing}
-            onRefresh={() => (tab === 'dashboard' ? refreshChaoxing({ force: true }) : manualRefresh())}
+            onRefresh={() => (
+              tab === 'dashboard'
+                ? refreshChaoxing({ force: true })
+                : tab === 'chargers'
+                  ? void refreshCampusServices()
+                  : manualRefresh()
+            )}
           >
             <div
               className={`page${sub ? ' page-push-enter' : tabSlideDir === 'left' ? ' page-slide-left' : tabSlideDir === 'right' ? ' page-slide-right' : ''}`}

@@ -91,14 +91,36 @@ export function createLitCapacitorDormService(): LitDormService {
     }
   }
 
+  async function hasCasCookie(): Promise<boolean> {
+    for (const url of ['http://ids.lit.edu.cn/authserver/', 'https://ids.lit.edu.cn/authserver/']) {
+      try {
+        const c = ((await browser.cookies({ url })).cookies || '').trim()
+        if (c) return true
+      } catch {
+        // ignore
+      }
+    }
+    return false
+  }
+
   async function trySilentCasSso(): Promise<boolean> {
     try {
-      const casCookie = ((await browser.cookies({ url: 'http://ids.lit.edu.cn/authserver/' })).cookies || '').trim()
-      if (!casCookie) return false
+      if (!(await hasCasCookie())) return false
       const finalUrl = await engine.load(LIT_ZHYD_HOME_URL, 15000)
       return isZhydReadyUrl(finalUrl)
     } catch {
       return false
+    }
+  }
+
+  async function fetchBalanceViaWebView(): Promise<{ url: string; html: string } | null> {
+    try {
+      const finalUrl = await engine.load(LIT_ZHYD_BALANCE_URL, 15000)
+      if (!isZhydReadyUrl(finalUrl)) return null
+      const rawHtml = await engine.run('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '')
+      return typeof rawHtml === 'string' && rawHtml ? { url: finalUrl, html: rawHtml } : null
+    } catch {
+      return null
     }
   }
 
@@ -151,6 +173,14 @@ export function createLitCapacitorDormService(): LitDormService {
             })
             finalUrl = typeof res.url === 'string' ? res.url : ''
             html = typeof res.data === 'string' ? res.data : String(res.data ?? '')
+          }
+          if (res.status === 401 || res.status === 403 || isLitCasAuthPage(html, finalUrl)) {
+            const wv = await fetchBalanceViaWebView()
+            if (wv) {
+              res = { ...res, status: 200 }
+              finalUrl = wv.url
+              html = wv.html
+            }
           }
         }
       }

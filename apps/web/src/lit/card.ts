@@ -14,7 +14,7 @@ import { LIT_ECARD_HOME_URL, LIT_ECARD_ORIGIN, parseLitCardHtml } from './card-p
 export { LIT_ECARD_HOME_URL, LIT_ECARD_ORIGIN, parseLitCardHtml }
 
 const CARD_CACHE_KEY = 'lit.cache.card'
-const IDS_CAS_COOKIE_URL = 'http://ids.lit.edu.cn/authserver/'
+const IDS_CAS_COOKIE_URLS = ['http://ids.lit.edu.cn/authserver/', 'https://ids.lit.edu.cn/authserver/']
 const ECARD_UA =
   'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'
 
@@ -70,14 +70,27 @@ export function createLitCapacitorCardService(): LitCardService {
     }
   }
 
-  async function trySilentCasSso(): Promise<boolean> {
+  async function hasCasCookie(): Promise<boolean> {
+    for (const url of IDS_CAS_COOKIE_URLS) {
+      try {
+        const c = ((await browser.cookies({ url })).cookies || '').trim()
+        if (c) return true
+      } catch {
+        // ignore
+      }
+    }
+    return false
+  }
+
+  async function trySilentCasSso(): Promise<{ ok: boolean; url: string; html: string }> {
     try {
-      const casCookie = ((await browser.cookies({ url: IDS_CAS_COOKIE_URL })).cookies || '').trim()
-      if (!casCookie) return false
+      if (!(await hasCasCookie())) return { ok: false, url: '', html: '' }
       const finalUrl = await engine.load(LIT_ECARD_HOME_URL, 15000)
-      return isEcardReadyUrl(finalUrl)
+      if (!isEcardReadyUrl(finalUrl)) return { ok: false, url: finalUrl, html: '' }
+      const rawHtml = await engine.run('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '')
+      return { ok: true, url: finalUrl, html: typeof rawHtml === 'string' ? rawHtml : '' }
     } catch {
-      return false
+      return { ok: false, url: '', html: '' }
     }
   }
 
@@ -116,9 +129,12 @@ export function createLitCapacitorCardService(): LitCardService {
         /\/errorPage/i.test(resp.url)
 
       if (needsSso) {
-        const ssoOk = await trySilentCasSso()
-        if (ssoOk) {
+        const sso = await trySilentCasSso()
+        if (sso.ok) {
           resp = await fetchOnce()
+          if ((!resp || isLitCasAuthPage(resp.html, resp.url) || /\/errorPage/i.test(resp.url)) && sso.html) {
+            resp = { status: 200, url: sso.url, html: sso.html }
+          }
         }
       }
 

@@ -16,6 +16,7 @@ import {
   type ReleaseAsset,
   type UpdateSettings
 } from '../updater'
+import { UPDATE_GITHUB_REPO } from '../update-config'
 import { BUNDLED_CHANGELOG } from '../data/changelog-snapshot'
 
 export type ImmersiveUpdateStep = 'overview' | 'notes' | 'settings' | 'history'
@@ -499,7 +500,7 @@ export function ImmersiveUpdateView({
                 type="button"
                 className="pf-upd-cta-glass"
                 onClick={() => {
-                  const url = 'https://github.com/asweopqvcbmbko-cmyk/kexiaomiao/releases'
+                  const url = `https://github.com/${UPDATE_GITHUB_REPO}/releases`
                   if (onOpenExternal) onOpenExternal(url)
                   else window.open(url, '_blank', 'noopener,noreferrer')
                 }}

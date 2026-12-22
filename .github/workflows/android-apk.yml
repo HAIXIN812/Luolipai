@@ -141,6 +141,7 @@ jobs:
           cp "$APK_SRC" "apk-out/${OUT_NAME}"
           APK_SHA256=$(sha256sum "apk-out/${OUT_NAME}" | awk '{print $1}')
           APK_SIZE=$(du -h "apk-out/${OUT_NAME}" | awk '{print $1}')
+          APK_SIZE_BYTES=$(stat -c%s "apk-out/${OUT_NAME}")
           echo "${APK_SHA256}  ${OUT_NAME}" > apk-out/SHA256SUMS.txt
 
           {
@@ -153,6 +154,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "apk_name=${OUT_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_bytes=${APK_SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "ver_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "ver_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Verify signed APK (v* tag)
         if: ${{ startsWith(github.ref, 'refs/tags/v') }}
@@ -188,3 +192,25 @@ jobs:
             apk-out/SHA256SUMS.txt
           fail_on_unmatched_files: true
           make_latest: true
+
+      - name: Sync update-manifest.json on main (v* tag)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          REPO_NAME: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+          APK_NAME: ${{ steps.package_apk.outputs.apk_name }}
+          APK_SHA256: ${{ steps.package_apk.outputs.apk_sha256 }}
+          APK_SIZE_BYTES: ${{ steps.package_apk.outputs.apk_size_bytes }}
+          VER_NAME: ${{ steps.package_apk.outputs.ver_name }}
+          VER_CODE: ${{ steps.package_apk.outputs.ver_code }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main --depth=1
+          git checkout -B main origin/main
+          node scripts/sync-update-manifest.mjs
+          git add update-manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): sync update-manifest.json for ${TAG_NAME} [skip ci]"
+            git push origin HEAD:main
+          fi

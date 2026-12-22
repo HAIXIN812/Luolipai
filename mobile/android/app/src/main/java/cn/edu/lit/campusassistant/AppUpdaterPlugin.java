@@ -148,7 +148,7 @@ public class AppUpdaterPlugin extends Plugin {
     public void downloadAndVerify(PluginCall call) {
         List<String> urls = extractHttpsUrls(call.getArray("urls"));
         String expectedSha256 = call.getString("sha256", "").trim().toLowerCase(Locale.ROOT);
-        String rawName = call.getString("filename", "kexiaomiao-update.apk");
+        String rawName = call.getString("filename", "luolipai-update.apk");
         String safeName = rawName.replaceAll("[^A-Za-z0-9._-]", "_");
         if (!safeName.endsWith(".apk")) safeName += ".apk";
         if (urls.isEmpty()) {

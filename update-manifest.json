@@ -1,23 +1,29 @@
 {
-  "updatedAt": "2026-12-22T12:24:39Z",
+  "updatedAt": "2026-12-23T17:57:15Z",
   "schemaVersion": 1,
   "beta": null,
   "stable": {
     "mirrors": [
-      "https://edgeone.gh-proxy.com/https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.2/luolipai-release-v1.1.2.apk",
-      "https://gh-proxy.com/https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.2/luolipai-release-v1.1.2.apk",
-      "https://ghfast.top/https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.2/luolipai-release-v1.1.2.apk"
+      "https://edgeone.gh-proxy.com/https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.3/luolipai-release-v1.1.3.apk",
+      "https://gh-proxy.com/https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.3/luolipai-release-v1.1.3.apk",
+      "https://ghfast.top/https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.3/luolipai-release-v1.1.3.apk"
     ],
-    "apkUrl": "https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.2/luolipai-release-v1.1.2.apk",
-    "size": 8858105,
-    "notes": "1. 修复应用内「检查更新」无法检出新版本的问题，同步优化历史发布日志与 GitHub Releases 归档跳转\n2. 完善版本发布流程，后续版本发布后自动同步云端更新清单与安装包校验信息",
-    "publishedAt": "2026-12-22T12:24:39Z",
-    "sha256": "99ff504a9a60704127a712ea8d4e13d69e12196ffac2b5ba6dca1fe67e2612ba",
+    "apkUrl": "https://github.com/HAIXIN812/Luolipai/releases/download/v1.1.3/luolipai-release-v1.1.3.apk",
+    "size": 8872901,
+    "notes": "1. 修复首次进入 NCT 水控偶发 404 的问题：进入前自动校验并静默续签一卡通会话，原生浏览器同步透传 Referer 并支持首跳 404 自动单次自愈\n2. 统一底层架构与隐藏 WebView 全局串行队列，解决一卡通、宿舍电费与学习通并发续签冲突，严格分离清理缓存与登录态 Cookie\n3. 切断冷启动与「我的」页历史遗留外连请求，优化快照防抖与路由按需分包加载，首屏 JS 解析体积大幅缩减",
+    "publishedAt": "2026-12-23T17:57:15Z",
+    "sha256": "ea05e184b1d97043b228f982e8dacbaea46f4b06485d2d420aa3d305c0b259bc",
     "channel": "stable",
-    "versionName": "1.1.2",
-    "versionCode": 58
+    "versionName": "1.1.3",
+    "versionCode": 59
   },
   "changelog": [
+    {
+      "channel": "stable",
+      "versionCode": 59,
+      "versionName": "1.1.3",
+      "notes": "1. 修复首次进入 NCT 水控偶发 404 的问题：进入前自动校验并静默续签一卡通会话，原生浏览器同步透传 Referer 并支持首跳 404 自动单次自愈\n2. 统一底层架构与隐藏 WebView 全局串行队列，解决一卡通、宿舍电费与学习通并发续签冲突，严格分离清理缓存与登录态 Cookie\n3. 切断冷启动与「我的」页历史遗留外连请求，优化快照防抖与路由按需分包加载，首屏 JS 解析体积大幅缩减"
+    },
     {
       "channel": "stable",
       "versionCode": 58,

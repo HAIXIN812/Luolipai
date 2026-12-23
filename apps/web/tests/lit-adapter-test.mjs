@@ -7,9 +7,12 @@ import { createCipheriv } from 'node:crypto'
 import { encryptLitPassword } from '../src/lit/crypto.ts'
 import { LIT_ORIGIN, MemoryCookieJar } from '../src/lit/fetcher.ts'
 import { LitClient, LitAuthExpiredError } from '../src/lit/client.ts'
-import { createLitSchoolService } from '../src/lit/haust.ts'
-import { isLitCasAuthPage, parseLitDormHtml } from '../src/lit/dorm-parser.ts'
-import { parseLitCardHtml } from '../src/lit/card-parser.ts'
+import { createLitHaustOverrides, createLitSchoolService } from '../src/lit/haust.ts'
+import { isLitCasAuthPage, LIT_ZHYD_BALANCE_URL, LIT_ZHYD_HOME_URL, parseLitDormHtml } from '../src/lit/dorm-parser.ts'
+import { isLitCardErrorPage, LIT_ECARD_HOME_URL, parseLitCardHtml } from '../src/lit/card-parser.ts'
+import { createLitCapacitorCardService } from '../src/lit/card.ts'
+import { createLitCapacitorDormService } from '../src/lit/dorm.ts'
+import { createEngineQueue } from '../src/android/lib/engine-queue.ts'
 import {
   ALL_CAMPUS_MODULES,
   DEFAULT_CAMPUS_HOME_MODULES,
@@ -678,6 +681,259 @@ async function main() {
     assert.equal(res.ok, false)
     assert.equal(called, false)
     assert.match(res.message || '', /安卓端/)
+  }
+
+  // 15. NCT 水控 404 防护、隐藏 WebView 串行化、清缓存与登录态隔离、退登在途防回写与去河科大残留回归测试
+  {
+    assert.equal(isLitCardErrorPage('<html><body>糟糕，页面丢失</body></html>', LIT_ECARD_HOME_URL), true)
+
+    const memStorage2 = new Map()
+    const mockLocalStorage2 = {
+      getItem: (k) => (memStorage2.has(k) ? memStorage2.get(k) : null),
+      setItem: (k, v) => { memStorage2.set(k, String(v)) },
+      removeItem: (k) => { memStorage2.delete(k) },
+      key: (i) => Array.from(memStorage2.keys())[i] ?? null,
+      get length() { return memStorage2.size }
+    }
+    const prevLs2 = globalThis.localStorage
+    Object.defineProperty(globalThis, 'localStorage', { value: mockLocalStorage2, configurable: true, writable: true })
+    try {
+      const freshEcardHtml = `
+        <html><body>
+          <span name="showbalanceid">余额：88.40 元</span>
+          <span>有效期：2028-07-01</span>
+          <a href="/thirdredirect/thirdurl?redirecturi=http://waterecard.lit.edu.cn:9091/api/v1/app/host_router/authenticationNct/v8h5/User&amp;openid=FRESH_OID&amp;displayflag=1&amp;state=bjdk_lylg_face&amp;id=1">NCT水控</a>
+        </body></html>
+      `
+      const staleCachedCard = {
+        fetchedAt: '2026-12-20T01:00:00.000Z',
+        balance: '66.00',
+        stale: false,
+        authRequired: false,
+        nctWaterUrl: 'http://ecard.lit.edu.cn/thirdredirect/thirdurl?openid=OLD_OID&id=1'
+      }
+      mockLocalStorage2.setItem('lit.cache.card', JSON.stringify(staleCachedCard))
+
+      let fakeNow = 1_700_000_000_000
+      let httpCalls = 0
+      let hiddenLoads = 0
+      let hasEcardCookie = true
+      let hasCasCookie = true
+      let httpReturnsExpired = true
+      let httpHasSetCookie = false
+      const clearedHosts = []
+      const queue = createEngineQueue()
+
+      const cardRuntime = {
+        getCookies: async (url) => {
+          if (url.includes('ids.lit.edu.cn')) return hasCasCookie ? 'TGC=MOCK_TGC' : ''
+          if (url.includes('ecard.lit.edu.cn')) return hasEcardCookie ? 'JSESSIONID=ECARD_SID' : ''
+          return ''
+        },
+        loadHidden: async (url) => {
+          hiddenLoads += 1
+          if (url === LIT_ECARD_HOME_URL && hasCasCookie) {
+            hasEcardCookie = true
+            httpReturnsExpired = false
+            return LIT_ECARD_HOME_URL
+          }
+          return 'http://ids.lit.edu.cn/authserver/login'
+        },
+        evalHidden: async () => freshEcardHtml,
+        openOverlay: async () => ({ shown: true }),
+        closeOverlay: async () => ({ closed: true }),
+        isOverlayOpen: async () => false,
+        currentOverlayUrl: async () => '',
+        clearCookiesForHosts: async (hosts) => { clearedHosts.push(hosts) },
+        withEngine: (fn, priority, key) => queue.enqueue(fn, priority, key),
+        sleep: async () => {}
+      }
+
+      const cardSvc = createLitCapacitorCardService({
+        runtime: cardRuntime,
+        now: () => fakeNow,
+        httpGet: async (url) => {
+          httpCalls += 1
+          if (httpReturnsExpired) {
+            return {
+              status: 200,
+              url: 'http://ids.lit.edu.cn/authserver/login?service=ecard',
+              html: '<html><title>统一身份认证</title></html>',
+              hasSetCookie: false
+            }
+          }
+          return {
+            status: 200,
+            url,
+            html: freshEcardHtml,
+            hasSetCookie: httpHasSetCookie
+          }
+        }
+      })
+
+      // 15.1 冷启动尽管缓存已有旧 nctWaterUrl，但仍须先验活并经 openHomePage 静默续签拿新链接
+      const prep1 = await cardSvc.prepareNctWater()
+      assert.equal(prep1.status, 'ready')
+      if (prep1.status === 'ready') {
+        assert.equal(prep1.refreshed, true)
+        assert.match(prep1.url, /FRESH_OID/)
+      }
+      assert.equal(hiddenLoads, 1, 'ecard 会话过期应走 1 次隐藏 WebView 静默续签，并直接消费 WebView HTML')
+      assert.equal(httpCalls, 1, '静默续签成功后不应再发冗余二次 HTTP 请求')
+
+      // 15.2 90 秒窗口内再次进入 NCT 水控：零延迟直达，不重复打接口或隐藏 WebView
+      fakeNow += 30_000
+      const prep2 = await cardSvc.prepareNctWater()
+      assert.equal(prep2.status, 'ready')
+      if (prep2.status === 'ready') {
+        assert.equal(prep2.refreshed, false)
+      }
+      assert.equal(httpCalls, 1)
+      assert.equal(hiddenLoads, 1)
+
+      // 15.3 超过 90 秒后再次进入：重新快速验活；若服务端返回 Set-Cookie 轮换，自动 WebView 预热同步 Cookie
+      fakeNow += 70_000
+      httpHasSetCookie = true
+      const prep3 = await cardSvc.prepareNctWater()
+      assert.equal(prep3.status, 'ready')
+      assert.equal(httpCalls, 2)
+      assert.equal(hiddenLoads, 2, 'Set-Cookie 轮换时应经隐藏 WebView 同步 CookieManager')
+      httpHasSetCookie = false
+
+      // 15.4 clearCache 仅清业务缓存，严禁清 CAS / 一卡通登录态 Cookie
+      await cardSvc.clearCache()
+      assert.equal(cardSvc.cached(), null)
+      assert.equal(clearedHosts.length, 0, 'clearCache 绝不能清除登录态 Cookie')
+
+      // 15.5 clearSession 退登：清 Cookie 且拦截在途旧请求回写缓存
+      const delayedHttp = Promise.withResolvers()
+      const slowCardSvc = createLitCapacitorCardService({
+        runtime: cardRuntime,
+        now: () => fakeNow,
+        httpGet: () => delayedHttp.promise
+      })
+      const inFlight = slowCardSvc.refresh()
+      await slowCardSvc.clearSession()
+      assert.equal(clearedHosts.length, 1)
+      assert.match(clearedHosts[0], /ids\.lit\.edu\.cn/)
+      delayedHttp.resolve({ status: 200, url: LIT_ECARD_HOME_URL, html: freshEcardHtml, hasSetCookie: false })
+      await inFlight
+      assert.equal(slowCardSvc.cached(), null, '退出登录后在途旧响应不得回写本地缓存')
+
+      // 15.6 card 与 dorm 并发静默 CAS 续签必须通过共享队列严格串行，峰值并发 = 1
+      let activeHidden = 0
+      let peakHidden = 0
+      const sharedQ = createEngineQueue()
+      const sharedRuntime = {
+        getCookies: async (url) => (url.includes('ids.lit.edu.cn') ? 'TGC=MOCK_TGC' : ''),
+        loadHidden: async (url) => {
+          activeHidden += 1
+          peakHidden = Math.max(peakHidden, activeHidden)
+          await new Promise((r) => setTimeout(r, 25))
+          activeHidden -= 1
+          return url
+        },
+        evalHidden: async () => freshEcardHtml,
+        openOverlay: async () => ({ shown: true }),
+        closeOverlay: async () => ({ closed: true }),
+        isOverlayOpen: async () => false,
+        currentOverlayUrl: async () => '',
+        clearCookiesForHosts: async () => {},
+        withEngine: (fn, priority, key) => sharedQ.enqueue(fn, priority, key),
+        sleep: async () => {}
+      }
+      const c1 = createLitCapacitorCardService({
+        runtime: sharedRuntime,
+        httpGet: async () => ({ status: 401, url: LIT_ECARD_HOME_URL, html: '', hasSetCookie: false })
+      })
+      const d1 = createLitCapacitorDormService({
+        runtime: sharedRuntime,
+        httpGet: async () => ({ status: 200, url: LIT_ZHYD_BALANCE_URL, html: sampleZhydHtml })
+      })
+      await Promise.all([c1.refresh(), d1.query()])
+      assert.equal(peakHidden, 1, '一卡通与宿舍电费静默 CAS 续签必须严格串行共用隐藏 WebView')
+
+      // 15.7 createLitHaustOverrides 架构隔离：不调用旧河科大 base.cached、不暴露充电后端、清缓存不毁登录态
+      let baseCachedCalled = false
+      let baseClearCacheCalled = false
+      let cardClearCacheCalls = 0
+      let cardClearSessionCalls = 0
+      let dormClearCacheCalls = 0
+      let dormClearSessionCalls = 0
+      const mockCard = {
+        refresh: async () => ({ fetchedAt: '', balance: '10.00' }),
+        prepareNctWater: async () => ({ status: 'ready', url: 'http://ecard.lit.edu.cn/thirdredirect/thirdurl?id=1', card: { fetchedAt: '', balance: '10.00' }, refreshed: false }),
+        authorize: async () => true,
+        cached: () => ({ fetchedAt: '', balance: '10.00' }),
+        clearCache: async () => { cardClearCacheCalls += 1 },
+        clearSession: async () => { cardClearSessionCalls += 1 },
+        clear: async () => { cardClearSessionCalls += 1 }
+      }
+      const mockDorm = {
+        getRoom: async () => null,
+        saveRoom: async () => true,
+        listRooms: async () => ({ status: 'ok', options: [] }),
+        query: async () => ({ status: 'auth_required', message: '' }),
+        resetSession: () => {},
+        authorize: async () => true,
+        clearCache: async () => { dormClearCacheCalls += 1 },
+        clearSession: async () => { dormClearSessionCalls += 1 },
+        clear: async () => { dormClearSessionCalls += 1 }
+      }
+      let examRequests = 0
+      const overrides = createLitHaustOverrides(
+        {
+          chargeSiteDetail: async () => { throw new Error('must not be exposed') },
+          chargeFavorites: async () => { throw new Error('must not be exposed') },
+          chargeNotifySubs: async () => { throw new Error('must not be exposed') },
+          chargeDeviceState: async () => { throw new Error('must not be exposed') },
+          cached: async () => { baseCachedCalled = true; return {} },
+          clearCache: async () => { baseClearCacheCalled = true; return true },
+          noticeBody: async () => ({ title: '', text: '', date: '', url: '' })
+        },
+        {
+          fetcher: {
+            async request(req) {
+              if (req.path === '/new/student/xsksap/xsksapDatas') {
+                examRequests += 1
+                await new Promise((r) => setTimeout(r, 15))
+                return { status: 200, headers: {}, text: JSON.stringify({ total: 0, rows: [] }), contentType: 'application/json', url: `${LIT_ORIGIN}${req.path}` }
+              }
+              return { status: 200, headers: {}, text: JSON.stringify({ code: 0, data: [] }), contentType: 'application/json', url: `${LIT_ORIGIN}${req.path}` }
+            }
+          },
+          cardService: mockCard,
+          dormService: mockDorm
+        }
+      )
+
+      assert.equal(overrides.chargeSiteDetail, undefined, '洛理派覆盖层必须屏蔽旧河科大充电后端')
+      assert.equal(overrides.chargeFavorites, undefined)
+      assert.equal(overrides.chargeDeviceState, undefined)
+      const cachedRes = await overrides.cached()
+      assert.equal(baseCachedCalled, false, '冷启动 cached() 绝不能调用旧河科大 base.cached()')
+      assert.equal(cachedRes.card?.balance, '10.00')
+
+      await Promise.all([overrides.refreshExams(), overrides.refreshExams()])
+      assert.equal(examRequests, 1, '并发教务考试刷新应自动合并为单次网络请求')
+
+      await overrides.clearCache()
+      assert.equal(cardClearCacheCalls, 1)
+      assert.equal(dormClearCacheCalls, 1)
+      assert.equal(cardClearSessionCalls, 0, 'clearCache 不得触发 card.clearSession')
+      assert.equal(dormClearSessionCalls, 0, 'clearCache 不得触发 dorm.clearSession')
+      assert.equal(baseClearCacheCalled, true)
+
+      await overrides.clearCred()
+      assert.equal(cardClearSessionCalls, 1)
+      assert.equal(dormClearSessionCalls, 1)
+    } finally {
+      if (prevLs2 === undefined) {
+        delete globalThis.localStorage
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', { value: prevLs2, configurable: true, writable: true })
+      }
+    }
   }
 
   console.log('ALL LIT ADAPTER & CLIENT TESTS PASSED')

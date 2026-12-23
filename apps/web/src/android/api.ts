@@ -25,7 +25,7 @@ import {
 import { browser, engine, overlay } from './engine'
 import { CapacitorHttp, ExceptionCode, registerPlugin } from '@capacitor/core'
 import { retireStudyData } from './retired-study-data'
-import { createEngineQueue, canOpenInAppOverlay, type EnginePriority } from './lib/engine-queue'
+import { canOpenInAppOverlay, sharedEngineQueue, type EnginePriority } from './lib/engine-queue'
 import { diagError, diagLog, sanitizeDiagnosticUrl } from '../lib/diagnostics'
 import { createAirconElectricityService } from './lib/aircon-electricity'
 import { CWPAY_APP_REFERER, CWPAY_CAS_LOGIN_URL, CWPAY_ORIGIN, createDormElectricityService } from './lib/dorm-electricity'
@@ -260,7 +260,7 @@ const isCasPage = (url: string) => CAS_LOGIN.test(url)
 
 /* ---------------- 串行优先级锁 ---------------- */
 /** 隐藏 WebView 只有一个，所有靠它取数的调用都必须串行；用户主动交互优先于后台低优先级预热 */
-const engineQueue = createEngineQueue()
+const engineQueue = sharedEngineQueue
 let authOverlayActive = false
 let openInAppOpening = false
 
@@ -2557,7 +2557,11 @@ export const androidApi = {
     }
   },
 
-  openInApp: async (url: string, title = '通知原文', downloadSubDir?: string) => {
+  openInApp: async (
+    url: string,
+    title = '通知原文',
+    downloadSubDirOrOpts?: string | { downloadSubDir?: string; referer?: string; retryOn404?: boolean }
+  ) => {
     let target = String(url || '').trim()
     if (/^https?:\/\/jwc\.haust\.edu\.cn(?:\/|$)/i.test(target)) {
       target = notices.toWebVpnUrl(target) || target
@@ -2569,6 +2573,14 @@ export const androidApi = {
       log('openInApp busy', { opening: openInAppOpening, authOverlayActive })
       return false
     }
+    const opts = typeof downloadSubDirOrOpts === 'string'
+      ? { downloadSubDir: downloadSubDirOrOpts }
+      : (downloadSubDirOrOpts || {})
+    const rawReferer = typeof opts.referer === 'string' ? opts.referer.trim() : ''
+    const safeReferer =
+      /^https:\/\//i.test(rawReferer) || /^http:\/\/(?:[a-z0-9-]+\.)*lit\.edu\.cn(?::\d+)?(?:\/|$)/i.test(rawReferer)
+        ? rawReferer
+        : ''
     openInAppOpening = true
     try {
       const host = new URL(target).hostname
@@ -2578,7 +2590,13 @@ export const androidApi = {
           await recoverNoticeSession(noticeSessionVersion, 'high').catch(() => false)
         }
       }
-      await browser.open({ url: target, title, ...(downloadSubDir ? { downloadSubDir } : {}) })
+      await browser.open({
+        url: target,
+        title,
+        ...(opts.downloadSubDir ? { downloadSubDir: opts.downloadSubDir } : {}),
+        ...(safeReferer ? { referer: safeReferer } : {}),
+        ...(opts.retryOn404 ? { retryOn404: true } : {})
+      })
       return true
     } catch (_) {
       return false

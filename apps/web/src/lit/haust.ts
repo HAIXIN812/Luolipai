@@ -42,8 +42,9 @@ import {
 } from '../android/lib/auth-flow.ts'
 import { LitApiError, LitAuthExpiredError, LitClient } from './client.ts'
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { createLitCapacitorCardService } from './card.ts'
-import { createLitCapacitorDormService } from './dorm.ts'
+import { createInFlightCoalescer } from '../android/lib/engine-queue.ts'
+import { createLitCapacitorCardService, type LitCardService } from './card.ts'
+import { createLitCapacitorDormService, type LitDormService } from './dorm.ts'
 import {
   createBrowserLitFetcher,
   createCapacitorLitFetcher,
@@ -102,6 +103,9 @@ export interface CreateLitHaustOptions {
   origin?: string
   /** 可选凭据存储适配（Android 原生端默认接入 SchoolCredentials Keystore） */
   credentialStore?: LitCredentialStore
+  /** 测试注入用：可选自定义一卡通 / 智慧用电服务 */
+  cardService?: LitCardService
+  dormService?: LitDormService
 }
 
 function readCache<T>(key: string): T | null {
@@ -178,6 +182,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
 
   const listeners = new Set<(st: SessionStatus) => void>()
   const noticeBodies = new Map<string, string>()
+  const coalescer = createInFlightCoalescer()
   let sessionVersion = 0
   let lastAliveAt = 0
   let keepAliveInFlight = false
@@ -314,6 +319,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
   ): Promise<AuthResult> {
     const { signal, onProgress } = authOptions
     const myVersion = ++sessionVersion
+    coalescer.clear()
     try {
       assertNotAborted(signal)
       onProgress({ type: 'stage', message: '正在初始化洛阳理工教务会话…' })
@@ -406,110 +412,116 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     }
   }
 
-  async function status(): Promise<SessionStatus> {
+  function status(): Promise<SessionStatus> {
     const myVersion = sessionVersion
-    try {
-      const cal = await resolveCalendar()
-      if (myVersion !== sessionVersion) {
-        return currentSession || { loggedIn: false, checkedAt: new Date().toISOString(), verified: false }
-      }
-      lastAliveAt = Date.now()
-      const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
-      return emitSession({
-        loggedIn: true,
-        checkedAt: new Date().toISOString(),
-        url: '/new/welcome.page',
-        currentWeek,
-        verified: true,
-        credentialSaved: hasSavedCred || Boolean(currentSession?.credentialSaved)
-      })
-    } catch (err) {
-      if (err instanceof LitAuthExpiredError) {
-        return markSessionExpired('教务会话已过期，可离线查看课表，点击刷新重新验证')
-      }
-      if (currentSession) {
-        return { ...currentSession, verified: false }
-      }
-      return {
-        loggedIn: false,
-        checkedAt: new Date().toISOString(),
-        verified: false,
-        credentialSaved: false
-      }
-    }
-  }
-
-  async function refreshCourses(): Promise<CourseTable> {
-    const myVersion = sessionVersion
-    try {
-      const cal = await resolveCalendar()
-      const { d1, d2 } = litSemesterDateRange(cal.firstMonday)
-
-      const [weekRows, practiceRes] = await Promise.all([
-        client.getCalendarWeekDatas({ xnxqdm: cal.xnxqdm, zc: '', d1, d2 }),
-        client.getPracticeDatas(cal.xnxqdm).catch((err) => {
-          if (err instanceof LitAuthExpiredError) throw err
-          return { total: 0, rows: [] }
-        })
-      ])
-
-      const table = litToCourseTable({
-        xnxqdm: cal.xnxqdm,
-        weekRows,
-        practiceRows: practiceRes.rows,
-        firstMonday: cal.firstMonday
-      })
-      const practiceItems: PracticeScheduleItem[] = litPracticeToItems(practiceRes.rows, cal.firstMonday)
-
-      if (myVersion === sessionVersion) {
-        writeCache('courses', table)
-        writeCache('practice', practiceItems)
+    return coalescer.run(`status:${myVersion}`, async () => {
+      try {
+        const cal = await resolveCalendar()
+        if (myVersion !== sessionVersion) {
+          return currentSession || { loggedIn: false, checkedAt: new Date().toISOString(), verified: false }
+        }
+        lastAliveAt = Date.now()
         const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
-        touchAlive(currentWeek)
-        if (currentSession?.loggedIn && currentWeek !== currentSession.currentWeek) {
-          emitSession({ ...currentSession, currentWeek, checkedAt: new Date().toISOString(), verified: true })
+        return emitSession({
+          loggedIn: true,
+          checkedAt: new Date().toISOString(),
+          url: '/new/welcome.page',
+          currentWeek,
+          verified: true,
+          credentialSaved: hasSavedCred || Boolean(currentSession?.credentialSaved)
+        })
+      } catch (err) {
+        if (err instanceof LitAuthExpiredError) {
+          return markSessionExpired('教务会话已过期，可离线查看课表，点击刷新重新验证')
+        }
+        if (currentSession) {
+          return { ...currentSession, verified: false }
+        }
+        return {
+          loggedIn: false,
+          checkedAt: new Date().toISOString(),
+          verified: false,
+          credentialSaved: false
         }
       }
-      return table
-    } catch (err) {
-      if (err instanceof LitAuthExpiredError) {
-        markSessionExpired('教务会话已过期，当前显示离线课表')
-      }
-      throw err
-    }
+    })
   }
 
-  async function refreshExams(): Promise<{ fetchedAt: string; exams: Exam[]; stale?: boolean; authRequired?: boolean; error?: string }> {
+  function refreshCourses(): Promise<CourseTable> {
     const myVersion = sessionVersion
-    const fetchedAt = new Date().toISOString()
-    try {
-      const cal = await resolveCalendar().catch(() => null)
-      const res = await client.getExams({ xnxqdm: cal?.xnxqdm || '' })
-      const exams = litExamRowsToExams(res.rows)
-      if (myVersion === sessionVersion) {
-        writeCache('exams', { fetchedAt, exams })
-        touchAlive()
+    return coalescer.run(`courses:${myVersion}`, async () => {
+      try {
+        const cal = await resolveCalendar()
+        const { d1, d2 } = litSemesterDateRange(cal.firstMonday)
+
+        const [weekRows, practiceRes] = await Promise.all([
+          client.getCalendarWeekDatas({ xnxqdm: cal.xnxqdm, zc: '', d1, d2 }),
+          client.getPracticeDatas(cal.xnxqdm).catch((err) => {
+            if (err instanceof LitAuthExpiredError) throw err
+            return { total: 0, rows: [] }
+          })
+        ])
+
+        const table = litToCourseTable({
+          xnxqdm: cal.xnxqdm,
+          weekRows,
+          practiceRows: practiceRes.rows,
+          firstMonday: cal.firstMonday
+        })
+        const practiceItems: PracticeScheduleItem[] = litPracticeToItems(practiceRes.rows, cal.firstMonday)
+
+        if (myVersion === sessionVersion) {
+          writeCache('courses', table)
+          writeCache('practice', practiceItems)
+          const currentWeek = litWeekOfDate(cal.firstMonday, new Date())
+          touchAlive(currentWeek)
+          if (currentSession?.loggedIn && currentWeek !== currentSession.currentWeek) {
+            emitSession({ ...currentSession, currentWeek, checkedAt: new Date().toISOString(), verified: true })
+          }
+        }
+        return table
+      } catch (err) {
+        if (err instanceof LitAuthExpiredError) {
+          markSessionExpired('教务会话已过期，当前显示离线课表')
+        }
+        throw err
       }
-      return { fetchedAt, exams }
-    } catch (err) {
-      const cached = readCache<{ fetchedAt?: string; exams?: Exam[] }>('exams')
-      if (err instanceof LitAuthExpiredError) {
-        markSessionExpired('教务会话已过期，当前显示离线考试安排')
+    })
+  }
+
+  function refreshExams(): Promise<{ fetchedAt: string; exams: Exam[]; stale?: boolean; authRequired?: boolean; error?: string }> {
+    const myVersion = sessionVersion
+    return coalescer.run(`exams:${myVersion}`, async () => {
+      const fetchedAt = new Date().toISOString()
+      try {
+        const cal = await resolveCalendar().catch(() => null)
+        const res = await client.getExams({ xnxqdm: cal?.xnxqdm || '' })
+        const exams = litExamRowsToExams(res.rows)
+        if (myVersion === sessionVersion) {
+          writeCache('exams', { fetchedAt, exams })
+          touchAlive()
+        }
+        return { fetchedAt, exams }
+      } catch (err) {
+        const cached = readCache<{ fetchedAt?: string; exams?: Exam[] }>('exams')
+        if (err instanceof LitAuthExpiredError) {
+          markSessionExpired('教务会话已过期，当前显示离线考试安排')
+          return {
+            fetchedAt,
+            exams: cached?.exams ?? [],
+            stale: Boolean(cached?.exams?.length),
+            authRequired: true,
+            error: err.message
+          }
+        }
         return {
           fetchedAt,
           exams: cached?.exams ?? [],
           stale: Boolean(cached?.exams?.length),
-          authRequired: true,
-          error: err.message
+          error: err instanceof Error ? err.message : '考试安排查询失败'
         }
       }
-      return {
-        fetchedAt,
-        exams: cached?.exams ?? [],
-        stale: Boolean(cached?.exams?.length),
-        error: err instanceof Error ? err.message : '考试安排查询失败'
-      }
-    }
+    })
   }
 
   async function monthCalendar(month: string): Promise<{
@@ -628,117 +640,121 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
     return all
   }
 
-  async function refreshGrades(termCode = ''): Promise<GradeResult> {
+  function refreshGrades(termCode = ''): Promise<GradeResult> {
     const myVersion = sessionVersion
-    const fetchedAt = new Date().toISOString()
     const cleanTerm = String(termCode || '').trim()
-    try {
-      let records = await fetchAllGradePages(cleanTerm)
+    return coalescer.run(`grades:${myVersion}:${cleanTerm}`, async () => {
+      const fetchedAt = new Date().toISOString()
+      try {
+        let records = await fetchAllGradePages(cleanTerm)
 
-      if (cleanTerm) {
-        // 指定补查某一历史学期：与已缓存的其他学期成绩合并保留
-        const prev = readCache<GradeResult>('grades')?.items ?? []
-        records = mergeGradeRecords(prev, records)
-      } else {
-        // 查询全部历史成绩：若服务端将空 xnxqdm 视作仅当前学期，则自动并行探测近 5 学年全部历史学期
-        const distinctTerms = new Set(records.map((r) => r.termCode).filter(Boolean))
-        if (distinctTerms.size <= 1) {
-          const anchor = calendarCache?.xnxqdm || [...distinctTerms][0] || ''
-          const candidates = buildHistoricalTermCodes(anchor).filter((c) => !distinctTerms.has(c))
-          const extraLists: GradeRecord[][] = []
-          for (let i = 0; i < candidates.length; i += 3) {
-            const chunk = candidates.slice(i, i + 3)
-            const settled = await Promise.allSettled(chunk.map((code) => fetchAllGradePages(code)))
-            for (const s of settled) {
-              if (s.status === 'fulfilled' && s.value.length > 0) {
-                extraLists.push(s.value)
-              } else if (s.status === 'rejected' && s.reason instanceof LitAuthExpiredError) {
-                throw s.reason
+        if (cleanTerm) {
+          // 指定补查某一历史学期：与已缓存的其他学期成绩合并保留
+          const prev = readCache<GradeResult>('grades')?.items ?? []
+          records = mergeGradeRecords(prev, records)
+        } else {
+          // 查询全部历史成绩：若服务端将空 xnxqdm 视作仅当前学期，则自动并行探测近 5 学年全部历史学期
+          const distinctTerms = new Set(records.map((r) => r.termCode).filter(Boolean))
+          if (distinctTerms.size <= 1) {
+            const anchor = calendarCache?.xnxqdm || [...distinctTerms][0] || ''
+            const candidates = buildHistoricalTermCodes(anchor).filter((c) => !distinctTerms.has(c))
+            const extraLists: GradeRecord[][] = []
+            for (let i = 0; i < candidates.length; i += 3) {
+              const chunk = candidates.slice(i, i + 3)
+              const settled = await Promise.allSettled(chunk.map((code) => fetchAllGradePages(code)))
+              for (const s of settled) {
+                if (s.status === 'fulfilled' && s.value.length > 0) {
+                  extraLists.push(s.value)
+                } else if (s.status === 'rejected' && s.reason instanceof LitAuthExpiredError) {
+                  throw s.reason
+                }
               }
             }
+            records = mergeGradeRecords(records, ...extraLists)
+          } else {
+            records = mergeGradeRecords(records)
           }
-          records = mergeGradeRecords(records, ...extraLists)
-        } else {
-          records = mergeGradeRecords(records)
         }
-      }
 
-      const result: GradeResult = {
-        fetchedAt,
-        total: records.length,
-        items: records
-      }
-      if (myVersion === sessionVersion) {
-        writeCache('grades', result)
-        touchAlive()
-      }
-      return result
-    } catch (err) {
-      if (err instanceof LitAuthExpiredError) {
-        markSessionExpired('教务会话已过期，当前显示离线成绩')
+        const result: GradeResult = {
+          fetchedAt,
+          total: records.length,
+          items: records
+        }
+        if (myVersion === sessionVersion) {
+          writeCache('grades', result)
+          touchAlive()
+        }
+        return result
+      } catch (err) {
+        if (err instanceof LitAuthExpiredError) {
+          markSessionExpired('教务会话已过期，当前显示离线成绩')
+          const cached = readCache<GradeResult>('grades')
+          return {
+            fetchedAt,
+            total: cached?.total ?? 0,
+            items: cached?.items ?? [],
+            stale: Boolean(cached?.items?.length),
+            authRequired: true,
+            error: err.message
+          }
+        }
         const cached = readCache<GradeResult>('grades')
         return {
           fetchedAt,
           total: cached?.total ?? 0,
           items: cached?.items ?? [],
           stale: Boolean(cached?.items?.length),
-          authRequired: true,
-          error: err.message
+          error: err instanceof Error ? err.message : '成绩查询失败'
         }
       }
-      const cached = readCache<GradeResult>('grades')
-      return {
-        fetchedAt,
-        total: cached?.total ?? 0,
-        items: cached?.items ?? [],
-        stale: Boolean(cached?.items?.length),
-        error: err instanceof Error ? err.message : '成绩查询失败'
-      }
-    }
+    })
   }
 
-  async function refreshNotices(): Promise<{
+  function refreshNotices(): Promise<{
     fetchedAt: string
     items: NoticeItem[]
     stale?: boolean
     authRequired?: boolean
   }> {
     const myVersion = sessionVersion
-    const fetchedAt = new Date().toISOString()
-    try {
-      const rows = await client.getUnreadNotices({ page: 1, rows: 2000 })
-      const mapped = litNoticeRowsToItems(rows, origin)
-      const items = mapped.map((m) => m.item)
-      const bodyDict: Record<string, string> = {}
-      for (const entry of mapped) {
-        if (entry.bodyText) {
-          noticeBodies.set(entry.item.id, entry.bodyText)
-          bodyDict[entry.item.id] = entry.bodyText
+    return coalescer.run(`notices:${myVersion}`, async () => {
+      const fetchedAt = new Date().toISOString()
+      try {
+        const rows = await client.getUnreadNotices({ page: 1, rows: 2000 })
+        const mapped = litNoticeRowsToItems(rows, origin)
+        const items = mapped.map((m) => m.item)
+        const bodyDict: Record<string, string> = {}
+        for (const entry of mapped) {
+          if (entry.bodyText) {
+            noticeBodies.set(entry.item.id, entry.bodyText)
+            bodyDict[entry.item.id] = entry.bodyText
+          }
         }
-      }
-      if (myVersion === sessionVersion) {
-        writeCache('notices', { fetchedAt, items })
-        writeCache('noticeBodies', bodyDict)
-        touchAlive()
-      }
-      return { fetchedAt, items }
-    } catch (err) {
-      const cached = readCache<{ fetchedAt: string; items: NoticeItem[] }>('notices')
-      if (err instanceof LitAuthExpiredError) {
-        markSessionExpired('教务会话已过期，当前显示离线通知')
+        if (myVersion === sessionVersion) {
+          writeCache('notices', { fetchedAt, items })
+          writeCache('noticeBodies', bodyDict)
+          touchAlive()
+        }
+        return { fetchedAt, items }
+      } catch (err) {
+        const cached = readCache<{ fetchedAt: string; items: NoticeItem[] }>('notices')
+        if (err instanceof LitAuthExpiredError) {
+          markSessionExpired('教务会话已过期，当前显示离线通知')
+          return {
+            fetchedAt,
+            items: cached?.items ?? [],
+            stale: Boolean(cached?.items?.length),
+            authRequired: true
+          }
+        }
         return {
           fetchedAt,
           items: cached?.items ?? [],
-          stale: Boolean(cached?.items?.length),
-          authRequired: true
+          stale: true
         }
       }
-      return {
-        fetchedAt,
-        items: cached?.items ?? [],
-        stale: true
-      }
-    }
+    })
   }
 
   async function noticeBody(item: NoticeItem): Promise<NoticeBody | null> {
@@ -763,6 +779,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
   }
 
   async function clearCache(): Promise<boolean> {
+    coalescer.clear()
     const preservedSession = currentSession
     clearLitCache()
     calendarCache = null
@@ -773,6 +790,7 @@ export function createLitSchoolService(options: CreateLitHaustOptions = {}) {
 
   async function clearCred(): Promise<boolean> {
     sessionVersion += 1
+    coalescer.clear()
     lastAliveAt = 0
     hasSavedCred = false
     try {
@@ -958,11 +976,35 @@ export function createLitHaustOverrides(
     credentialStore: defaultCredStore,
     ...options
   })
-  const dorm = createLitCapacitorDormService()
-  const card = createLitCapacitorCardService()
+  const dorm = options.dormService ?? createLitCapacitorDormService()
+  const card = options.cardService ?? createLitCapacitorCardService()
 
   return {
     ...base,
+    // 洛理派已停用原版河科大充电后端与空调电费，显式置空防止「我的」页触发外连请求
+    refreshChargers: async (): Promise<ChargerData> => ({
+      fetchedAt: new Date().toISOString(),
+      anchor: { name: '洛阳理工学院', lat: 34.624, lng: 112.422 },
+      rows: [],
+      byArea: {},
+      totals: { points: 0, devices: 0, total: 0, free: 0 },
+      coverageNote: '当前版本未接入充电桩服务'
+    }),
+    chargeStations: undefined,
+    chargeSiteDetail: undefined,
+    chargeFavorites: undefined,
+    chargeAddFavorite: undefined,
+    chargeRemoveFavorite: undefined,
+    chargeNotifySubs: undefined,
+    chargeAddNotifySub: undefined,
+    chargeRemoveNotifySub: undefined,
+    chargePollEvents: undefined,
+    chargeAckEvents: undefined,
+    chargeRotateDevice: undefined,
+    chargeRevokeDevice: undefined,
+    chargeDeviceState: undefined,
+    chargeAppConfig: undefined,
+    chargeTrackEvents: undefined,
     nativeAuth: async (request: AuthRequest, authOptions: AuthOptions): Promise<AuthResult> => {
       if (request.platform === 'school') {
         return school.authenticateSchool(request, authOptions)
@@ -985,6 +1027,7 @@ export function createLitHaustOverrides(
     refreshGrades: (termCode?: string) => school.refreshGrades(termCode),
     refreshNotices: () => school.refreshNotices(),
     refreshCard: () => card.refresh(),
+    prepareNctWater: () => card.prepareNctWater(),
     authorizeCard: () => card.authorize(),
     dormElectricity: dorm,
     authorizeDormElectricity: () => dorm.authorize(),
@@ -997,29 +1040,30 @@ export function createLitHaustOverrides(
       }
       return base.noticeBody(item)
     },
+    // 直接返回洛理本地业务缓存，不再调用旧河科大 base.cached()，避免更新后后台误触发河科大 status()
     cached: async () => {
-      const baseCached = await base.cached().catch(() => null)
       const ac = school.cachedAcademic()
       return {
         courses: ac.courses,
         exams: ac.exams,
         grades: ac.grades,
         notices: ac.notices,
-        chargers: baseCached?.chargers ?? null,
+        chargers: null,
         card: card.cached(),
         session: ac.session
       }
     },
     credStatus: () => school.credStatus(),
     clearCred: async () => {
-      await dorm.clear()
-      await card.clear()
+      await dorm.clearSession()
+      await card.clearSession()
       return school.clearCred()
     },
+    // 清除业务缓存：仅清本地数据缓存，保留 ids.lit.edu.cn / 一卡通 / 智慧用电登录态 Cookie
     clearCache: async () => {
       await school.clearCache()
-      await dorm.clear()
-      await card.clear()
+      await dorm.clearCache()
+      await card.clearCache()
       await base.clearCache().catch(() => false)
       return true
     },

@@ -48,5 +48,24 @@ export default defineConfig({
       }
     }
   },
-  build: { target: 'chrome80', outDir: 'dist', emptyOutDir: true }
+  build: {
+    target: 'chrome80',
+    outDir: 'dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
+            return 'react-vendor'
+          }
+          if (id.includes('node_modules/@ui-sdk/')) {
+            return 'ui-sdk'
+          }
+          if (id.includes('node_modules/crypto-js/')) {
+            return 'crypto-vendor'
+          }
+        }
+      }
+    }
+  }
 })

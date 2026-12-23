@@ -74,7 +74,7 @@ export function hasExistingUserConfig(): boolean {
   try {
     if (localStorage.getItem('haust.aircon.room')) return true
     if (localStorage.getItem('haust-kxm-onboarded') === 'true') return true
-    for (const prefix of ['haust.cache.', 'haust.cache.v1.']) {
+    for (const prefix of ['lit.cache.', 'haust.cache.', 'haust.cache.v1.']) {
       const session = safeReadJson<{ loggedIn?: boolean } | null>(prefix + 'session', null)
       if (session?.loggedIn) return true
       const table = safeReadJson<{ courses?: unknown[] } | null>(prefix + 'courses', null)

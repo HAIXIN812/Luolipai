@@ -73,6 +73,7 @@ function electricityService() {
 }
 
 export const supportsChargeBackend = () => !!haust()?.chargeSiteDetail
+export const supportsAirconElectricity = () => !!electricityService()
 
 // 设备操作、读回确认和实时详情必须保留服务端错误，失败时不能伪造成功或空集合。
 function chargeMethod<K extends keyof Haust>(key: K) {
@@ -107,6 +108,11 @@ export const data = {
   dormElectricity: () => guard<DormElectricityResult | null>(() => haust()?.dormElectricity?.query() ?? Promise.resolve(null), null),
   authorizeDormElectricity: () => guard(() => haust()?.authorizeDormElectricity?.() ?? Promise.resolve(false), false),
   authorizeCard: () => guard(() => haust()?.authorizeCard?.() ?? Promise.resolve(false), false),
+  prepareNctWater: () =>
+    guard<import('./lit/card').NctWaterPrepareResult | null>(
+      () => haust()?.prepareNctWater?.() ?? Promise.resolve(null),
+      null
+    ),
   status: () => guard<SessionStatus | null>(haust()?.status, null),
   login: (schoolLogin?: SchoolLogin) => guard<SessionStatus | null>(() => haust()?.login?.(schoolLogin) ?? Promise.resolve(null), null),
   courses: () => guard<CourseTable | null>(haust()?.refreshCourses, null),
@@ -174,8 +180,15 @@ export const data = {
   credStatus: () => guard<{ saved: boolean; username: string; encryptionAvailable: boolean } | null>(haust()?.credStatus, null),
 
   openExternal: (url: string) => guard<boolean>(() => (haust()?.openExternal && url ? (haust() as Haust).openExternal!(url) : Promise.resolve(false)), false),
-  openInApp: (url: string, title = '通知原文', downloadSubDir?: string) =>
-    guard<boolean>(() => (haust()?.openInApp && url ? (haust() as Haust).openInApp!(url, title, downloadSubDir) : Promise.resolve(false)), false),
+  openInApp: (
+    url: string,
+    title = '通知原文',
+    downloadSubDirOrOpts?: string | { downloadSubDir?: string; referer?: string; retryOn404?: boolean }
+  ) =>
+    guard<boolean>(
+      () => (haust()?.openInApp && url ? (haust() as Haust).openInApp!(url, title, downloadSubDirOrOpts) : Promise.resolve(false)),
+      false
+    ),
   launchApp: (packageName: string) =>
     guard<{ launched: boolean; installed: boolean }>(
       () => (haust()?.launchApp && packageName ? (haust() as Haust).launchApp!(packageName) : Promise.resolve({ launched: false, installed: false })),

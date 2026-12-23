@@ -123,6 +123,7 @@ public class SchoolBrowserPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView hidden;
     private String hiddenUrl = "";
+    private final AtomicInteger hiddenLoadSeq = new AtomicInteger(0);
     private String overlayUrl = "";
     private LinearLayout overlay;
     private LinearLayout overlayBar;
@@ -216,12 +217,18 @@ public class SchoolBrowserPlugin extends Plugin {
         String url = call.getString("url");
         String title = call.getString("title", "登录");
         String downloadSubDir = call.getString("downloadSubDir", "");
+        String referer = call.getString("referer", "");
+        boolean retryOn404 = call.getBoolean("retryOn404", false);
         boolean silent = call.getBoolean("silent", false);
         boolean desktopUa = call.getBoolean("desktopUa", false);
         if (url == null || url.isEmpty()) {
             call.reject("url required");
             return;
         }
+        final String initialUrl = url;
+        final String safeReferer = isAllowedOverlayReferer(referer) ? referer.trim() : "";
+        final boolean enableRetry404 = retryOn404 && !silent;
+        final boolean[] retried404 = {false};
         getActivity().runOnUiThread(() -> {
             try {
                 if (authOverlay) {
@@ -332,6 +339,17 @@ public class SchoolBrowserPlugin extends Plugin {
                     public void onPageFinished(WebView view, String u) {
                         if (u != null && u.equals(view.getUrl()) && !overlayUrl.startsWith("load-error:")) overlayUrl = u;
                         updateOverlayHostLabel(u);
+                        if (enableRetry404 && !retried404[0] && isLitRecoverableErrorUrl(u)) {
+                            retried404[0] = true;
+                            android.util.Log.i("SchoolBrowser", "auto-retrying LIT overlay error landing once");
+                            flushCookies();
+                            main.postDelayed(() -> {
+                                if (overlayView == view && !overlayClosing) {
+                                    loadOverlayUrl(view, initialUrl, safeReferer);
+                                }
+                            }, 180);
+                            return;
+                        }
                         // 按站点精细化注入，避免破坏认证滑块验证、学习通考试 iframe 与资料页滚动
                         if (!silent && view != null) {
                             String injectJs =
@@ -429,6 +447,23 @@ public class SchoolBrowserPlugin extends Plugin {
                     }
 
                     @Override
+                    public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                        if (!enableRetry404 || retried404[0] || request == null || !request.isForMainFrame() || errorResponse == null) {
+                            return;
+                        }
+                        if (errorResponse.getStatusCode() == 404 && isLitDomain(request.getUrl())) {
+                            retried404[0] = true;
+                            android.util.Log.i("SchoolBrowser", "auto-retrying LIT overlay HTTP 404 once");
+                            flushCookies();
+                            main.postDelayed(() -> {
+                                if (overlayView == view && !overlayClosing) {
+                                    loadOverlayUrl(view, initialUrl, safeReferer);
+                                }
+                            }, 180);
+                        }
+                    }
+
+                    @Override
                     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                         if (req != null && req.isForMainFrame()) {
                             String upgraded = upgradeChaoxingHttp(req.getUrl());
@@ -457,7 +492,7 @@ public class SchoolBrowserPlugin extends Plugin {
                     startOverlayFileDownload(downloadUrl, fileName, subDirForOverlay, refererUrl, userAgent, mimetype);
                 });
                 overlayUrl = url;
-                wv.loadUrl(url);
+                loadOverlayUrl(wv, initialUrl, safeReferer);
 
                 root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 root.addView(loadBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
@@ -879,7 +914,52 @@ public class SchoolBrowserPlugin extends Plugin {
         String h = host.toLowerCase(Locale.ROOT);
         return h.equals("chaoxing.com") || h.endsWith(".chaoxing.com")
                 || h.equals("cldisk.com") || h.endsWith(".cldisk.com")
-                || h.equals("haust.edu.cn") || h.endsWith(".haust.edu.cn");
+                || h.equals("haust.edu.cn") || h.endsWith(".haust.edu.cn")
+                || h.equals("lit.edu.cn") || h.endsWith(".lit.edu.cn");
+    }
+
+    private static boolean isLitDomain(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost();
+        if (host == null) return false;
+        String lower = host.toLowerCase(Locale.ROOT);
+        return lower.equals("lit.edu.cn") || lower.endsWith(".lit.edu.cn");
+    }
+
+    private static boolean isAllowedOverlayReferer(String referer) {
+        if (referer == null || referer.trim().isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(referer.trim());
+            String scheme = uri != null ? uri.getScheme() : null;
+            if ("https".equalsIgnoreCase(scheme)) return true;
+            return "http".equalsIgnoreCase(scheme) && isLitDomain(uri);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isLitRecoverableErrorUrl(String u) {
+        if (u == null || u.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(u);
+            if (!isLitDomain(uri)) return false;
+            String path = uri.getPath();
+            if (path == null) return false;
+            String lower = path.toLowerCase(Locale.ROOT);
+            return lower.contains("/errorpage") || lower.equals("/404") || lower.endsWith("/404.html");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void loadOverlayUrl(WebView wv, String url, String referer) {
+        if (referer != null && !referer.isEmpty()) {
+            java.util.Map<String, String> extraHeaders = new java.util.HashMap<>();
+            extraHeaders.put("Referer", referer);
+            wv.loadUrl(url, extraHeaders);
+        } else {
+            wv.loadUrl(url);
+        }
     }
 
     private static String formatByteSize(long bytes) {
@@ -2229,6 +2309,10 @@ public class SchoolBrowserPlugin extends Plugin {
         String lower = url.toLowerCase(Locale.ROOT);
         return lower.contains("/cas/")
                 || lower.contains("vpn.haust.edu.cn")
+                || lower.contains("ids.lit.edu.cn")
+                || lower.contains("/authserver/")
+                || lower.contains("ticket=")
+                || lower.contains("/thirdredirect/")
                 || lower.contains("loginext")
                 || lower.contains("caslogin")
                 || lower.contains("auth.htm")
@@ -2236,7 +2320,15 @@ public class SchoolBrowserPlugin extends Plugin {
     }
 
     private void loadInHiddenWebView(String url, int timeout, String referer, PluginCall call) {
+        final int loadToken = hiddenLoadSeq.incrementAndGet();
         getActivity().runOnUiThread(() -> {
+            if (hiddenLoadSeq.get() != loadToken) {
+                JSObject ret = new JSObject();
+                ret.put("url", hiddenUrl.isEmpty() ? url : hiddenUrl);
+                ret.put("superseded", true);
+                call.resolve(ret);
+                return;
+            }
             try {
                 WebView wv = ensureHidden();
                 final boolean[] done = {false};
@@ -2244,6 +2336,7 @@ public class SchoolBrowserPlugin extends Plugin {
                 wv.setWebViewClient(new WebViewClient() {
                     @Override
                     public void onPageStarted(WebView view, String u, android.graphics.Bitmap favicon) {
+                        if (hiddenLoadSeq.get() != loadToken) return;
                         if (pendingSettle[0] != null) {
                             main.removeCallbacks(pendingSettle[0]);
                             pendingSettle[0] = null;
@@ -2255,17 +2348,19 @@ public class SchoolBrowserPlugin extends Plugin {
 
                     @Override
                     public void onPageFinished(WebView view, String u) {
+                        if (hiddenLoadSeq.get() != loadToken) return;
                         if (u != null && !u.isEmpty()) {
                             hiddenUrl = u;
                         }
-                        // 普通目标页快速稳定（180ms×2），仅在 CAS/WebVPN 跳转中间页保留较长稳定窗口
+                        // 普通目标页快速稳定（180ms×2），在 CAS/WebVPN/洛理统一认证跳转中间页保留较长稳定窗口
                         int settleDelay = isAuthTransitionUrl(u) ? 450 : 180;
-                        settle(view, done, pendingSettle, call, settleDelay);
+                        settle(view, done, pendingSettle, call, settleDelay, loadToken);
                         flushCookies();
                     }
 
                     @Override
                     public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                        if (hiddenLoadSeq.get() != loadToken) return;
                         if (request == null || !request.isForMainFrame()) return;
                         if (done[0]) return;
                         done[0] = true;
@@ -2300,7 +2395,10 @@ public class SchoolBrowserPlugin extends Plugin {
                     }
                     JSObject ret = new JSObject();
                     ret.put("url", hiddenUrl.isEmpty() ? url : hiddenUrl);
-                    ret.put("timeout", true);
+                    ret.put("timeout", hiddenLoadSeq.get() == loadToken);
+                    if (hiddenLoadSeq.get() != loadToken) {
+                        ret.put("superseded", true);
+                    }
                     call.resolve(ret);
                 }, Math.max(5000, timeout));
                 hiddenUrl = url;
@@ -2318,16 +2416,16 @@ public class SchoolBrowserPlugin extends Plugin {
     }
 
     /** 轮询等待 URL 稳定（重定向链结束后）再 resolve */
-    private void settle(WebView view, final boolean[] done, final Runnable[] pendingSettle, PluginCall call, int delay) {
+    private void settle(WebView view, final boolean[] done, final Runnable[] pendingSettle, PluginCall call, int delay, int loadToken) {
         if (pendingSettle[0] != null) {
             main.removeCallbacks(pendingSettle[0]);
             pendingSettle[0] = null;
         }
         Runnable firstCheck = () -> {
-            if (done[0]) return;
+            if (done[0] || hiddenLoadSeq.get() != loadToken) return;
             String a = view.getUrl();
             Runnable secondCheck = () -> {
-                if (done[0]) return;
+                if (done[0] || hiddenLoadSeq.get() != loadToken) return;
                 String b = view.getUrl();
                 if (a != null && a.equals(b)) {
                     done[0] = true;
@@ -2338,7 +2436,7 @@ public class SchoolBrowserPlugin extends Plugin {
                     ret.put("url", b == null ? "" : b);
                     call.resolve(ret);
                 } else {
-                    settle(view, done, pendingSettle, call, isAuthTransitionUrl(b) ? 450 : 220);
+                    settle(view, done, pendingSettle, call, isAuthTransitionUrl(b) ? 450 : 220, loadToken);
                 }
             };
             pendingSettle[0] = secondCheck;

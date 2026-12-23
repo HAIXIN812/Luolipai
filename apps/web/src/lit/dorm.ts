@@ -1,8 +1,11 @@
 /**
  * 洛阳理工学院「智慧用电」（http://zhyd.sec.lit.edu.cn/zhyd/）安卓端服务实现
+ *
+ * - 通过 cas-sso.ts 共用洛理 CAS 静默换票与 sharedEngineQueue 串行锁，杜绝与一卡通/学习通抢占隐藏 WebView。
+ * - 支持并发 query() 合并与退登代际防回写，并区分 clearCache()（仅清业务缓存）与 clearSession()（清 Cookie）。
  */
 import { CapacitorHttp } from '@capacitor/core'
-import { browser, engine } from '../android/engine.ts'
+import { createInFlightCoalescer } from '../android/lib/engine-queue.ts'
 import type {
   DormElectricityResult,
   DormElectricityService,
@@ -11,6 +14,18 @@ import type {
   DormRoomListQuery,
   DormRoomListResult
 } from '../types/dorm-electricity.ts'
+import {
+  authorizeLitOverlay,
+  defaultLitCasRuntime,
+  getHostCookieHeader,
+  LIT_MOBILE_UA,
+  loadLitPageViaWebView,
+  readStorageJson,
+  removeStorageKey,
+  silentLitCasSso,
+  writeStorageJson,
+  type LitCasRuntime
+} from './cas-sso.ts'
 import {
   isLitCasAuthPage,
   LIT_ZHYD_BALANCE_URL,
@@ -35,97 +50,89 @@ export {
 
 const DORM_ROOM_CACHE_KEY = 'lit.cache.dorm_room'
 const DORM_READING_CACHE_KEY = 'lit.cache.dorm_reading'
-const ZHYD_UA =
-  'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'
 
-function readJson<T>(key: string): T | null {
-  try {
-    if (typeof localStorage === 'undefined') return null
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : null
-  } catch {
-    return null
-  }
+export interface LitDormHttpResponse {
+  status: number
+  url: string
+  html: string
 }
 
-function writeJson(key: string, value: unknown): void {
-  try {
-    if (typeof localStorage === 'undefined') return
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function removeKey(key: string): void {
-  try {
-    if (typeof localStorage === 'undefined') return
-    localStorage.removeItem(key)
-  } catch {
-    // ignore
-  }
+export interface CreateLitDormServiceOptions {
+  runtime?: LitCasRuntime
+  httpGet?: (url: string, headers: Record<string, string>) => Promise<LitDormHttpResponse>
 }
 
 function isZhydReadyUrl(url: string): boolean {
   return /^https?:\/\/zhyd\.sec\.lit\.edu\.cn\/zhyd\//i.test(url) && !/ticket=/i.test(url)
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+async function defaultHttpGet(url: string, headers: Record<string, string>): Promise<LitDormHttpResponse> {
+  const res = await CapacitorHttp.get({
+    url,
+    headers,
+    connectTimeout: 15000,
+    readTimeout: 15000
+  })
+  return {
+    status: res.status,
+    url: typeof res.url === 'string' ? res.url : '',
+    html: typeof res.data === 'string' ? res.data : String(res.data ?? '')
+  }
 }
 
 export interface LitDormService extends DormElectricityService {
   authorize(): Promise<boolean>
+  /** 仅清理本地房间与电量缓存，保留 CAS / 智慧用电登录态 Cookie */
+  clearCache(): Promise<void>
+  /** 退出登录或切号：递增代际拦截在途回写，并清理本地缓存与站点 Cookie */
+  clearSession(): Promise<void>
+  /** 兼容旧调用，等价于 clearSession() */
   clear(): Promise<void>
 }
 
-export function createLitCapacitorDormService(): LitDormService {
-  async function getCookieHeader(): Promise<string> {
-    try {
-      const c1 = (await browser.cookies({ url: LIT_ZHYD_BALANCE_URL })).cookies || ''
-      if (c1.trim()) return c1.trim()
-      const c2 = (await browser.cookies({ url: LIT_ZHYD_HOME_URL })).cookies || ''
-      return c2.trim()
-    } catch {
-      return ''
-    }
-  }
+export function createLitCapacitorDormService(options: CreateLitDormServiceOptions = {}): LitDormService {
+  const runtime = options.runtime ?? defaultLitCasRuntime
+  const httpGet = options.httpGet ?? defaultHttpGet
+  const coalescer = createInFlightCoalescer()
+  let generation = 0
 
-  async function hasCasCookie(): Promise<boolean> {
-    for (const url of ['http://ids.lit.edu.cn/authserver/', 'https://ids.lit.edu.cn/authserver/']) {
-      try {
-        const c = ((await browser.cookies({ url })).cookies || '').trim()
-        if (c) return true
-      } catch {
-        // ignore
-      }
-    }
-    return false
+  async function getCookieHeader(): Promise<string> {
+    return getHostCookieHeader([LIT_ZHYD_BALANCE_URL, LIT_ZHYD_HOME_URL], runtime)
   }
 
   async function trySilentCasSso(): Promise<boolean> {
-    try {
-      if (!(await hasCasCookie())) return false
-      const finalUrl = await engine.load(LIT_ZHYD_HOME_URL, 15000)
-      return isZhydReadyUrl(finalUrl)
-    } catch {
-      return false
-    }
+    const res = await silentLitCasSso({
+      targetUrl: LIT_ZHYD_HOME_URL,
+      isReadyUrl: isZhydReadyUrl,
+      captureHtml: false,
+      queueKey: 'lit-dorm-sso',
+      runtime
+    })
+    return res.ok
   }
 
   async function fetchBalanceViaWebView(): Promise<{ url: string; html: string } | null> {
-    try {
-      const finalUrl = await engine.load(LIT_ZHYD_BALANCE_URL, 15000)
-      if (!isZhydReadyUrl(finalUrl)) return null
-      const rawHtml = await engine.run('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '')
-      return typeof rawHtml === 'string' && rawHtml ? { url: finalUrl, html: rawHtml } : null
-    } catch {
-      return null
+    const res = await loadLitPageViaWebView({
+      targetUrl: LIT_ZHYD_BALANCE_URL,
+      isReadyUrl: isZhydReadyUrl,
+      captureHtml: true,
+      queueKey: 'lit-dorm-balance',
+      runtime
+    })
+    return res.ok && res.html ? { url: res.url, html: res.html } : null
+  }
+
+  function buildHeaders(cookie: string): Record<string, string> {
+    return {
+      Cookie: cookie,
+      Referer: LIT_ZHYD_HOME_URL,
+      'User-Agent': LIT_MOBILE_UA,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
     }
   }
 
-  async function query(): Promise<DormElectricityResult> {
-    const cachedRoom = readJson<DormRoom>(DORM_ROOM_CACHE_KEY)
+  async function runQuery(myGen: number): Promise<DormElectricityResult> {
+    const cachedRoom = readStorageJson<DormRoom>(DORM_ROOM_CACHE_KEY)
     let cookie = await getCookieHeader()
     if (!cookie) {
       const ssoOk = await trySilentCasSso()
@@ -140,44 +147,23 @@ export function createLitCapacitorDormService(): LitDormService {
     }
 
     try {
-      let res = await CapacitorHttp.get({
-        url: LIT_ZHYD_BALANCE_URL,
-        headers: {
-          Cookie: cookie,
-          Referer: LIT_ZHYD_HOME_URL,
-          'User-Agent': ZHYD_UA,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-        },
-        connectTimeout: 15000,
-        readTimeout: 15000
-      })
+      let res = await httpGet(LIT_ZHYD_BALANCE_URL, buildHeaders(cookie))
+      let finalUrl = res.url
+      let html = res.html
 
-      let finalUrl = typeof res.url === 'string' ? res.url : ''
-      let html = typeof res.data === 'string' ? res.data : String(res.data ?? '')
-
-      if (res.status === 401 || res.status === 403 || isLitCasAuthPage(html, finalUrl)) {
+      if (res.status === 401 || res.status === 403 || res.status === 404 || isLitCasAuthPage(html, finalUrl)) {
         const ssoOk = await trySilentCasSso()
         if (ssoOk) {
           const freshCookie = await getCookieHeader()
           if (freshCookie) {
-            res = await CapacitorHttp.get({
-              url: LIT_ZHYD_BALANCE_URL,
-              headers: {
-                Cookie: freshCookie,
-                Referer: LIT_ZHYD_HOME_URL,
-                'User-Agent': ZHYD_UA,
-                Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-              },
-              connectTimeout: 15000,
-              readTimeout: 15000
-            })
-            finalUrl = typeof res.url === 'string' ? res.url : ''
-            html = typeof res.data === 'string' ? res.data : String(res.data ?? '')
+            res = await httpGet(LIT_ZHYD_BALANCE_URL, buildHeaders(freshCookie))
+            finalUrl = res.url
+            html = res.html
           }
-          if (res.status === 401 || res.status === 403 || isLitCasAuthPage(html, finalUrl)) {
+          if (res.status === 401 || res.status === 403 || res.status === 404 || isLitCasAuthPage(html, finalUrl)) {
             const wv = await fetchBalanceViaWebView()
             if (wv) {
-              res = { ...res, status: 200 }
+              res = { status: 200, url: wv.url, html: wv.html }
               finalUrl = wv.url
               html = wv.html
             }
@@ -210,8 +196,10 @@ export function createLitCapacitorDormService(): LitDormService {
 
       const parsed = parseLitDormHtml(html, finalUrl)
       if (parsed.status === 'ok') {
-        writeJson(DORM_ROOM_CACHE_KEY, parsed.room)
-        writeJson(DORM_READING_CACHE_KEY, parsed.reading)
+        if (myGen === generation) {
+          writeStorageJson(DORM_ROOM_CACHE_KEY, parsed.room)
+          writeStorageJson(DORM_READING_CACHE_KEY, parsed.reading)
+        }
         return { status: 'ok', reading: parsed.reading }
       }
       if (parsed.status === 'auth_required') {
@@ -249,43 +237,22 @@ export function createLitCapacitorDormService(): LitDormService {
     }
   }
 
+  function query(): Promise<DormElectricityResult> {
+    const myGen = generation
+    return coalescer.run(`query:${myGen}`, () => runQuery(myGen))
+  }
+
   async function authorize(): Promise<boolean> {
     const existing = await query().catch(() => null)
     if (existing?.status === 'ok') return true
 
-    await browser.open({
+    let authorized = await authorizeLitOverlay({
       url: LIT_ZHYD_HOME_URL,
-      title: '授权洛理智慧用电（宿舍电费）'
+      title: '授权洛理智慧用电（宿舍电费）',
+      isReadyUrl: isZhydReadyUrl,
+      successMessage: '智慧用电授权成功，正在查询电量…',
+      runtime
     })
-
-    const deadline = Date.now() + 3 * 60 * 1000
-    let authorized = false
-
-    while (Date.now() < deadline) {
-      await sleep(700)
-      let open = true
-      try {
-        open = (await browser.isOpen()).open
-      } catch {
-        open = false
-      }
-      if (!open) break
-
-      let cur = ''
-      try {
-        cur = (await browser.currentUrl()).url || ''
-      } catch {
-        cur = ''
-      }
-      if (isZhydReadyUrl(cur)) {
-        authorized = true
-        break
-      }
-    }
-
-    await browser
-      .close(authorized ? { successMessage: '✓ 智慧用电授权成功，正在查询电量…' } : undefined)
-      .catch(() => undefined)
 
     if (!authorized) {
       const cookie = await getCookieHeader()
@@ -297,11 +264,29 @@ export function createLitCapacitorDormService(): LitDormService {
     return authorized
   }
 
+  async function clearCache(): Promise<void> {
+    coalescer.clear()
+    removeStorageKey(DORM_ROOM_CACHE_KEY)
+    removeStorageKey(DORM_READING_CACHE_KEY)
+  }
+
+  async function clearSession(): Promise<void> {
+    generation += 1
+    coalescer.clear()
+    removeStorageKey(DORM_ROOM_CACHE_KEY)
+    removeStorageKey(DORM_READING_CACHE_KEY)
+    try {
+      await runtime.clearCookiesForHosts('zhyd.sec.lit.edu.cn,ids.lit.edu.cn')
+    } catch {
+      // ignore
+    }
+  }
+
   return {
-    getRoom: async () => readJson<DormRoom>(DORM_ROOM_CACHE_KEY),
+    getRoom: async () => readStorageJson<DormRoom>(DORM_ROOM_CACHE_KEY),
     saveRoom: async (room: DormRoom | null) => {
-      if (room) writeJson(DORM_ROOM_CACHE_KEY, room)
-      else removeKey(DORM_ROOM_CACHE_KEY)
+      if (room) writeStorageJson(DORM_ROOM_CACHE_KEY, room)
+      else removeStorageKey(DORM_ROOM_CACHE_KEY)
       return true
     },
     listRooms: async (_query: DormRoomListQuery, _opts?: DormRoomListOptions): Promise<DormRoomListResult> => ({
@@ -310,17 +295,12 @@ export function createLitCapacitorDormService(): LitDormService {
     }),
     query,
     resetSession: () => {
-      // 下一次查询将重新读取 SchoolBrowser Cookie
+      generation += 1
+      coalescer.clear()
     },
     authorize,
-    clear: async () => {
-      removeKey(DORM_ROOM_CACHE_KEY)
-      removeKey(DORM_READING_CACHE_KEY)
-      try {
-        await browser.clearCookiesForHosts({ hosts: 'zhyd.sec.lit.edu.cn,ids.lit.edu.cn' })
-      } catch {
-        // ignore
-      }
-    }
+    clearCache,
+    clearSession,
+    clear: clearSession
   }
 }

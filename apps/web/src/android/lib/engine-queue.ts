@@ -96,6 +96,52 @@ export function createEngineQueue() {
   }
 }
 
+/**
+ * 全局共享隐藏 WebView 串行队列：
+ * android/api.ts（学习通）与 lit/*（一卡通、宿舍电费）共用同一实例，
+ * 避免并发静默 CAS 续签互相覆盖原生单实例 WebViewClient。
+ */
+export const sharedEngineQueue = createEngineQueue()
+
+export function withSharedEngine<T>(
+  fn: () => Promise<T>,
+  priority: EnginePriority = 'normal',
+  key?: string
+): Promise<T> {
+  return sharedEngineQueue.enqueue(fn, priority, key)
+}
+
+/**
+ * 轻量并发请求合并器（in-flight deduplication）：
+ * 同一 key 在途时复用同一个 Promise；切号/退出登录时调用 clear() 可立刻隔离旧请求。
+ */
+export function createInFlightCoalescer() {
+  const inflight = new Map<string, Promise<unknown>>()
+  return {
+    run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+      const existing = inflight.get(key)
+      if (existing) return existing as Promise<T>
+      let raw: Promise<T>
+      try {
+        raw = Promise.resolve(fn())
+      } catch (err) {
+        raw = Promise.reject(err)
+      }
+      const task = raw.finally(() => {
+        if (inflight.get(key) === task) {
+          inflight.delete(key)
+        }
+      })
+      inflight.set(key, task)
+      return task
+    },
+    clear(key?: string): void {
+      if (key === undefined) inflight.clear()
+      else inflight.delete(key)
+    }
+  }
+}
+
 /** 判断 openInApp 是否应因忙碌窗口拒绝并发打开，避免顶掉正在进行的登录/认证浮层 */
 export function canOpenInAppOverlay(state: { opening: boolean; authOverlayBusy: boolean }): boolean {
   return !state.opening && !state.authOverlayBusy

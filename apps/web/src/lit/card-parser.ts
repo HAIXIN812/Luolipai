@@ -35,6 +35,16 @@ function formatMoney(raw: string): string | null {
   return n.toFixed(2)
 }
 
+/** 检测一卡通页面是否处于会话失效、CAS 登录页或错误页状态 */
+export function isLitCardErrorPage(html: string, url = ''): boolean {
+  const source = String(html || '')
+  return (
+    isLitCasAuthPage(source, url) ||
+    /\/errorPage/i.test(url) ||
+    /请使用微信客户端访问|糟糕，页面丢失/.test(source)
+  )
+}
+
 /**
  * 解析 http://ecard.lit.edu.cn/homesso/openHomePage 返回的 HTML 页面。
  * 优先匹配 name="showbalanceid" 内的「余额：XX.XX 元」，并提取可选有效期（不保存卡号/姓名等个人敏感字段）。
@@ -45,11 +55,7 @@ export function parseLitCardHtml(
   fetchedAt = new Date().toISOString()
 ): LitCardParseResult {
   const source = String(html || '')
-  if (
-    isLitCasAuthPage(source, url) ||
-    /\/errorPage/i.test(url) ||
-    /请使用微信客户端访问|糟糕，页面丢失/.test(source)
-  ) {
+  if (isLitCardErrorPage(source, url)) {
     return { status: 'auth_required', message: '一卡通会话已过期，请重新授权登录' }
   }
 

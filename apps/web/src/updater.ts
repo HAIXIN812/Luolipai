@@ -352,7 +352,7 @@ export async function getCurrentAppVersion(): Promise<AppVersionInfo> {
       /* fallback */
     }
   }
-  return { versionCode: 58, versionName: '1.1.2', packageName: 'cn.edu.lit.campusassistant' }
+  return { versionCode: 59, versionName: '1.1.3', packageName: 'cn.edu.lit.campusassistant' }
 }
 
 export async function checkForAppUpdate(options: { includeBeta: boolean; repo?: string }): Promise<UpdateCheckResult> {

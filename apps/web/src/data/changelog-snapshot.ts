@@ -4,6 +4,13 @@ import type { ChangelogEntry } from '../updater.ts'
 export const BUNDLED_CHANGELOG: ChangelogEntry[] = [
   {
     channel: 'stable',
+    versionCode: 59,
+    versionName: '1.1.3',
+    notes:
+      '1. 修复首次进入 NCT 水控偶发 404 的问题：进入前自动校验并静默续签一卡通会话，原生浏览器同步透传 Referer 并支持首跳 404 自动单次自愈\n2. 统一底层架构与隐藏 WebView 全局串行队列，解决一卡通、宿舍电费与学习通并发续签冲突，严格分离清理缓存与登录态 Cookie\n3. 切断冷启动与「我的」页历史遗留外连请求，优化快照防抖与路由按需分包加载，首屏 JS 解析体积大幅缩减'
+  },
+  {
+    channel: 'stable',
     versionCode: 58,
     versionName: '1.1.2',
     notes:

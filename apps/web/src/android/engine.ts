@@ -10,7 +10,15 @@ type Plugin = {
   eval(o: { js: string }): Promise<{ value: any }>
   evalOverlay(o: { js: string }): Promise<{ value: any }>
   currentUrl(): Promise<{ url: string }>
-  open(o: { url: string; title?: string; silent?: boolean; desktopUa?: boolean; downloadSubDir?: string }): Promise<{ shown: boolean }>
+  open(o: {
+    url: string
+    title?: string
+    silent?: boolean
+    desktopUa?: boolean
+    downloadSubDir?: string
+    referer?: string
+    retryOn404?: boolean
+  }): Promise<{ shown: boolean }>
   reveal(o?: { title?: string }): Promise<{ revealed: boolean }>
   conceal(): Promise<{ concealed: boolean }>
   saveImageToGallery(o: { dataUrl: string; filename?: string }): Promise<{ saved: boolean; message?: string }>

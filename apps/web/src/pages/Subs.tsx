@@ -252,6 +252,7 @@ export function CardPage(props: {
   } | null
   supported?: boolean
   refreshing: boolean
+  nctOpening?: boolean
   onRefresh: () => void
   onAuthorize?: () => void
   onOpenNctWater?: () => void
@@ -319,10 +320,12 @@ export function CardPage(props: {
             className="primary"
             style={{ marginTop: 0 }}
             type="button"
+            disabled={props.nctOpening}
+            aria-busy={props.nctOpening || undefined}
             onClick={props.onOpenNctWater}
           >
             <Icon name="droplet" />
-            <span>打开 NCT 水控（饮水 / 淋浴）</span>
+            <span>{props.nctOpening ? '正在校验水控会话…' : '打开 NCT 水控（饮水 / 淋浴）'}</span>
           </button>
         ) : null}
         {props.onOpenHome ? (

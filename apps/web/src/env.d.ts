@@ -32,6 +32,7 @@ declare global {
       dormElectricity?: import('./types/dorm-electricity').DormElectricityService
       authorizeDormElectricity?: () => Promise<boolean>
       authorizeCard?: () => Promise<boolean>
+      prepareNctWater?: () => Promise<import('./lit/card').NctWaterPrepareResult>
       status: () => Promise<import('./types').SessionStatus>
       login: (schoolLogin?: import('./types').SchoolLogin) => Promise<import('./types').SessionStatus>
       refreshCourses: () => Promise<import('./types').CourseTable>
@@ -72,7 +73,11 @@ declare global {
         session: import('./types').SessionStatus | null
       }>
       openExternal: (url: string) => Promise<boolean>
-      openInApp?: (url: string, title?: string, downloadSubDir?: string) => Promise<boolean>
+      openInApp?: (
+        url: string,
+        title?: string,
+        downloadSubDirOrOpts?: string | { downloadSubDir?: string; referer?: string; retryOn404?: boolean }
+      ) => Promise<boolean>
       launchApp?: (packageName: string) => Promise<{ launched: boolean; installed: boolean }>
       credStatus: () => Promise<{ saved: boolean; username: string; encryptionAvailable: boolean }>
       credSave?: (username: string, password: string) => Promise<boolean>
